@@ -113,10 +113,13 @@ const concept = (c: ActionContext) => (c.subject && (c.subject.kind === 'element
 /** Selected diagram objects (not connections) in the active view. */
 const selectedObjects = (c: ActionContext) => (c.view ? c.view.nodes.filter((n) => c.selection.includes(n.id)) : []);
 
+/** Keys go to the model tree (it has the focus): its item, not the canvas selection, is acted on. */
+const inTree = () => typeof document !== 'undefined' && !!document.activeElement?.closest('.tree');
+
 /** What "Delete from model" deletes: the concepts the selection shows (a view reference stands
- *  for nothing), else the focused concept or view. */
+ *  for nothing), else (or from the tree) the focused concept or view. */
 export function deleteTargets(c: ActionContext): string[] {
-  if (c.view && c.selection.length) {
+  if (c.view && c.selection.length && !inTree()) {
     const ids = new Set<string>();
     for (const n of c.view.nodes) if (c.selection.includes(n.id) && n.concept) ids.add(n.concept);
     for (const e of c.view.connections) if (c.selection.includes(e.id) && e.relationship) ids.add(e.relationship);
@@ -128,7 +131,7 @@ export function deleteTargets(c: ActionContext): string[] {
 
 /** Whether there is something to rename: one selected object or connection, or a subject. */
 const renamable = (c: ActionContext) =>
-  (document.activeElement?.closest('.tree') && c.subject) ||
+  (inTree() && !!c.subject) ||
   c.selection.length === 1
     ? !!c.view && (c.view.nodes.some((n) => n.id === c.selection[0] && n.kind !== 'other') || c.view.connections.some((e) => e.id === c.selection[0]))
     : c.selection.length === 0 && !!c.subject && c.subject.kind !== 'other';
@@ -188,7 +191,12 @@ export const ACTIONS: Action[] = [
   {
     id: 'edit.removeFromView', group: 'Edit', keys: ['Backspace', 'Delete'],
     label: (c) => (c.selection.length > 1 ? `Remove ${c.selection.length} from view` : 'Remove from view'),
-    enabled: (c) => hasView(c) && c.selection.length > 0, run: (c) => c.app.removeFromView(c.selection),
+    enabled: (c) => hasView(c) && c.selection.length > 0 && !inTree(), run: (c) => c.app.removeFromView(c.selection),
+  },
+  {
+    // ⌫ in the model tree deletes the item from the model (after asking), as in Archi's tree.
+    id: 'edit.deleteInTree', group: 'Edit', label: 'Delete from model…', keys: ['Backspace', 'Delete'],
+    enabled: (c) => inTree() && deleteTargets(c).length > 0, run: (c) => c.app.deleteFromModel(deleteTargets(c)),
   },
   {
     id: 'edit.deleteFromModel', group: 'Edit', keys: ['Mod+Backspace', 'Mod+Delete'],
