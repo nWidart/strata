@@ -1,16 +1,22 @@
 //! The open model file: where it lives and the exact bytes we last read from it. Comparing the
 //! disk with those bytes tells a real change by another program from a spurious watch event,
 //! whatever order or number of events the OS delivers. Bytes are never converted: line endings
-//! and encoding stay as they are (the web app's core needs them untouched).
+//! and encoding stay as they are (the web app's core needs them untouched). Our own saves record
+//! the bytes they write, so the watcher does not report them as changes by another program.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
+
+use crate::save::write_atomic;
 
 #[derive(Debug, Default)]
 pub struct Document {
     path: Option<PathBuf>,
-    /// Exact bytes we last read from `path`.
+    /// Exact bytes we last read from or wrote to `path`.
     disk: Option<Vec<u8>>,
+    /// The model has unsaved changes (the web app says so).
+    pub dirty: bool,
 }
 
 impl Document {
@@ -18,11 +24,12 @@ impl Document {
         self.path.as_deref()
     }
 
-    /// Window title: the file name and the app name.
+    /// Window title: the file name and the app name, behind a dot when there are unsaved changes.
     pub fn title(&self) -> String {
+        let mark = if self.dirty { "• " } else { "" };
         match &self.path {
-            Some(p) => format!("{} — strata", display_name(p)),
-            None => "strata".to_owned(),
+            Some(p) => format!("{mark}{} — strata", display_name(p)),
+            None => format!("{mark}strata"),
         }
     }
 
@@ -35,7 +42,19 @@ impl Document {
         *self = Document {
             path: path.map(Path::to_owned),
             disk,
+            dirty: false,
         };
+    }
+
+    /// Writes `bytes` exactly to `path` (the open file, or a new one for "Save As", which then
+    /// becomes the document). The caller holds the lock the watcher callback takes, so by the time
+    /// the callback runs, `disk` holds these bytes and our own save is not reported as a change.
+    /// On error nothing changes, on disk or here.
+    pub fn save(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        write_atomic(path, bytes)?;
+        self.path = Some(path.to_owned());
+        self.disk = Some(bytes.to_owned());
+        Ok(())
     }
 
     /// Called when the file may have changed on disk. True only when its bytes differ from what
@@ -98,6 +117,70 @@ mod tests {
         assert!(!doc.disk_changed(), "reported once");
         fs::remove_file(&path).unwrap();
         assert!(!doc.disk_changed(), "a missing file is not a change");
+    }
+
+    #[test]
+    fn title_marks_unsaved_changes() {
+        let mut doc = Document {
+            dirty: true,
+            ..Document::default()
+        };
+        assert_eq!(doc.title(), "• strata");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.archimate");
+        doc.save(&path, MODEL).unwrap();
+        assert_eq!(doc.title(), "• a.archimate — strata");
+        doc.dirty = false;
+        assert_eq!(doc.title(), "a.archimate — strata");
+    }
+
+    #[test]
+    fn own_saves_are_not_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.archimate");
+        fs::write(&path, MODEL).unwrap();
+        let mut doc = Document::default();
+        doc.show(Some(&path));
+        let saved = b"<?xml version=\"1.0\"?>\r\n<archimate:model name=\"x\"/>\r\n";
+        doc.save(&path, saved).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), saved, "bytes written exactly");
+        assert!(!doc.disk_changed(), "our own save");
+        fs::write(&path, b"<changed/>").unwrap();
+        assert!(doc.disk_changed(), "a later write by another program");
+    }
+
+    #[test]
+    fn save_as_switches_to_the_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("a.archimate");
+        let new = dir.path().join("b.archimate");
+        fs::write(&old, MODEL).unwrap();
+        let mut doc = Document::default();
+        doc.show(Some(&old));
+        doc.save(&new, b"<b/>").unwrap();
+        assert_eq!(doc.path(), Some(new.as_path()));
+        assert_eq!(doc.title(), "b.archimate — strata");
+        assert_eq!(fs::read(&old).unwrap(), MODEL, "the old file is left alone");
+        assert!(!doc.disk_changed());
+        fs::write(&old, b"x").unwrap();
+        assert!(
+            !doc.disk_changed(),
+            "the old file is no longer the document"
+        );
+    }
+
+    #[test]
+    fn a_failed_save_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.archimate");
+        fs::write(&path, MODEL).unwrap();
+        let mut doc = Document::default();
+        doc.show(Some(&path));
+        let nowhere = dir.path().join("missing").join("b.archimate");
+        assert!(doc.save(&nowhere, b"<b/>").is_err());
+        assert_eq!(doc.path(), Some(path.as_path()));
+        fs::write(&path, b"<changed/>").unwrap();
+        assert!(doc.disk_changed(), "still compares with what was read");
     }
 
     #[test]

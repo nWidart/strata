@@ -114,4 +114,51 @@ mod tests {
             "no callbacks after dropping the watch"
         );
     }
+
+    /// Our own save, made under the lock the callback takes (as the `save_file` command does), is
+    /// not reported; a write by another program afterwards is, once.
+    #[test]
+    fn own_saves_are_not_reported() {
+        use crate::document::Document;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Arc, Mutex};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.archimate");
+        fs::write(&path, b"<a/>\r\n").unwrap();
+        let doc = Arc::new(Mutex::new(Document::default()));
+        doc.lock().unwrap().show(Some(&path));
+
+        let reported = Arc::new(AtomicUsize::new(0));
+        let (tx, rx) = mpsc::channel();
+        let (d, r) = (doc.clone(), reported.clone());
+        let _w = watch(&path, move || {
+            if d.lock().unwrap().disk_changed() {
+                r.fetch_add(1, Ordering::SeqCst);
+            }
+            let _ = tx.send(());
+        })
+        .unwrap();
+        thread::sleep(Duration::from_millis(300));
+        while rx.try_recv().is_ok() {}
+
+        {
+            let mut d = doc.lock().unwrap();
+            d.save(&path, b"<a name=\"saved\"/>\r\n").unwrap();
+            // Still holding the lock while events arrive, as the command does.
+            thread::sleep(Duration::from_millis(200));
+        }
+        thread::sleep(Duration::from_secs(1));
+        assert_eq!(reported.load(Ordering::SeqCst), 0, "our own save");
+
+        while rx.try_recv().is_ok() {}
+        fs::write(&path, b"<changed/>").unwrap();
+        assert!(wait_for(&rx, Duration::from_secs(5)), "a write is seen");
+        thread::sleep(Duration::from_millis(500));
+        assert_eq!(
+            reported.load(Ordering::SeqCst),
+            1,
+            "another program's write"
+        );
+    }
 }
