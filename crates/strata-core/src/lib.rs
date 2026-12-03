@@ -8,6 +8,7 @@ pub mod commands;
 pub mod editor;
 pub mod geometry;
 pub mod history;
+pub mod ids;
 pub mod metamodel;
 pub mod model;
 pub mod query;
@@ -17,7 +18,7 @@ pub mod validate;
 pub mod view;
 pub mod xml;
 
-pub use commands::{Command, CommandError, Delta};
+pub use commands::{Command, CommandError, Created, Delta};
 pub use editor::{Editor, Outcome};
 pub use history::HistoryState;
 pub use metamodel::{

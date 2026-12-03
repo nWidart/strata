@@ -162,6 +162,7 @@ mod tests {
             inverse: vec![e],
             merge: merge.map(str::to_string),
             diagnostics: vec![],
+            created: Default::default(),
         }
     }
 

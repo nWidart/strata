@@ -3,8 +3,9 @@
 
 use serde::Serialize;
 
-use crate::commands::{self, Command, CommandError, Delta};
+use crate::commands::{self, Command, CommandError, Created, Delta};
 use crate::history::{History, HistoryState};
+use crate::ids::IdGen;
 use crate::model::{LoadError, Model};
 
 /// The result of a command, undo or redo (`Outcome` in `web/src/model.ts`).
@@ -15,12 +16,16 @@ pub struct Outcome {
     /// What the command did that the user should know about.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<String>,
+    /// What the command created (never set on undo or redo).
+    #[serde(skip_serializing_if = "Created::is_empty")]
+    pub created: Created,
 }
 
 #[derive(Debug)]
 pub struct Editor {
     model: Model,
     history: History,
+    ids: IdGen,
 }
 
 impl Editor {
@@ -32,7 +37,13 @@ impl Editor {
         Editor {
             model,
             history: History::new(),
+            ids: IdGen::from_entropy(),
         }
+    }
+
+    /// Seeds the generator of new ids (the app passes random bits; tests a constant).
+    pub fn seed_ids(&mut self, seed: u64) {
+        self.ids = IdGen::new(seed);
     }
 
     pub fn model(&self) -> &Model {
@@ -42,7 +53,7 @@ impl Editor {
     /// Runs a command and records it for undo. `now` is the caller's clock in milliseconds
     /// (it decides whether arrow-key nudges merge). On error nothing changed.
     pub fn execute(&mut self, command: &Command, now: f64) -> Result<Outcome, CommandError> {
-        let change = commands::execute(&mut self.model, command)?;
+        let change = commands::execute(&mut self.model, &mut self.ids, command)?;
         let pairs: Vec<_> = change
             .forward
             .iter()
@@ -51,6 +62,7 @@ impl Editor {
             .collect();
         let delta = commands::delta(&self.model, &pairs);
         let diagnostics = change.diagnostics.clone();
+        let created = change.created.clone();
         if command_ends_merge(command) {
             self.history.seal();
         }
@@ -59,6 +71,7 @@ impl Editor {
             delta,
             history: self.history.state(),
             diagnostics,
+            created,
         })
     }
 
@@ -87,6 +100,7 @@ impl Editor {
             delta: commands::delta(&self.model, pairs),
             history: self.history.state(),
             diagnostics: Vec::new(),
+            created: Created::default(),
         }
     }
 

@@ -5,6 +5,8 @@
 //! - [`views`]: move and resize diagram objects, remove from view.
 //! - [`concepts`]: rename, documentation, delete from the model with its cascade.
 //! - [`properties`]: add, edit, remove and reorder properties.
+//! - [`create`]: create elements, relationships (checked against [`crate::rules`]), notes and
+//!   groups, and add existing concepts to a view.
 //!
 //! New attributes and elements follow [`crate::schema`], so they sit where Archi (EMF) would
 //! write them, and a value equal to EMF's default is removed rather than written, as EMF does.
@@ -12,6 +14,7 @@
 //! redo report it the same way.
 
 pub mod concepts;
+pub mod create;
 pub mod properties;
 pub mod views;
 
@@ -20,6 +23,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+pub use create::{NewEnd, Place};
+
+use crate::ids::IdGen;
 use crate::model::{Model, RefKind};
 use crate::schema;
 use crate::xml::{Document, Edit, EditError, NodeId, NodeKind, escape_text, xml_safe};
@@ -82,6 +88,48 @@ pub enum Command {
     DeleteFromModel {
         ids: Vec<String>,
     },
+    /// Create an element of `element_type` in its default folder (named after its type unless
+    /// `name` is given), and show it in a view when `place` is given.
+    CreateElement {
+        element_type: String,
+        name: Option<String>,
+        place: Option<Place>,
+    },
+    /// Show an existing concept in a view: an element as a new object (with connections for its
+    /// relationships to elements already in the view, as Archi's drop does unless
+    /// `connections` is false), a relationship as a connection between objects showing its ends.
+    AddToView {
+        concept: String,
+        place: Place,
+        #[serde(default = "yes")]
+        connections: bool,
+    },
+    /// Create a relationship of `relationship_type` and its connection in `view`, from the
+    /// diagram object or connection `source` to `target`. A missing end is `new_end`: a new
+    /// element (or an existing concept) placed in the view first, in the same undo step.
+    /// Refused when ArchiMate 3.2 does not allow the relationship (see [`crate::rules`]).
+    Connect {
+        view: String,
+        source: Option<String>,
+        target: Option<String>,
+        new_end: Option<NewEnd>,
+        relationship_type: String,
+        name: Option<String>,
+    },
+    /// Add a note (its text optional) to a view.
+    AddNote {
+        place: Place,
+        text: Option<String>,
+    },
+    /// Add a group (named "Group" unless `name` is given) to a view.
+    AddGroup {
+        place: Place,
+        name: Option<String>,
+    },
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// New bounds for one diagram object, relative to its parent. A field left out is unchanged.
@@ -129,6 +177,24 @@ pub struct Change {
     /// (arrow-key nudges of the same objects).
     pub merge: Option<String>,
     pub diagnostics: Vec<String>,
+    /// What the command created, for the app to select (or rename) it.
+    pub created: Created,
+}
+
+/// Items a command created (`Created` in `web/src/model.ts`): new diagram objects and
+/// connections, and new concepts, in the order they were made.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Created {
+    pub objects: Vec<String>,
+    pub connections: Vec<String>,
+    pub concepts: Vec<String>,
+}
+
+impl Created {
+    pub fn is_empty(&self) -> bool {
+        self.objects.is_empty() && self.connections.is_empty() && self.concepts.is_empty()
+    }
 }
 
 impl Change {
@@ -137,9 +203,9 @@ impl Change {
     }
 }
 
-/// Runs a command on the model. On error nothing is changed.
-pub fn execute(m: &mut Model, command: &Command) -> Result<Change, CommandError> {
-    let mut tx = Tx::new(m);
+/// Runs a command on the model; new ids come from `ids`. On error nothing is changed.
+pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Change, CommandError> {
+    let mut tx = Tx::new(m, ids);
     let result = match command {
         Command::SetBounds { items, nudge } => views::set_bounds(&mut tx, items, *nudge),
         Command::Rename { id, name } => concepts::rename(&mut tx, id, name),
@@ -160,6 +226,34 @@ pub fn execute(m: &mut Model, command: &Command) -> Result<Change, CommandError>
         Command::MoveProperty { id, from, to } => properties::reorder(&mut tx, id, *from, *to),
         Command::RemoveFromView { ids } => views::remove_from_view(&mut tx, ids),
         Command::DeleteFromModel { ids } => concepts::delete_from_model(&mut tx, ids),
+        Command::CreateElement {
+            element_type,
+            name,
+            place,
+        } => create::create_element(&mut tx, element_type, name.as_deref(), place.as_ref()),
+        Command::AddToView {
+            concept,
+            place,
+            connections,
+        } => create::add_to_view(&mut tx, concept, place, *connections),
+        Command::Connect {
+            view,
+            source,
+            target,
+            new_end,
+            relationship_type,
+            name,
+        } => create::connect(
+            &mut tx,
+            view,
+            source.as_deref(),
+            target.as_deref(),
+            new_end.as_ref(),
+            relationship_type,
+            name.as_deref(),
+        ),
+        Command::AddNote { place, text } => create::add_note(&mut tx, place, text.as_deref()),
+        Command::AddGroup { place, name } => create::add_group(&mut tx, place, name.as_deref()),
     };
     match result {
         Ok(()) => Ok(tx.finish()),
@@ -173,15 +267,31 @@ pub fn execute(m: &mut Model, command: &Command) -> Result<Change, CommandError>
 /// A command in progress: applies primitives through the model and records them.
 pub struct Tx<'a> {
     pub(crate) m: &'a mut Model,
+    ids: &'a mut IdGen,
     change: Change,
 }
 
 impl<'a> Tx<'a> {
-    pub(crate) fn new(m: &'a mut Model) -> Tx<'a> {
+    pub(crate) fn new(m: &'a mut Model, ids: &'a mut IdGen) -> Tx<'a> {
         Tx {
             m,
+            ids,
             change: Change::default(),
         }
+    }
+
+    /// A new id that nothing in the model uses.
+    pub(crate) fn new_id(&mut self) -> String {
+        loop {
+            let id = self.ids.next_id();
+            if self.m.by_id(&id).is_none() {
+                return id;
+            }
+        }
+    }
+
+    pub(crate) fn created(&mut self) -> &mut Created {
+        &mut self.change.created
     }
 
     pub(crate) fn doc(&self) -> &Document {
