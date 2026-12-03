@@ -17,6 +17,9 @@ pub struct Document {
     disk: Option<Vec<u8>>,
     /// The model has unsaved changes (the web app says so).
     pub dirty: bool,
+    /// What the web app shows ("Business Process View — Archisurance"): the window's title,
+    /// in place of the file name.
+    pub name: Option<String>,
 }
 
 impl Document {
@@ -24,12 +27,14 @@ impl Document {
         self.path.as_deref()
     }
 
-    /// Window title: the file name and the app name, behind a dot when there are unsaved changes.
+    /// Window title: what the web app shows (else the file name) and the app name, behind a
+    /// dot when there are unsaved changes.
     pub fn title(&self) -> String {
         let mark = if self.dirty { "• " } else { "" };
-        match &self.path {
-            Some(p) => format!("{mark}{} — strata", display_name(p)),
-            None => format!("{mark}strata"),
+        match (&self.name, &self.path) {
+            (Some(n), _) if !n.is_empty() => format!("{mark}{n} — strata"),
+            (_, Some(p)) => format!("{mark}{} — strata", display_name(p)),
+            _ => format!("{mark}strata"),
         }
     }
 
@@ -43,6 +48,7 @@ impl Document {
             path: path.map(Path::to_owned),
             disk,
             dirty: false,
+            name: None,
         };
     }
 
@@ -99,6 +105,28 @@ mod tests {
         assert_eq!(doc.path(), Some(path.as_path()));
         assert_eq!(doc.title(), "crlf.archimate — strata");
         assert_eq!(Document::default().title(), "strata");
+    }
+
+    #[test]
+    fn names_the_window_after_what_the_app_shows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("archisurance.archimate");
+        fs::write(&path, MODEL).unwrap();
+        let mut doc = Document::default();
+        doc.show(Some(&path));
+        doc.name = Some("Business Process View — Archisurance".into());
+        assert_eq!(doc.title(), "Business Process View — Archisurance — strata");
+        doc.dirty = true;
+        assert_eq!(
+            doc.title(),
+            "• Business Process View — Archisurance — strata"
+        );
+        doc.name = None;
+        assert_eq!(doc.title(), "• archisurance.archimate — strata");
+        // Another file starts without the old name.
+        doc.name = Some("x".into());
+        doc.show(None);
+        assert_eq!(doc.title(), "strata");
     }
 
     #[test]

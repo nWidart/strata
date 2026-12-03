@@ -94,7 +94,7 @@ fn show_file(app: AppHandle, path: Option<PathBuf>) {
         s.recent.add(p);
         save_recent(&app, &s);
     }
-    set_title(&app, &s.doc);
+    set_title_of(&app, &s.doc);
 }
 
 /// Saves the model: the body is the file's bytes (raw, not JSON: a 20 MB model crosses as 20 MB)
@@ -129,7 +129,7 @@ async fn save_file(app: AppHandle, request: Request<'_>) -> Result<(), String> {
     }
     s.recent.add(&path);
     save_recent(&app, &s);
-    set_title(&app, &s.doc);
+    set_title_of(&app, &s.doc);
     Ok(())
 }
 
@@ -156,7 +156,15 @@ fn percent_decode(s: &str) -> Option<String> {
 fn set_dirty(app: AppHandle, dirty: bool) {
     let mut s = lock(&app);
     s.doc.dirty = dirty;
-    set_title(&app, &s.doc);
+    set_title_of(&app, &s.doc);
+}
+
+/// What the web app shows, for the window title (`None`: the start screen).
+#[tauri::command]
+fn set_title(app: AppHandle, title: Option<String>) {
+    let mut s = lock(&app);
+    s.doc.name = title;
+    set_title_of(&app, &s.doc);
 }
 
 /// Closes the window without asking again (the web app has asked already).
@@ -214,7 +222,7 @@ fn save_recent<R: Runtime>(app: &AppHandle<R>, s: &Shared) {
     rebuild_recent_menu(app, &s.recent);
 }
 
-fn set_title<R: Runtime>(app: &AppHandle<R>, doc: &Document) {
+fn set_title_of<R: Runtime>(app: &AppHandle<R>, doc: &Document) {
     if let Some(w) = app.get_webview_window(WINDOW) {
         let _ = w.set_title(&doc.title());
     }
@@ -250,6 +258,8 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .copy()
         .paste()
         .build()?;
+    // Items named `action:<id>` run the web app's action of that id (web/src/actions.ts), with
+    // the same key: the menus show the registry's shortcuts, which the menu then handles.
     let view = SubmenuBuilder::new(app, "View")
         .item(&item("palette", "Command Palette…", Some("CmdOrCtrl+K"))?)
         .item(&item(
@@ -257,16 +267,53 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             "Go to Element or View…",
             Some("CmdOrCtrl+P"),
         )?)
+        .separator()
+        .item(&item(
+            "action:layout.sidebar",
+            "Toggle Sidebar",
+            Some("CmdOrCtrl+\\"),
+        )?)
+        .item(&item(
+            "action:layout.inspector",
+            "Toggle Inspector",
+            Some("CmdOrCtrl+I"),
+        )?)
+        .item(&item("action:layout.problems", "Toggle Problems", None)?)
+        .separator()
+        .item(&item(
+            "action:view.fit",
+            "Zoom to Fit",
+            Some("CmdOrCtrl+0"),
+        )?)
+        .item(&item(
+            "action:view.actualSize",
+            "Actual Size",
+            Some("CmdOrCtrl+1"),
+        )?)
+        .item(&item("action:view.zoomIn", "Zoom In", Some("CmdOrCtrl+="))?)
+        .item(&item(
+            "action:view.zoomOut",
+            "Zoom Out",
+            Some("CmdOrCtrl+-"),
+        )?)
         .build()?;
     let window = SubmenuBuilder::new(app, "Window")
         .minimize()
         .maximize()
         .build()?;
+    let help = SubmenuBuilder::new(app, "Help")
+        .item(&item(
+            "shortcuts",
+            "Keyboard Shortcuts",
+            Some("CmdOrCtrl+/"),
+        )?)
+        .item(&item("action:help.notation", "Notation Sheet", None)?);
 
     #[cfg(target_os = "macos")]
     let menu = {
+        // The web app's About (its version, licence and notices), not the system panel.
         let app_menu = SubmenuBuilder::new(app, "strata")
-            .about(None)
+            .item(&item("about", "About strata", None)?)
             .separator()
             .services()
             .separator()
@@ -276,7 +323,17 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             .separator()
             .item(&quit)
             .build()?;
-        Menu::with_items(app, &[&app_menu, &file.build()?, &edit, &view, &window])?
+        Menu::with_items(
+            app,
+            &[
+                &app_menu,
+                &file.build()?,
+                &edit,
+                &view,
+                &window,
+                &help.build()?,
+            ],
+        )?
     };
     #[cfg(not(target_os = "macos"))]
     let menu = Menu::with_items(
@@ -286,6 +343,10 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &edit,
             &view,
             &window,
+            &help
+                .separator()
+                .item(&item("about", "About strata", None)?)
+                .build()?,
         ],
     )?;
     Ok(menu)
@@ -342,7 +403,11 @@ fn rebuild_recent_menu<R: Runtime>(app: &AppHandle<R>, recent: &Recent) {
 
 fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
-        "open" | "save" | "save-as" | "close-model" | "undo" | "redo" | "palette" | "goto" => {
+        "open" | "save" | "save-as" | "close-model" | "undo" | "redo" | "palette" | "goto"
+        | "shortcuts" | "about" => {
+            let _ = app.emit("menu", id);
+        }
+        _ if id.starts_with("action:") => {
             let _ = app.emit("menu", id);
         }
         "close" => {
@@ -412,6 +477,7 @@ pub fn run() {
             show_file,
             save_file,
             set_dirty,
+            set_title,
             close_window,
             quit_app
         ])
@@ -427,7 +493,7 @@ pub fn run() {
             s.recent_file = recent_file;
             s.recent = recent;
             save_recent(handle, &s);
-            set_title(handle, &s.doc);
+            set_title_of(handle, &s.doc);
             Ok(())
         })
         .build(tauri::generate_context!())
