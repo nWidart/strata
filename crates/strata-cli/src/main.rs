@@ -1,5 +1,4 @@
-//! `strata`: command-line tools for Archi `.archimate` models. `check` arrives with milestone M4
-//! (see POC-PLAN.md).
+//! `strata`: command-line tools for Archi `.archimate` models.
 
 mod synth;
 
@@ -9,6 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use strata_core::Model;
+use strata_core::validate::Severity;
 
 /// Counts heap bytes in use and their peak, for `--time`. Costs two atomic adds per allocation.
 struct Counting;
@@ -68,6 +68,8 @@ Command-line tools for Archi .archimate models (ArchiMate 3.2).
 
 Commands:
   roundtrip <file> [--time]  load and save in memory; fail if the bytes differ
+  check <file> [--json]      validate against ArchiMate 3.2 and Archi's model checks;
+                             exit 1 when there are errors, 2 when the file cannot be read
   stats <file>               count folders, concepts, views and diagram content
   gen --elements N [--views V] [--density D] [--seed S] --out <file>
                              write a synthetic model for performance tests
@@ -77,7 +79,25 @@ Commands:
 ";
 
 fn main() -> ExitCode {
-    match run(std::env::args().skip(1).collect()) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("check") {
+        let rest = args[1..].iter().map(String::as_str);
+        return match file_and_flag(rest, "--json").and_then(|(file, json)| check(file, json)) {
+            Ok((out, errors)) => {
+                print!("{out}");
+                if errors {
+                    ExitCode::from(1)
+                } else {
+                    ExitCode::SUCCESS
+                }
+            }
+            Err(e) => {
+                eprintln!("strata: {e}");
+                ExitCode::from(2)
+            }
+        };
+    }
+    match run(args) {
         Ok(out) => {
             print!("{out}");
             ExitCode::SUCCESS
@@ -196,6 +216,50 @@ fn roundtrip(file: &str, time: bool) -> Result<String, String> {
     Ok(out)
 }
 
+/// `strata check`: the validator's report as `file:line: severity: message` lines and a
+/// summary, or as JSON; also whether there are errors (the exit status).
+fn check(file: &str, json: bool) -> Result<(String, bool), String> {
+    let model = Model::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
+    let report = model.validate();
+    let errors = report.has_errors();
+    if json {
+        #[derive(serde::Serialize)]
+        struct Out<'a> {
+            file: &'a str,
+            #[serde(flatten)]
+            report: &'a strata_core::validate::Report,
+        }
+        let mut out = serde_json::to_string_pretty(&Out {
+            file,
+            report: &report,
+        })
+        .map_err(|e| e.to_string())?;
+        out.push('\n');
+        return Ok((out, errors));
+    }
+    let mut out = String::new();
+    for p in &report.problems {
+        let severity = match p.severity {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+            Severity::Info => "note",
+        };
+        out.push_str(&format!("{file}:{}: {severity}: {}\n", p.line, p.message));
+    }
+    let n = |count: usize, one: &str| match count {
+        1 => format!("1 {one}"),
+        _ => format!("{count} {one}s"),
+    };
+    out.push_str(&format!(
+        "{file}: {}, {}, {}; {} checked against ArchiMate 3.2\n",
+        n(report.errors, "error"),
+        n(report.warnings, "warning"),
+        n(report.infos, "note"),
+        n(report.relationships, "relationship"),
+    ));
+    Ok((out, errors))
+}
+
 fn stats(file: &str) -> Result<String, String> {
     let model = Model::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
     let mut out = format!(
@@ -276,6 +340,51 @@ mod tests {
             "{}/../../fixtures/archi/{name}.archimate",
             env!("CARGO_MANIFEST_DIR")
         )
+    }
+
+    #[test]
+    fn check_reports_planted_problems_and_fails() {
+        let file = format!(
+            "{}/../../fixtures/problems.archimate",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let (out, errors) = check(&file, false).unwrap();
+        assert!(errors);
+        let lines: Vec<_> = out.lines().collect();
+        assert_eq!(lines.len(), 15, "{out}");
+        assert!(lines[0].starts_with(&format!("{file}:13: error: “Misplaced Actor” is in")));
+        assert!(lines[13].contains(": note: “Empty” is empty"));
+        assert_eq!(
+            lines[14],
+            format!(
+                "{file}: 13 errors, 0 warnings, 1 note; 8 relationships checked against ArchiMate 3.2"
+            )
+        );
+        let (json, _) = check(&file, true).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["file"], file);
+        assert_eq!(v["errors"], 13);
+        assert_eq!(v["problems"].as_array().unwrap().len(), 14);
+        assert_eq!(v["problems"][2]["kind"], "invalidRelationship");
+        assert_eq!(v["problems"][2]["id"], "r-bad-assign");
+    }
+
+    #[test]
+    fn check_passes_a_valid_model() {
+        let (out, errors) = check(&fixture("Archisurance"), false).unwrap();
+        assert!(!errors);
+        assert!(
+            out.ends_with(
+                "0 errors, 0 warnings, 0 notes; 176 relationships checked against ArchiMate 3.2\n"
+            ),
+            "{out}"
+        );
+        assert!(
+            check(&fixture("model_zipped"), false)
+                .unwrap_err()
+                .contains("archive")
+        );
+        assert!(check("/nonexistent.archimate", true).is_err());
     }
 
     #[test]

@@ -97,6 +97,8 @@ dependencies = [
 name = "strata-cli"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "strata-core",
 ]
 
