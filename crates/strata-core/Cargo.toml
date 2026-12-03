@@ -9,5 +9,8 @@ publish.workspace = true
 description = "Lossless Archi .archimate model, ArchiMate 3.2 metamodel and rules"
 
 [dependencies]
+# Deflate and inflate for Archi's archive format (archive.rs): pure Rust, no other dependency
+# than adler2, builds for wasm. The ZIP container itself is read and written in archive.rs.
+miniz_oxide = "=0.9.1"
 serde.workspace = true
 serde_json.workspace = true

@@ -1,0 +1,395 @@
+//! Archi's archive format: a ZIP file holding the model as `model.xml` and the images its
+//! diagrams show under `images/`. Archi writes it when a model has images (and is not in a Git
+//! folder); otherwise a `.archimate` file is the plain XML.
+//!
+//! What Archi does (`com.archimatetool.editor.model.IArchiveManager` and
+//! `impl.ArchiveManager`, Archi master `ef9a6a38`):
+//!
+//! - **Detecting**: a file is an archive when it opens as a ZIP with a `model.xml` entry
+//!   (`IArchiveManager.FACTORY.isArchiveFile`). The model is read from `model.xml`, images from
+//!   every entry whose name starts with `images/` (`loadImagesFromModelFile`).
+//! - **Saving** (`saveModel`): with `java.util.zip.ZipOutputStream`, `model.xml` first, then
+//!   each image the model refers to by an `imagePath` attribute and that is loaded
+//!   (`saveImagesToArchiveFile`), deflated, with data descriptors (flags `0x0808`, version 20).
+//!   Images no longer referred to are dropped. When the model refers to no loaded image
+//!   (`hasImages`), Archi saves plain XML instead. In a folder holding `.git`, Archi saves plain
+//!   XML and the images as files in an `images` folder next to it (`useArchiveFormat`); strata
+//!   leaves that choice to Archi and keeps an archive an archive.
+//!
+//! strata copies every kept image entry byte for byte (local header, compressed data and data
+//! descriptor) and rewrites only `model.xml`, deflated like Archi's; entries keep their
+//! timestamps, so saving the same model twice writes the same bytes. An archive whose model and
+//! images did not change saves byte-identical.
+
+use std::fmt;
+
+/// The model's entry in an archive.
+pub const MODEL_ENTRY: &str = "model.xml";
+/// Where Archi keeps images in an archive.
+pub const IMAGES_PREFIX: &str = "images/";
+
+const LOCAL: u32 = 0x0403_4b50;
+const CENTRAL: u32 = 0x0201_4b50;
+const END: u32 = 0x0605_4b50;
+const DESCRIPTOR: u32 = 0x0807_4b50;
+/// General purpose flag bit 3: sizes and CRC follow the data in a data descriptor.
+const HAS_DESCRIPTOR: u16 = 0x0008;
+const STORED: u16 = 0;
+const DEFLATED: u16 = 8;
+/// Archi's level: `ZipOutputStream`'s default, zlib's 6.
+const LEVEL: u8 = 6;
+
+/// Whether these bytes start like a ZIP file (an archive model, or not a model at all).
+pub fn looks_like_zip(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArchiveError {
+    /// Not a readable ZIP file; says what is wrong.
+    Corrupt(String),
+    /// A ZIP file without `model.xml`: not an Archi model.
+    NoModel,
+    /// ZIP features Archi never writes (ZIP64, encryption, other compression methods).
+    Unsupported(String),
+}
+
+impl fmt::Display for ArchiveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ArchiveError::Corrupt(why) => write!(f, "the archive is damaged: {why}"),
+            ArchiveError::NoModel => write!(
+                f,
+                "this ZIP file holds no model.xml, so it is not an Archi model archive"
+            ),
+            ArchiveError::Unsupported(what) => {
+                write!(f, "the archive uses {what}, which Archi does not write")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ArchiveError {}
+
+fn corrupt(why: &str) -> ArchiveError {
+    ArchiveError::Corrupt(why.to_string())
+}
+
+/// One entry, as found in the file: where its bytes are, and its central directory record.
+#[derive(Debug, Clone)]
+struct Entry {
+    name: String,
+    method: u16,
+    flags: u16,
+    crc: u32,
+    compressed: usize,
+    size: usize,
+    /// The local header, compressed data and data descriptor: `bytes[local..local + len]`.
+    local: usize,
+    len: usize,
+    /// Where the compressed data starts.
+    data: usize,
+    /// The central directory record: `bytes[central..central + central_len]`.
+    central: usize,
+    central_len: usize,
+}
+
+/// An archive model's container: everything but the model's XML, which the [`crate::Model`]
+/// holds. Keeps the file's bytes, so images are written back exactly as read.
+#[derive(Debug, Clone)]
+pub struct Archive {
+    bytes: Vec<u8>,
+    entries: Vec<Entry>,
+    /// Index of `model.xml` in `entries`.
+    model: usize,
+    /// The end of central directory record's comment.
+    comment: (usize, usize),
+}
+
+/// An image in an archive (`ArchiveImage` in `web/src/model.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ArchiveImage {
+    /// The entry name, as models refer to it (`images/_Mpy0QJbjEeOMRJdWZYcr1g.png`).
+    pub path: String,
+    /// Bytes, uncompressed.
+    pub size: usize,
+}
+
+fn u16_at(b: &[u8], at: usize) -> Result<u16, ArchiveError> {
+    b.get(at..at + 2)
+        .map(|s| u16::from_le_bytes([s[0], s[1]]))
+        .ok_or_else(|| corrupt("it ends early"))
+}
+
+fn u32_at(b: &[u8], at: usize) -> Result<u32, ArchiveError> {
+    b.get(at..at + 4)
+        .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+        .ok_or_else(|| corrupt("it ends early"))
+}
+
+fn put_u32(b: &mut [u8], at: usize, v: u32) {
+    b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+}
+
+impl Archive {
+    /// Reads an archive: the container and `model.xml`'s bytes (inflated and checked).
+    pub fn read(bytes: Vec<u8>) -> Result<(Archive, Vec<u8>), ArchiveError> {
+        let b = &bytes;
+        // The end of central directory record: 22 bytes and a comment of up to 64 KiB.
+        let lowest = b.len().saturating_sub(22 + 0xffff);
+        let end = (lowest..=b.len().saturating_sub(22))
+            .rev()
+            .find(|&i| u32_at(b, i).ok() == Some(END))
+            .ok_or_else(|| corrupt("it has no central directory"))?;
+        let count = u16_at(b, end + 10)? as usize;
+        let cd_size = u32_at(b, end + 12)? as usize;
+        let cd_offset = u32_at(b, end + 16)? as usize;
+        let comment_len = u16_at(b, end + 20)? as usize;
+        if count == 0xffff || cd_offset == 0xffff_ffff || cd_size == 0xffff_ffff {
+            return Err(ArchiveError::Unsupported("ZIP64".into()));
+        }
+        if cd_offset + cd_size > end || end + 22 + comment_len > b.len() {
+            return Err(corrupt("its central directory is out of place"));
+        }
+        let mut entries = Vec::with_capacity(count);
+        let mut at = cd_offset;
+        for _ in 0..count {
+            if u32_at(b, at)? != CENTRAL {
+                return Err(corrupt("a central directory record is missing"));
+            }
+            let flags = u16_at(b, at + 8)?;
+            let method = u16_at(b, at + 10)?;
+            let crc = u32_at(b, at + 16)?;
+            let compressed = u32_at(b, at + 20)? as usize;
+            let size = u32_at(b, at + 24)? as usize;
+            let name_len = u16_at(b, at + 28)? as usize;
+            let extra_len = u16_at(b, at + 30)? as usize;
+            let comment_len = u16_at(b, at + 32)? as usize;
+            let local = u32_at(b, at + 42)? as usize;
+            let name = b
+                .get(at + 46..at + 46 + name_len)
+                .ok_or_else(|| corrupt("it ends early"))?;
+            // Java writes names in UTF-8 (flag bit 11); others are read the same way.
+            let name = String::from_utf8_lossy(name).into_owned();
+            if flags & 1 != 0 {
+                return Err(ArchiveError::Unsupported("encryption".into()));
+            }
+            if method != STORED && method != DEFLATED {
+                return Err(ArchiveError::Unsupported(format!(
+                    "compression method {method}"
+                )));
+            }
+            if compressed == 0xffff_ffff || size == 0xffff_ffff || local == 0xffff_ffff {
+                return Err(ArchiveError::Unsupported("ZIP64".into()));
+            }
+            let central_len = 46 + name_len + extra_len + comment_len;
+            if u32_at(b, local)? != LOCAL {
+                return Err(corrupt(&format!("the entry {name} is missing")));
+            }
+            let data =
+                local + 30 + u16_at(b, local + 26)? as usize + u16_at(b, local + 28)? as usize;
+            let mut end_of_entry = data + compressed;
+            if flags & HAS_DESCRIPTOR != 0 {
+                // A data descriptor, with or without its optional signature.
+                end_of_entry += if u32_at(b, end_of_entry).ok() == Some(DESCRIPTOR) {
+                    16
+                } else {
+                    12
+                };
+            }
+            if end_of_entry > cd_offset {
+                return Err(corrupt(&format!("the entry {name} runs past its end")));
+            }
+            entries.push(Entry {
+                name,
+                method,
+                flags,
+                crc,
+                compressed,
+                size,
+                local,
+                len: end_of_entry - local,
+                data,
+                central: at,
+                central_len,
+            });
+            at += central_len;
+        }
+        let model = entries
+            .iter()
+            .position(|e| e.name == MODEL_ENTRY)
+            .ok_or(ArchiveError::NoModel)?;
+        let archive = Archive {
+            entries,
+            model,
+            comment: (end + 22, comment_len),
+            bytes,
+        };
+        let xml = archive.inflate(&archive.entries[model])?;
+        Ok((archive, xml))
+    }
+
+    fn inflate(&self, e: &Entry) -> Result<Vec<u8>, ArchiveError> {
+        let raw = &self.bytes[e.data..e.data + e.compressed];
+        let out = match e.method {
+            STORED => raw.to_vec(),
+            _ => miniz_oxide::inflate::decompress_to_vec_with_limit(raw, e.size)
+                .map_err(|_| corrupt(&format!("{} does not inflate", e.name)))?,
+        };
+        if out.len() != e.size || crc32(&out) != e.crc {
+            return Err(corrupt(&format!("{} fails its checksum", e.name)));
+        }
+        Ok(out)
+    }
+
+    /// The images in the archive (entries under `images/`), in file order.
+    pub fn images(&self) -> Vec<ArchiveImage> {
+        self.entries
+            .iter()
+            .filter(|e| e.name.starts_with(IMAGES_PREFIX))
+            .map(|e| ArchiveImage {
+                path: e.name.clone(),
+                size: e.size,
+            })
+            .collect()
+    }
+
+    /// An image's bytes, inflated; `None` when the archive has no such image.
+    pub fn image(&self, path: &str) -> Option<Vec<u8>> {
+        let e = self
+            .entries
+            .iter()
+            .find(|e| e.name == path && e.name.starts_with(IMAGES_PREFIX))?;
+        self.inflate(e).ok()
+    }
+
+    /// The file to save for this model XML, as Archi decides it: an archive of `model.xml` and
+    /// the images `referenced` (by `imagePath`) that the archive holds, or the plain XML when
+    /// the model refers to none of them. Unchanged XML and images give the original bytes.
+    pub fn write(&self, xml: &[u8], referenced: &[String]) -> Vec<u8> {
+        let images: Vec<&Entry> = self
+            .entries
+            .iter()
+            .filter(|e| e.name.starts_with(IMAGES_PREFIX) && referenced.contains(&e.name))
+            .collect();
+        if images.is_empty() {
+            return xml.to_vec();
+        }
+        let model = &self.entries[self.model];
+        let same_model = xml.len() == model.size
+            && crc32(xml) == model.crc
+            && self.inflate(model).is_ok_and(|old| old == xml);
+        let same_entries = self.model == 0
+            && images.len() + 1 == self.entries.len()
+            && images
+                .iter()
+                .zip(&self.entries[1..])
+                .all(|(a, b)| a.name == b.name);
+        if same_model && same_entries {
+            return self.bytes.clone();
+        }
+
+        let mut out = Vec::with_capacity(self.bytes.len() + xml.len() / 4);
+        let mut central: Vec<u8> = Vec::new();
+        // model.xml: its own local header and central record, with the new data.
+        {
+            let data = match model.method {
+                STORED => xml.to_vec(),
+                _ => miniz_oxide::deflate::compress_to_vec(xml, LEVEL),
+            };
+            let crc = crc32(xml);
+            let offset = out.len();
+            let mut header = self.bytes[model.local..model.data].to_vec();
+            if model.flags & HAS_DESCRIPTOR == 0 {
+                put_u32(&mut header, 14, crc);
+                put_u32(&mut header, 18, data.len() as u32);
+                put_u32(&mut header, 22, xml.len() as u32);
+            }
+            out.extend_from_slice(&header);
+            out.extend_from_slice(&data);
+            if model.flags & HAS_DESCRIPTOR != 0 {
+                for v in [DESCRIPTOR, crc, data.len() as u32, xml.len() as u32] {
+                    out.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            let mut record = self.bytes[model.central..model.central + model.central_len].to_vec();
+            put_u32(&mut record, 16, crc);
+            put_u32(&mut record, 20, data.len() as u32);
+            put_u32(&mut record, 24, xml.len() as u32);
+            put_u32(&mut record, 42, offset as u32);
+            central.extend_from_slice(&record);
+        }
+        let entries = (1 + images.len()) as u16;
+        // Images: copied byte for byte; only their offsets in the central directory change.
+        for e in images {
+            let offset = out.len();
+            out.extend_from_slice(&self.bytes[e.local..e.local + e.len]);
+            let mut record = self.bytes[e.central..e.central + e.central_len].to_vec();
+            put_u32(&mut record, 42, offset as u32);
+            central.extend_from_slice(&record);
+        }
+        let cd_offset = out.len();
+        out.extend_from_slice(&central);
+        out.extend_from_slice(&END.to_le_bytes());
+        out.extend_from_slice(&[0, 0, 0, 0]); // this disk, the disk the directory starts on
+        out.extend_from_slice(&entries.to_le_bytes());
+        out.extend_from_slice(&entries.to_le_bytes());
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(cd_offset as u32).to_le_bytes());
+        let (at, len) = self.comment;
+        out.extend_from_slice(&(len as u16).to_le_bytes());
+        out.extend_from_slice(&self.bytes[at..at + len]);
+        out
+    }
+}
+
+/// CRC-32 (IEEE 802.3), as ZIP stores it.
+pub fn crc32(bytes: &[u8]) -> u32 {
+    const TABLE: [u32; 256] = {
+        let mut t = [0u32; 256];
+        let mut i = 0;
+        while i < 256 {
+            let mut c = i as u32;
+            let mut k = 0;
+            while k < 8 {
+                c = if c & 1 != 0 {
+                    0xedb8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+                k += 1;
+            }
+            t[i] = c;
+            i += 1;
+        }
+        t
+    };
+    let mut c = !0u32;
+    for &b in bytes {
+        c = TABLE[((c ^ b as u32) & 0xff) as usize] ^ (c >> 8);
+    }
+    !c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crc32_matches_the_standard_check_value() {
+        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+        assert_eq!(crc32(b""), 0);
+    }
+
+    #[test]
+    fn damaged_archives_are_refused_with_a_reason() {
+        assert!(matches!(
+            Archive::read(b"PK\x03\x04 not really".to_vec()),
+            Err(ArchiveError::Corrupt(_))
+        ));
+        // An empty ZIP: just the end record.
+        let mut empty = END.to_le_bytes().to_vec();
+        empty.extend_from_slice(&[0; 18]);
+        assert_eq!(Archive::read(empty).unwrap_err(), ArchiveError::NoModel);
+    }
+}

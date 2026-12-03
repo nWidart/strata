@@ -31,8 +31,9 @@ Notes on the odd ones:
 - `compatibility_test2` has version 1.6.1 and a bogus namespace; strata refuses it (pre-4.0.0).
   It uses CRLF.
 - `compatibility_test3` has unknown `xsi:type`s (`archimate:Bogus1`, ...).
-- `model_zipped` is the archive format (a ZIP with `model.xml` and `images/`); strata refuses it
-  until archive support lands.
+- `model_zipped` is the archive format (a ZIP with `model.xml` and `images/`), written by Archi's
+  `ArchiveManager` (`java.util.zip`: deflated entries with data descriptors, `model.xml` first);
+  `crates/strata-core/tests/archive.rs` opens, edits and saves it.
 - `testDeleteHandler` holds two relationships ArchiMate 3.2 does not allow (an Access from an
   Artifact to a Contract, a Specialization between different types); `strata check` reports
   them, as Archi's validator does.

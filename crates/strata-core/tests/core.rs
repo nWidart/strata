@@ -380,7 +380,7 @@ fn refuses_old_versions_archives_doctypes_and_non_models() {
 
     let e = Model::load(ZIPPED.to_vec()).unwrap_err();
     assert_eq!(e, LoadError::Archive);
-    assert!(e.to_string().contains("not supported yet"));
+    assert!(e.to_string().contains("not as plain XML"), "{e}");
 
     let e =
         Model::load(b"<?xml version=\"1.0\"?>\n<!DOCTYPE x [<!ENTITY e \"boom\">]>\n<x/>".to_vec())

@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use strata_core::Model;
+use strata_core::Editor;
 use strata_core::validate::Severity;
 
 /// Counts heap bytes in use and their peak, for `--time`. Costs two atomic adds per allocation.
@@ -176,12 +176,13 @@ fn roundtrip(file: &str, time: bool) -> Result<String, String> {
     let base = base + size;
     reset_peak();
     let t = Instant::now();
-    let model = Model::load(bytes).map_err(|e| format!("{file}: {e}"))?;
+    let editor = Editor::load(bytes).map_err(|e| format!("{file}: {e}"))?;
+    let model = editor.model();
     let open_ms = ms(t);
     let open_peak = PEAK.load(Ordering::Relaxed) - base;
     let held = CURRENT.load(Ordering::Relaxed) - base;
     let t = Instant::now();
-    let saved = model.save();
+    let saved = editor.save();
     let save_ms = ms(t);
     let total_peak = PEAK.load(Ordering::Relaxed) - base;
 
@@ -224,8 +225,8 @@ fn roundtrip(file: &str, time: bool) -> Result<String, String> {
 /// `strata check`: the validator's report as `file:line: severity: message` lines and a
 /// summary, or as JSON; also whether there are errors (the exit status).
 fn check(file: &str, json: bool) -> Result<(String, bool), String> {
-    let model = Model::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
-    let report = model.validate();
+    let editor = Editor::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
+    let report = editor.model().validate();
     let errors = report.has_errors();
     if json {
         #[derive(serde::Serialize)]
@@ -266,7 +267,8 @@ fn check(file: &str, json: bool) -> Result<(String, bool), String> {
 }
 
 fn stats(file: &str) -> Result<String, String> {
-    let model = Model::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
+    let editor = Editor::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
+    let model = editor.model();
     let mut out = format!(
         "{}: \"{}\", version {}\n",
         file,
@@ -275,6 +277,13 @@ fn stats(file: &str) -> Result<String, String> {
     );
     for (label, n) in model.stats().rows() {
         out.push_str(&format!("  {label:<20} {n:>8}\n"));
+    }
+    if editor.is_archive() {
+        out.push_str(&format!(
+            "  {:<20} {:>8}\n",
+            "archive images",
+            editor.images().len()
+        ));
     }
     if model.is_newer_than_archi() {
         out.push_str("  note: written by a newer Archi; unknown content is kept on save\n");
@@ -286,7 +295,7 @@ fn stats(file: &str) -> Result<String, String> {
 /// runs after it (none when the command cannot change the report; see
 /// `validate::may_change_report`). Median and worst of several runs, in milliseconds.
 fn bench(file: &str) -> Result<String, String> {
-    use strata_core::{Command, Editor};
+    use strata_core::Command;
     let t = Instant::now();
     let mut editor = Editor::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
     editor.seed_ids(1);
@@ -535,11 +544,9 @@ mod tests {
             ),
             "{out}"
         );
-        assert!(
-            check(&fixture("model_zipped"), false)
-                .unwrap_err()
-                .contains("archive")
-        );
+        // An archive is checked like plain XML.
+        let (out, errors) = check(&fixture("model_zipped"), false).unwrap();
+        assert!(!errors && out.contains("0 errors"), "{out}");
         assert!(check("/nonexistent.archimate", true).is_err());
     }
 
@@ -581,8 +588,10 @@ mod tests {
         assert!(out.contains("identical (110250 bytes"), "{out}");
         assert!(out.contains("176 relationships, 17 views"), "{out}");
         assert!(out.contains("parse+index"), "{out}");
-        let err = run(args(&["roundtrip", &fixture("model_zipped")])).unwrap_err();
-        assert!(err.contains("not supported yet"), "{err}");
+        let out = run(args(&["roundtrip", &fixture("model_zipped")])).unwrap();
+        assert!(out.contains("identical (32770 bytes"), "{out}");
+        let out = run(args(&["stats", &fixture("model_zipped")])).unwrap();
+        assert!(out.contains("archive images"), "{out}");
         let err = run(args(&["roundtrip", &fixture("compatibility_test2")])).unwrap_err();
         assert!(err.contains("1.6.1"), "{err}");
     }

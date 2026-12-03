@@ -17,8 +17,13 @@ use crate::xml::{Document, Edit, EditError, NodeId, ParseError};
 /// Why a file could not be opened as a model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadError {
-    /// A ZIP archive (a model saved with images). Not supported yet.
+    /// A ZIP archive (a model saved with images) given to [`Model::load`], which reads plain
+    /// XML only: [`crate::Editor::load`] opens both.
     Archive,
+    /// A ZIP file that is not a readable Archi archive.
+    BadArchive(crate::archive::ArchiveError),
+    /// The archive's `model.xml` could not be opened.
+    InArchive(Box<LoadError>),
     Xml(ParseError),
     /// The root element is not `archimate:model`.
     NotAModel(String),
@@ -31,9 +36,11 @@ impl fmt::Display for LoadError {
         match self {
             LoadError::Archive => write!(
                 f,
-                "this is an archive model (a ZIP file holding the model and its images); the \
-                 archive format is not supported yet"
+                "this is an archive model (a ZIP file holding the model and its images), which \
+                 is opened with its images, not as plain XML"
             ),
+            LoadError::BadArchive(e) => write!(f, "{e}"),
+            LoadError::InArchive(e) => write!(f, "in the archive's model.xml, {e}"),
             LoadError::Xml(e) => write!(f, "not a readable model: {e}"),
             LoadError::NotAModel(root) => write!(
                 f,
@@ -61,9 +68,9 @@ impl From<ParseError> for LoadError {
     }
 }
 
-/// True for a ZIP file: Archi's archive format, a model with images.
+/// True for a ZIP file: Archi's archive format, a model with images (see [`crate::archive`]).
 pub fn is_archive(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06")
+    crate::archive::looks_like_zip(bytes)
 }
 
 /// A version string as a number, the way Archi compares them (`StringUtils.versionNumberAsInt`):
@@ -1054,6 +1061,21 @@ impl Model {
     /// The model's name, or a node's `name` attribute.
     pub fn name(&self) -> Option<Cow<'_, str>> {
         self.doc.attr(self.root(), "name")
+    }
+
+    /// Every image the model refers to (`imagePath` on diagram objects, specializations and
+    /// canvas blocks), decoded, without repeats: what Archi's `getImagePaths` collects.
+    pub fn image_paths(&self) -> Vec<String> {
+        let doc = &self.doc;
+        let mut out: Vec<String> = Vec::new();
+        for n in doc.descendants(NodeId::DOCUMENT) {
+            if let Some(p) = doc.attr(n, "imagePath")
+                && !out.iter().any(|o| *o == p)
+            {
+                out.push(p.into_owned());
+            }
+        }
+        out
     }
 
     /// The node with this id.

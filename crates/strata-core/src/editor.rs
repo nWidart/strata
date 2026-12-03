@@ -7,6 +7,7 @@
 
 use serde::Serialize;
 
+use crate::archive::{Archive, ArchiveImage};
 use crate::commands::{self, Command, CommandError, Created, Delta};
 use crate::history::{History, HistoryState};
 use crate::ids::IdGen;
@@ -36,11 +37,22 @@ pub struct Editor {
     ids: IdGen,
     /// The validator's report, while still current.
     report: Option<Report>,
+    /// For an archive model: the ZIP container, with its images.
+    archive: Option<Archive>,
 }
 
 impl Editor {
+    /// Opens a model file: plain XML, or Archi's archive format (a ZIP holding `model.xml` and
+    /// images; see [`crate::archive`]).
     pub fn load(bytes: Vec<u8>) -> Result<Editor, LoadError> {
-        Ok(Editor::new(Model::load(bytes)?))
+        if !crate::model::is_archive(&bytes) {
+            return Ok(Editor::new(Model::load(bytes)?));
+        }
+        let (archive, xml) = Archive::read(bytes).map_err(LoadError::BadArchive)?;
+        let model = Model::load(xml).map_err(|e| LoadError::InArchive(Box::new(e)))?;
+        let mut editor = Editor::new(model);
+        editor.archive = Some(archive);
+        Ok(editor)
     }
 
     pub fn new(model: Model) -> Editor {
@@ -49,6 +61,7 @@ impl Editor {
             history: History::new(),
             ids: IdGen::from_entropy(),
             report: None,
+            archive: None,
         }
     }
 
@@ -133,14 +146,40 @@ impl Editor {
         }
     }
 
-    /// The file's bytes: identical to the loaded bytes until something is edited.
+    /// The file's bytes: identical to the loaded bytes until something is edited. An archive
+    /// model saves as Archi would save it: the archive with the images the model shows, or
+    /// plain XML once it shows none (see [`Archive::write`]).
     pub fn save(&self) -> Vec<u8> {
-        self.model.save()
+        match &self.archive {
+            Some(a) => a.write(&self.model.save(), &self.model.image_paths()),
+            None => self.model.save(),
+        }
     }
 
     /// Streams the file's bytes (see [`crate::xml::Document::write_to`]).
     pub fn write_to(&self, w: &mut impl std::io::Write) -> std::io::Result<()> {
-        self.model.doc().write_to(w)
+        match &self.archive {
+            Some(_) => w.write_all(&self.save()),
+            None => self.model.doc().write_to(w),
+        }
+    }
+
+    /// Whether the model came from an archive (a ZIP with images).
+    pub fn is_archive(&self) -> bool {
+        self.archive.is_some()
+    }
+
+    /// The archive's images (none for plain XML).
+    pub fn images(&self) -> Vec<ArchiveImage> {
+        self.archive
+            .as_ref()
+            .map(Archive::images)
+            .unwrap_or_default()
+    }
+
+    /// An image's bytes from the archive.
+    pub fn image(&self, path: &str) -> Option<Vec<u8>> {
+        self.archive.as_ref()?.image(path)
     }
 
     /// What was saved is now what is on disk: the model is clean.
