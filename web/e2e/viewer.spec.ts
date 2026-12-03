@@ -1,0 +1,321 @@
+import { canvasEdges, canvasNodes, expect, mod, open, openFixture, openSample, openView, test } from './helpers';
+
+/** Objects and visible connections per Archisurance view (crates/strata-core/tests/queries.rs:
+ *  249 objects and 199 connections in all; none is hidden by nesting). */
+const ARCHISURANCE: [string, number, number][] = [
+  ['Actor Cooperation view', 21, 26],
+  ['Application Behaviour View', 10, 7],
+  ['Application Cooperation View', 11, 9],
+  ['Application Structure View', 8, 3],
+  ['Archimate View', 12, 0],
+  ['Business Cooperation View', 17, 17],
+  ['Business Function View', 10, 19],
+  ['Business Process View', 21, 26],
+  ['Business Product View', 10, 2],
+  ['Goal and Principle View', 12, 0],
+  ['Implementation and Installation View', 11, 9],
+  ['Information Structure View', 15, 20],
+  ['Layered View', 37, 28],
+  ['Organisation Structure View', 12, 0],
+  ['Organisation Tree View', 13, 12],
+  ['Service Realisation View', 10, 12],
+  ['Technical Infrastructure View', 19, 9],
+];
+
+declare global {
+  /** Resolves any CSS colour to `rgb(r, g, b)` by painting it (installed by `installPaint`). */
+  function paint(css: string): string;
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as unknown as { paint(css: string): string }).paint = (css: string) => {
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      ctx.fillStyle = '#000';
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return `rgb(${r}, ${g}, ${b})`;
+    };
+  });
+});
+
+test('the start screen offers to open a model, the sample and the notation sheet', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('heading', { name: 'Open an ArchiMate model' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Open a model/ })).toBeVisible();
+  await expect(page.locator('.drop-zone')).toContainText('drop an .archimate file');
+  // The browser keeps no recent files.
+  await expect(page.locator('.recents')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Notation sheet' }).click();
+  await expect(page.locator('#elements [data-type]')).toHaveCount(61);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'Open an ArchiMate model' })).toBeVisible();
+});
+
+test('a file that is not a model shows why on the start screen', async ({ page }) => {
+  await open(page);
+  await page.evaluate((b) => window.__strata.openBytes!('bad.archimate', b), [...new TextEncoder().encode('<a><b></a>')]);
+  await expect(page.locator('.start-error')).toContainText('does not match');
+  await expect(page.locator('.start-error')).toContainText('line 1');
+});
+
+test('opening the sample lists its views and offers to pick one', async ({ page }) => {
+  await openSample(page);
+  await expect(page.locator('.tree-row[data-kind="view"]')).toHaveCount(17);
+  await expect(page.locator('.ws-empty.pick h2')).toHaveText('Pick a view');
+  await expect(page.locator('.ws-empty.pick')).toContainText('17 views');
+  // The inspector is never blank.
+  await expect(page.locator('.inspector')).toContainText('Open a view');
+  await expect(page.locator('.problems-btn')).toHaveText('No problems');
+  await expect(page).toHaveTitle('Archisurance — strata');
+});
+
+test('every Archisurance view draws all its objects and connections', async ({ page }) => {
+  test.slow();
+  await openSample(page);
+  for (const [name, nodes, edges] of ARCHISURANCE) {
+    await openView(page, name);
+    await expect(canvasNodes(page), name).toHaveCount(nodes);
+    await expect(canvasEdges(page), name).toHaveCount(edges);
+    await expect(page.locator('.inspector .insp-head h2')).toHaveText(name);
+  }
+  await expect(page.locator('.tab')).toHaveCount(17);
+});
+
+test('views draw nesting, explicit colours, groups, notes, references and line styles', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Layered View');
+  // Nested objects sit inside their group.
+  const group = page.locator('.react-flow__node-group').first();
+  const g = (await group.boundingBox())!;
+  const child = page.locator('.react-flow__node[data-id="4103"]');
+  const c = (await child.boundingBox())!;
+  expect(c.x).toBeGreaterThan(g.x);
+  expect(c.y).toBeGreaterThan(g.y);
+  // Explicit fills are honoured (light theme shows them exactly).
+  await page.getByRole('button', { name: 'Light', exact: true }).click();
+  const filled = page.locator('.react-flow__node .am-node[data-fill]').first();
+  const fill = await filled.evaluate((el) => getComputedStyle(el).getPropertyValue('--fill').trim());
+  expect(await filled.evaluate((el) => paint(getComputedStyle(el).backgroundColor))).toBe(hexToRgb(fill));
+  // Dashed realization lines with hollow triangles.
+  expect(await page.locator('.am-edge.dashed').count()).toBeGreaterThan(0);
+  expect(await page.locator('.am-edge.dashed').first().getAttribute('marker-end')).toContain('triangleHollow');
+
+  await openView(page, 'Archimate View');
+  await expect(page.locator('.react-flow__node-reference')).toHaveCount(12);
+  // Double-clicking a view reference opens the view.
+  await page.locator('.react-flow__node-reference', { hasText: 'Business Product View' }).dblclick();
+  await expect(page.locator('.tab.active')).toContainText('Business Product View');
+});
+
+test('the model tree expands lazily, counts folders and marks unused concepts', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await page.getByRole('tab', { name: 'Model' }).click();
+  const business = page.locator('.tree-row[data-id="f-business"]');
+  await expect(business.locator('.tree-count')).toHaveText('8');
+  await expect(page.locator('.tree-row[data-id="unused"]')).toHaveCount(0);
+  await business.click();
+  await expect(page.locator('.tree-row[data-id="unused"]')).toHaveClass(/unused/);
+  await expect(page.locator('.tree-row[data-id="actor"]')).not.toHaveClass(/unused/);
+  // Layer-coloured glyphs.
+  await expect(page.locator('.tree-row[data-id="actor"] svg[data-glyph="BusinessActor"]')).toBeVisible();
+  // Keyboard: arrows move, Right expands, Enter on a view opens it.
+  await page.locator('.tree').focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowLeft');
+  await page.getByRole('tab', { name: 'Views' }).click();
+  await page.locator('.tree').focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab.active')).toContainText('Cases');
+});
+
+test('tabs open, switch, close and cycle', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Layered View');
+  await openView(page, 'Business Process View');
+  await openView(page, 'Goal and Principle View');
+  await expect(page.locator('.tab')).toHaveCount(3);
+  await page.locator('.tab', { hasText: 'Layered View' }).click();
+  await expect(page.locator('.tab.active')).toContainText('Layered View');
+  await page.locator('.tab', { hasText: 'Business Process View' }).click({ button: 'middle' });
+  await expect(page.locator('.tab')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Close Layered View' }).click();
+  await expect(page.locator('.tab')).toHaveCount(1);
+  await expect(page.locator('.tab.active')).toContainText('Goal and Principle View');
+});
+
+test('selecting on the canvas fills the inspector and syncs the tree', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await openView(page, 'Cases');
+  await page.locator('.react-flow__node[data-id="d-process"]').click();
+  const insp = page.locator('.inspector');
+  await expect(insp.locator('.insp-head h2')).toHaveText('Handle claim');
+  await expect(insp).toContainText('Business Process');
+  await expect(insp).toContainText('Registers, accepts, valuates and pays a claim.');
+  await expect(insp.locator('.insp-prop')).toHaveCount(2);
+  await expect(insp.locator('.insp-heading', { hasText: 'Relations' })).toContainText('5');
+  await expect(insp.locator('.insp-heading', { hasText: 'Appears in' })).toContainText('1');
+  // The model tree opens on the selected concept.
+  await page.getByRole('tab', { name: 'Model' }).click();
+  await expect(page.locator('.tree-row.selected')).toHaveAttribute('data-id', 'process');
+  // Following a relation focuses the other end.
+  await insp.locator('.insp-link', { hasText: 'Claim service' }).click();
+  await expect(insp.locator('.insp-head h2')).toHaveText('Claim service');
+  await expect(page.locator('.react-flow__node[data-id="d-service"]')).toHaveClass(/selected/);
+  // Shift-click adds to the selection.
+  await page.locator('.react-flow__node[data-id="d-actor"]').click({ modifiers: ['Shift'] });
+  await expect(insp.locator('.insp-head h2')).toHaveText('2 selected');
+  // A connection shows its relationship.
+  await page.keyboard.press('Escape');
+  await expect(insp.locator('.insp-head h2')).toHaveText('Cases');
+  // A connection shows its relationship (click on the line, not its bounding box).
+  const box = (await page.locator('.react-flow__node[data-id="d-actor"]').boundingBox())!;
+  const role = (await page.locator('.react-flow__node[data-id="d-role"]').boundingBox())!;
+  await page.mouse.click(box.x + box.width + (role.x - box.x - box.width) * 0.25, box.y + (await assignY(page)));
+  await expect(insp).toContainText('Assignment relationship');
+  await expect(insp.locator('.insp-ends')).toContainText('Customer');
+});
+
+test('selecting in the tree selects on the canvas, and reveal opens a view showing it', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await page.getByRole('tab', { name: 'Model' }).click();
+  await page.locator('.tree-row[data-id="f-business"]').click();
+  await page.locator('.tree-row[data-id="service"]').click();
+  await expect(page.locator('.inspector .insp-head h2')).toHaveText('Claim service');
+  await page.keyboard.press(`${mod}+Enter`);
+  await expect(page.locator('.tab.active')).toContainText('Cases');
+  await expect(page.locator('.react-flow__node[data-id="d-service"]')).toHaveClass(/selected/);
+  // With the view open, a tree click selects the concept's objects.
+  await page.locator('.tree-row[data-id="actor"]').click();
+  await expect(page.locator('.react-flow__node[data-id="d-actor"]')).toHaveClass(/selected/);
+  await expect(page.locator('.react-flow__node[data-id="d-service"]')).not.toHaveClass(/selected/);
+});
+
+test('connections end on connections, nested ones are hidden, junctions are drawn', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await openView(page, 'Cases');
+  await expect(canvasNodes(page)).toHaveCount(17);
+  // 16 connections, one hidden by nesting (as Archi hides it).
+  await expect(canvasEdges(page)).toHaveCount(15);
+  await expect(page.locator('.react-flow__edge[data-id="c-compose"]')).toHaveCount(0);
+  await expect(page.locator('.react-flow__node-anchor[data-id="anchor:c-assign"]')).toHaveCount(1);
+  await expect(page.locator('.react-flow__edge[data-id="c-assoc"]')).toHaveCount(1);
+  await expect(page.locator('.dn-junction.or')).toHaveCount(1);
+  await expect(page.locator('.dn-junction:not(.or)')).toHaveCount(1);
+  // The influence strength is part of its label; access read draws the arrow at the source.
+  await expect(page.locator('.react-flow__edge[data-id="c-influence"] .am-edge-label')).toHaveText('++');
+  expect(await page.locator('.react-flow__edge[data-id="c-read"] .am-edge').getAttribute('marker-start')).toContain('arrowSmall');
+  // A long name is clipped with an ellipsis and keeps its full text as a tooltip.
+  await expect(page.locator('.react-flow__node[data-id="d-function"] .dn-label')).toHaveText(/Claims handling/);
+});
+
+test('sketch views are listed and open as not supported yet', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await openView(page, 'Whiteboard');
+  await expect(page.locator('.ws-empty h2')).toHaveText('Sketch views are not supported yet');
+  await expect(page.locator('.ws-empty')).toContainText('kept unchanged when you save');
+  await openView(page, 'Empty view');
+  await expect(page.locator('.canvas-empty h2')).toHaveText('This view is empty');
+});
+
+test('problems are counted in the toolbar and listed on demand', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await expect(page.locator('.problems-btn')).toHaveText('1 problem');
+  await page.locator('.problems-btn').click();
+  await expect(page.locator('.problems-list li')).toHaveCount(1);
+  await expect(page.locator('.problems-list')).toContainText('missing-element');
+  await page.locator('.problem').click();
+  await expect(page.locator('.tree-row.cursor')).toHaveAttribute('data-id', 'r-dangling');
+});
+
+test('the command palette runs actions', async ({ page }) => {
+  await openSample(page);
+  await page.keyboard.press(`${mod}+k`);
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+  await page.keyboard.type('dark theme');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.type('notation');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#elements')).toBeVisible();
+});
+
+test('⌘P goes to an element or a view by name', async ({ page }) => {
+  await openSample(page);
+  await page.keyboard.press(`${mod}+p`);
+  const dialog = page.getByRole('dialog', { name: 'Go to' });
+  await expect(dialog.locator('.palette-item')).toHaveCount(17);
+  await page.keyboard.type('layered');
+  await expect(dialog.locator('.palette-item').first()).toContainText('Layered View');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab.active')).toContainText('Layered View');
+  await page.keyboard.press(`${mod}+p`);
+  await page.keyboard.type('handle claim');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.inspector .insp-head h2')).toHaveText('Handle Claim');
+  // Shown in the open view: selected there.
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+  await expect(page.locator('.tree-row.selected')).toContainText('Handle Claim');
+});
+
+test('zoom keys fit and reset, and the theme follows the toggle', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Layered View');
+  await page.locator('.canvas-surface .react-flow__pane').click();
+  await page.keyboard.press(`${mod}+1`);
+  await expect(page.locator('.zoom-level')).toHaveText('100%');
+  await page.keyboard.press(`${mod}+0`);
+  await expect(page.locator('.zoom-level')).not.toHaveText('100%');
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Light', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('Paper shows a view light with its exact colours inside the dark theme', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  await openView(page, 'Cases');
+  const service = page.locator('.react-flow__node[data-id="d-service"] .am-node');
+  const exact = 'rgb(0, 128, 192)';
+  const painted = () => service.evaluate((el) => paint(getComputedStyle(el).backgroundColor));
+  // Dark theme darkens the explicit fill...
+  await expect.poll(painted).not.toBe(exact);
+  await page.getByRole('button', { name: 'Paper' }).click();
+  await expect(page.locator('.canvas-surface')).toHaveClass(/paper/);
+  // ...Paper shows it exactly, on a light canvas.
+  await expect.poll(painted).toBe(exact);
+  expect(await page.locator('.canvas-surface').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(248, 250, 252)');
+  // Per view: another view stays dark.
+  await openView(page, 'Other view');
+  await expect(page.locator('.canvas-surface')).not.toHaveClass(/paper/);
+});
+
+test('the sidebar and inspector toggle from the keyboard', async ({ page }) => {
+  await openSample(page);
+  await page.keyboard.press(`${mod}+\\`);
+  await expect(page.locator('.sidebar')).toHaveCount(0);
+  await page.keyboard.press(`${mod}+i`);
+  await expect(page.locator('.inspector')).toHaveCount(0);
+  await page.keyboard.press(`${mod}+\\`);
+  await page.keyboard.press(`${mod}+i`);
+  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.inspector')).toBeVisible();
+  await page.getByRole('button', { name: /Close model/ }).click();
+  await expect(page.getByRole('heading', { name: 'Open an ArchiMate model' })).toBeVisible();
+});
+
+/** Screen y of the horizontal Customer → Insurant assignment line. */
+async function assignY(page: import('@playwright/test').Page) {
+  const r = (await page.locator('.react-flow__edge[data-id="c-assign"] path.am-edge').boundingBox())!;
+  const a = (await page.locator('.react-flow__node[data-id="d-actor"]').boundingBox())!;
+  return r.y + r.height / 2 - a.y;
+}
+
+function hexToRgb(hex: string) {
+  const n = Number.parseInt(hex.replace('#', ''), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}

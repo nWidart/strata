@@ -1,7 +1,7 @@
 import { open, test, expect } from './helpers';
 
 test('the notation sheet draws every element type and relationship', async ({ page }) => {
-  await open(page);
+  await open(page, '/#/notation');
   const elements = page.locator('#elements [data-type]');
   await expect(elements).toHaveCount(61);
   // One node per type, in the order and with the labels the core reports.
@@ -24,7 +24,7 @@ test('the notation sheet draws every element type and relationship', async ({ pa
 });
 
 test('the theme toggle switches the sheet between light and dark', async ({ page }) => {
-  await open(page);
+  await open(page, '/#/notation');
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('button', { name: 'Light', exact: true }).click();
@@ -32,7 +32,7 @@ test('the theme toggle switches the sheet between light and dark', async ({ page
 });
 
 test('layer colours keep label contrast at AA and glyphs at 3:1 in both themes', async ({ page }) => {
-  await open(page);
+  await open(page, '/#/notation');
   for (const theme of ['Light', 'Dark']) {
     await page.getByRole('button', { name: theme, exact: true }).click();
     const rows = page.locator('.colour-table tbody tr');
@@ -46,7 +46,7 @@ test('layer colours keep label contrast at AA and glyphs at 3:1 in both themes',
 test('screenshots', async ({ page }) => {
   test.skip(!process.env.STRATA_SCREENSHOTS, 'set STRATA_SCREENSHOTS=1 to write docs/notation-*.png');
   await page.setViewportSize({ width: 1320, height: 1000 });
-  await open(page);
+  await open(page, '/#/notation');
   for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
     await page.screenshot({ path: `../docs/notation-${theme}.png`, fullPage: true });

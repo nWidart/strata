@@ -36,3 +36,17 @@ export const LogoMark = ({ size = 22 }: { size?: number }) => (
     <rect x="7" y="20" width="18" height="4.5" rx="1.5" fill="var(--logo-fg)" opacity="0.55" />
   </svg>
 );
+export const OpenIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="M2 12.5V4c0-.6.4-1 1-1h3l1.5 1.5H12c.6 0 1 .4 1 1V7" /><path d="M2 12.5 4 7.5c.2-.4.5-.5.9-.5H14l-2.2 5.5H2z" /></Svg>;
+export const FileIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="M4 1.8h5l3.2 3.2v9.2H4z" /><path d="M9 1.8V5h3.2" /></Svg>;
+export const SampleIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M2 6h12M6 6v7.5" /></Svg>;
+export const WarningIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><path d="M8 2.2 14.3 13H1.7z" /><path d="M8 6.5v3M8 11.3v.01" /></Svg>;
+export const CheckCircleIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><circle cx="8" cy="8" r="6" /><path d="m5.4 8.2 1.8 1.8 3.4-3.6" /></Svg>;
+export const SidebarIcon = () => <Svg><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M6 2.5v11" /></Svg>;
+export const InspectorIcon = () => <Svg><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M10 2.5v11" /></Svg>;
+export const PaperIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="M3.5 2h6l3 3v9h-9z" /><path d="M9.5 2v3h3" /><path d="M5.8 8.5h4.4M5.8 11h3" /></Svg>;
+export const CopyIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><rect x="5" y="5" width="8.5" height="8.5" rx="1.2" /><path d="M11 5V3.5c0-.6-.4-1-1-1H3.5c-.6 0-1 .4-1 1V10c0 .6.4 1 1 1H5" /></Svg>;
+export const RevealIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2.5M8 12v2.5M1.5 8H4M12 8h2.5" /></Svg>;
+export const ArrowRightIcon = ({ size = 12 }: { size?: number }) => <Svg size={size}><path d="M3 8h10M9.5 4.5 13 8l-3.5 3.5" /></Svg>;
+export const ArrowLeftIcon = ({ size = 12 }: { size?: number }) => <Svg size={size}><path d="M13 8H3M6.5 4.5 3 8l3.5 3.5" /></Svg>;
+export const KeyboardIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><rect x="1.5" y="4" width="13" height="8" rx="1.5" /><path d="M4 6.5h.01M6.5 6.5h.01M9 6.5h.01M11.5 6.5h.01M5 9.5h6" /></Svg>;
+export const DropIcon = ({ size = 20 }: { size?: number }) => <Svg size={size}><path d="M8 2v8M4.8 6.8 8 10l3.2-3.2" /><path d="M2.5 10.5v2c0 .6.4 1 1 1h9c.6 0 1-.4 1-1v-2" /></Svg>;

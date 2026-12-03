@@ -1,0 +1,80 @@
+// Where models come from. The browser opens files the user picks or drops (it cannot reopen them
+// or watch them); the desktop app (Tauri) reads files by path, keeps the recent files list and
+// watches the open file for changes by other programs. The Tauri host is loaded only inside the
+// desktop app, so the browser build never runs Tauri code.
+
+/** A file's bytes, as read: line endings and encoding untouched. */
+export interface OpenedFile {
+  /** File name, for the toolbar and window title. */
+  name: string;
+  /** Full path on disk (desktop only). */
+  path: string | null;
+  bytes: Uint8Array;
+}
+
+/** What the host tells the app. */
+export interface HostEvents {
+  /** The OS, a menu, a recent file or a drop asks to open a file. */
+  open(file: OpenedFile): void;
+  /** The open file changed on disk and the user chose to reload it. */
+  reload(file: OpenedFile): void;
+  /** A native menu command (`close-model`, `palette`, `goto`). */
+  command(id: string): void;
+  /** Something failed; already worded for the user. */
+  error(message: string): void;
+}
+
+export interface Host {
+  kind: 'browser' | 'desktop';
+  /** Asks the user for a model file; null when cancelled. */
+  pickFile(): Promise<OpenedFile | null>;
+  /** Reads a file by path (desktop: recent files). */
+  openPath(path: string): Promise<OpenedFile>;
+  /** Recently opened files, newest first (desktop only). */
+  recents(): Promise<string[]>;
+  /** The app now shows `file` (null: the start screen). The desktop watches it, lists it in its
+   *  recent files and names the window after it. */
+  showing(file: OpenedFile | null): void;
+  /** Starts delivering events; returns the unsubscribe. */
+  connect(events: HostEvents): () => void;
+}
+
+export const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+
+export const EXTENSIONS = ['archimate', 'xml'];
+
+/** Reads a dropped or picked browser File. */
+export async function readFile(file: File): Promise<OpenedFile> {
+  return { name: file.name, path: null, bytes: new Uint8Array(await file.arrayBuffer()) };
+}
+
+function createBrowserHost(): Host {
+  return {
+    kind: 'browser',
+    pickFile: () =>
+      new Promise((resolve, reject) => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = EXTENSIONS.map((e) => `.${e}`).join(',');
+        input.addEventListener('change', () => {
+          const file = input.files?.[0];
+          if (file) readFile(file).then(resolve, reject);
+          else resolve(null);
+        });
+        input.addEventListener('cancel', () => resolve(null));
+        input.click();
+      }),
+    openPath: () => Promise.reject(new Error('The browser cannot open files by path.')),
+    recents: async () => [],
+    showing: () => {},
+    connect: () => () => {},
+  };
+}
+
+export async function createHost(): Promise<Host> {
+  if ('__TAURI_INTERNALS__' in window) {
+    const { createTauriHost } = await import('./tauriHost');
+    return createTauriHost();
+  }
+  return createBrowserHost();
+}

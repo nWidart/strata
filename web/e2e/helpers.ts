@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test as base, expect, type Page } from '@playwright/test';
 
 /** Fails the test on any uncaught page error or console error. */
@@ -22,3 +23,33 @@ export async function open(page: Page, path = '/') {
   await page.goto(path);
   await page.waitForFunction(() => window.__strata?.ready());
 }
+
+/** A fixture's bytes: `archi/Archisurance` or `viewer-cases`. */
+export const fixture = (name: string) => [...readFileSync(new URL(`../../fixtures/${name}.archimate`, import.meta.url))];
+
+/** Opens the app on the bundled Archisurance sample, through the start screen. */
+export async function openSample(page: Page) {
+  await open(page);
+  await page.getByRole('button', { name: 'Open the Archisurance sample' }).click();
+  await expect(page.locator('.ws-toolbar .doc-name')).toHaveText('Archisurance');
+}
+
+/** Opens a fixture as if the user had picked it. */
+export async function openFixture(page: Page, name: string) {
+  await open(page);
+  await page.evaluate(([n, bytes]) => window.__strata.openBytes!(n as string, bytes as number[]), [`${name}.archimate`, fixture(name)] as const);
+  await expect(page.locator('.ws-toolbar')).toBeVisible();
+}
+
+/** Opens a view from the sidebar and waits until every object is drawn. */
+export async function openView(page: Page, name: string) {
+  await page.locator('.tree-row[data-kind="view"]', { hasText: name }).first().click();
+  await expect(page.locator('.tab.active')).toContainText(name);
+}
+
+/** Drawn objects and connections on the canvas (anchor nodes excluded). */
+export const canvasNodes = (page: Page) => page.locator('.canvas-surface .react-flow__node:not(.react-flow__node-anchor)');
+export const canvasEdges = (page: Page) => page.locator('.canvas-surface .react-flow__edge');
+
+export const isMac = process.platform === 'darwin';
+export const mod = isMac ? 'Meta' : 'Control';

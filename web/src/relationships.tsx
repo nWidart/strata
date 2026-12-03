@@ -70,14 +70,15 @@ const HEADS: Record<Exclude<Head, 'none'>, HeadShape> = {
   halfArrow: { box: [12, 7], ref: [10, 5], draw: () => <path d="M0,0 L10,5" fill="none" /> },
 };
 
-/** The marker definitions every relationship line refers to; render once per page. */
-export function MarkerDefs({ color = 'var(--edge)', bg = 'var(--marker-bg)' }: { color?: string; bg?: string }) {
+/** The marker definitions every relationship line refers to; render once per page (once per
+ *  `suffix`: the canvas adds an accent set for selected connections). */
+export function MarkerDefs({ color = 'var(--edge)', bg = 'var(--marker-bg)', suffix = '' }: { color?: string; bg?: string; suffix?: string }) {
   return (
     <svg className="am-marker-defs" aria-hidden="true">
       <defs>
         {Object.entries(HEADS).map(([head, { box: [w, h], ref: [x, y], draw }]) => (
           <marker
-            key={head} id={`am-${head}`} markerUnits="userSpaceOnUse" orient="auto-start-reverse"
+            key={head} id={`am-${head}${suffix}`} markerUnits="userSpaceOnUse" orient="auto-start-reverse"
             viewBox={`-1 -1 ${w} ${h}`} refX={x} refY={y} markerWidth={w} markerHeight={h}
           >
             <g stroke={color} strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round">{draw(color, bg)}</g>

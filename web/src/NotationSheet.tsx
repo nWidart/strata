@@ -3,20 +3,25 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { metamodel } from './core';
-import { LogoMark } from './icons';
+import { BackIcon, LogoMark } from './icons';
 import type { ElementType, ElementTypeName, Layer, RelationshipType } from './model';
 import { ACCESS_TYPES, MarkerDefs, notationOf, RelationshipLine, type Head, type Notation, type RelationshipAttrs } from './relationships';
 import { ElementNode, GroupFrame, GroupingFrame, JunctionDisc, NoteShape, ViewReference } from './shapes';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './theme';
 
-export function NotationSheet() {
+export function NotationSheet({ onBack }: { onBack?(): void }) {
   const mm = metamodel();
   const layers = mm.layers.map((l) => ({ ...l, elements: mm.elements.filter((e) => e.layer === l.id) }));
   const type = (name: ElementTypeName) => mm.elements.find((e) => e.name === name)!;
   return (
     <div className="sheet-page">
       <header className="toolbar sheet-toolbar">
+        {onBack && (
+          <button className="icon-btn back" onClick={onBack} aria-label="Back" title="Back">
+            <BackIcon />
+          </button>
+        )}
         <LogoMark />
         <span className="brand">strata</span>
         <span className="toolbar-sep" />
