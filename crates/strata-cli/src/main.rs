@@ -71,6 +71,7 @@ Commands:
   check <file> [--json]      validate against ArchiMate 3.2 and Archi's model checks;
                              exit 1 when there are errors, 2 when the file cannot be read
   stats <file>               count folders, concepts, views and diagram content
+  bench <file>               time commands, undo and validation (the 5 ms command gate)
   gen --elements N [--views V] [--density D] [--seed S] --out <file>
                              write a synthetic model for performance tests
 
@@ -114,6 +115,10 @@ fn run(args: Vec<String>) -> Result<String, String> {
     match args.first().map(String::as_str) {
         Some("-V" | "--version") => Ok(format!("strata {}\n", env!("CARGO_PKG_VERSION"))),
         Some("-h" | "--help") | None => Ok(USAGE.to_string()),
+        Some("bench") => {
+            let (file, _) = file_and_flag(rest(), "")?;
+            bench(file)
+        }
         Some("roundtrip") => {
             let (file, time) = file_and_flag(rest(), "--time")?;
             roundtrip(file, time)
@@ -277,6 +282,157 @@ fn stats(file: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// `strata bench`: what each kind of command costs on this model, with the validation the app
+/// runs after it (none when the command cannot change the report; see
+/// `validate::may_change_report`). Median and worst of several runs, in milliseconds.
+fn bench(file: &str) -> Result<String, String> {
+    use strata_core::{Command, Editor};
+    let t = Instant::now();
+    let mut editor = Editor::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
+    editor.seed_ids(1);
+    let open_ms = ms(t);
+    let m = editor.model();
+    let view = m
+        .views
+        .iter()
+        .filter_map(|v| m.id(v.node).map(|id| id.into_owned()))
+        .filter_map(|id| m.view(&id))
+        .find(|v| v.nodes.iter().filter(|n| n.concept.is_some()).count() >= 2)
+        .ok_or("the model has no view with two elements")?;
+    let objects: Vec<_> = view.nodes.iter().filter(|n| n.concept.is_some()).collect();
+    let (a, b) = (objects[0].clone(), objects[1].clone());
+    let element = a.concept.clone().unwrap();
+    let t = Instant::now();
+    editor.problems();
+    let validate_ms = ms(t);
+
+    let mut out = format!(
+        "{file}: {} bytes\n  open (parse, index)      {open_ms:8.1} ms\n  validate (whole model)   {validate_ms:8.1} ms\n\n  {:<24} {:>8} {:>8} {:>10}\n",
+        editor.save().len(),
+        "command (median, worst)",
+        "execute",
+        "worst",
+        "+validate"
+    );
+    let mut row = |label: &str, commands: &mut dyn FnMut(usize) -> Command, undo: bool| {
+        let mut times = Vec::new();
+        let mut with_validation = Vec::new();
+        for i in 0..15 {
+            let command = commands(i);
+            let t = Instant::now();
+            let o = editor
+                .execute(&command, (i * 1000) as f64)
+                .unwrap_or_else(|e| panic!("{label}: {e}"));
+            times.push(ms(t));
+            editor.problems();
+            with_validation.push(ms(t));
+            assert!(
+                !o.revalidate || label != "nudge",
+                "a nudge keeps the report"
+            );
+            if undo {
+                editor.undo();
+                editor.problems();
+            }
+        }
+        let median = |v: &mut Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            (v[v.len() / 2], v[v.len() - 1])
+        };
+        let (med, worst) = median(&mut times);
+        let (with, _) = median(&mut with_validation);
+        out.push_str(&format!(
+            "  {label:<24} {med:8.2} {worst:8.2} {with:10.2}\n"
+        ));
+    };
+    let json = |v: serde_json::Value| -> Command { serde_json::from_value(v).expect("a command") };
+    let (aid, vid) = (a.id.clone(), view.id.clone());
+    row(
+        "nudge",
+        &mut |i| {
+            json(serde_json::json!({"type": "setBounds", "nudge": true,
+                "items": [{"id": aid, "x": a.bounds.x + 12 * (i as i32 + 1)}]}))
+        },
+        false,
+    );
+    row(
+        "move",
+        &mut |i| {
+            json(serde_json::json!({"type": "setBounds",
+                "items": [{"id": aid, "x": a.bounds.x + 5 * (i as i32 + 1), "y": a.bounds.y + 3}]}))
+        },
+        false,
+    );
+    row(
+        "rename",
+        &mut |i| {
+            json(
+                serde_json::json!({"type": "rename", "id": element, "name": format!("Renamed {i}")}),
+            )
+        },
+        false,
+    );
+    row(
+        "documentation",
+        &mut |i| {
+            json(
+                serde_json::json!({"type": "setDocumentation", "id": element, "text": format!("Line one\nline {i}")}),
+            )
+        },
+        false,
+    );
+    row(
+        "add property",
+        &mut |i| {
+            json(
+                serde_json::json!({"type": "addProperty", "id": element, "key": format!("k{i}"), "value": "v"}),
+            )
+        },
+        true,
+    );
+    row(
+        "create element in view",
+        &mut |i| {
+            json(
+                serde_json::json!({"type": "createElement", "elementType": "BusinessActor",
+                "place": {"view": vid, "x": 2000 + 24 * i as i32, "y": 2000}}),
+            )
+        },
+        true,
+    );
+    let bid = b.id.clone();
+    row(
+        "connect (association)",
+        &mut |_| {
+            json(
+                serde_json::json!({"type": "connect", "view": vid, "source": aid, "target": bid,
+                "relationshipType": "AssociationRelationship"}),
+            )
+        },
+        true,
+    );
+    row(
+        "delete from model",
+        &mut |_| json(serde_json::json!({"type": "deleteFromModel", "ids": [element]})),
+        true,
+    );
+    let mut undo_times = Vec::new();
+    for _ in 0..15 {
+        let t = Instant::now();
+        editor.undo();
+        undo_times.push(ms(t));
+        editor.redo();
+    }
+    undo_times.sort_by(f64::total_cmp);
+    out.push_str(&format!(
+        "  {:<24} {:8.2} {:8.2}\n",
+        "undo",
+        undo_times[undo_times.len() / 2],
+        undo_times[undo_times.len() - 1]
+    ));
+    Ok(out)
+}
+
 fn gen_command<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<String, String> {
     let mut o = synth::Options {
         elements: 0,
@@ -429,6 +585,20 @@ mod tests {
         assert!(err.contains("not supported yet"), "{err}");
         let err = run(args(&["roundtrip", &fixture("compatibility_test2")])).unwrap_err();
         assert!(err.contains("1.6.1"), "{err}");
+    }
+
+    #[test]
+    fn bench_times_every_kind_of_command() {
+        let out = run(args(&["bench", &fixture("Archisurance")])).unwrap();
+        for row in [
+            "validate (whole model)",
+            "nudge",
+            "rename",
+            "connect (association)",
+            "undo",
+        ] {
+            assert!(out.contains(row), "{row} in {out}");
+        }
     }
 
     #[test]
