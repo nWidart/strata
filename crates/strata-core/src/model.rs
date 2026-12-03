@@ -250,6 +250,33 @@ pub struct Stats {
     pub duplicate_ids: usize,
 }
 
+impl Stats {
+    /// Each count with a label, in display order.
+    pub fn rows(&self) -> [(&'static str, usize); 19] {
+        [
+            ("folders", self.folders),
+            ("elements", self.elements),
+            ("relationships", self.relationships),
+            ("views", self.views),
+            ("sketch views", self.sketch_views),
+            ("canvas views", self.canvas_views),
+            ("diagram objects", self.diagram_objects),
+            ("groups", self.groups),
+            ("notes", self.notes),
+            ("view references", self.view_references),
+            ("other objects", self.other_objects),
+            ("connections", self.connections),
+            ("bendpoints", self.bendpoints),
+            ("properties", self.properties),
+            ("documentation", self.documentation),
+            ("profiles", self.profiles),
+            ("unknown elements", self.unknown),
+            ("dangling references", self.dangling),
+            ("duplicate ids", self.duplicate_ids),
+        ]
+    }
+}
+
 /// What the app shows first after opening a model.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
