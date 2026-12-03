@@ -1,0 +1,524 @@
+//! Commands: the edits a user makes, each built from the document's six reversible primitives
+//! and applied through [`Model::apply_edit`], so the index stays current and every command can
+//! be undone to the exact previous bytes.
+//!
+//! - [`views`]: move and resize diagram objects, remove from view.
+//! - [`concepts`]: rename, documentation, delete from the model with its cascade.
+//! - [`properties`]: add, edit, remove and reorder properties.
+//!
+//! New attributes and elements follow [`crate::schema`], so they sit where Archi (EMF) would
+//! write them, and a value equal to EMF's default is removed rather than written, as EMF does.
+//! [`Delta`] tells the app what a change touched, computed from the primitives alone, so undo and
+//! redo report it the same way.
+
+pub mod concepts;
+pub mod properties;
+pub mod views;
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::{Model, RefKind};
+use crate::schema;
+use crate::xml::{Document, Edit, EditError, NodeId, NodeKind, escape_text, xml_safe};
+
+/// A command from the app (`Command` in `web/src/model.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Command {
+    /// Move or resize diagram objects. Bounds are relative to the parent object; a field left
+    /// out is left as it is. `nudge` marks an arrow-key move, which merges with the previous
+    /// nudge of the same objects in the undo history.
+    SetBounds {
+        items: Vec<BoundsChange>,
+        #[serde(default)]
+        nudge: bool,
+    },
+    /// Rename a concept, view, folder, group or note (its text). A diagram object or connection
+    /// renames what it shows; a view reference renames its view.
+    Rename {
+        id: String,
+        name: String,
+    },
+    SetDocumentation {
+        id: String,
+        text: String,
+    },
+    /// Add a property at `index` (default: last).
+    AddProperty {
+        id: String,
+        index: Option<usize>,
+        key: String,
+        value: String,
+    },
+    SetProperty {
+        id: String,
+        index: usize,
+        key: String,
+        value: String,
+    },
+    RemoveProperty {
+        id: String,
+        index: usize,
+    },
+    MoveProperty {
+        id: String,
+        from: usize,
+        to: usize,
+    },
+    /// Remove diagram objects (with what they contain) and connections from their views, and
+    /// every connection attached to them.
+    RemoveFromView {
+        ids: Vec<String>,
+    },
+    /// Delete concepts or views from the model, with every relationship attached to them and
+    /// everything showing them in any view.
+    DeleteFromModel {
+        ids: Vec<String>,
+    },
+}
+
+/// New bounds for one diagram object, relative to its parent. A field left out is unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct BoundsChange {
+    pub id: String,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+}
+
+/// Why a command was refused; worded for the user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandError(pub String);
+
+impl fmt::Display for CommandError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for CommandError {}
+
+impl From<EditError> for CommandError {
+    fn from(e: EditError) -> CommandError {
+        CommandError(format!("the edit could not be made: {e}"))
+    }
+}
+
+pub(crate) fn refuse<T>(why: impl Into<String>) -> Result<T, CommandError> {
+    Err(CommandError(why.into()))
+}
+
+/// A command's effect: the primitives it applied with their inverses, a label for the undo
+/// history, and notes for the user.
+#[derive(Debug, Clone, Default)]
+pub struct Change {
+    pub label: String,
+    /// Applied in order.
+    pub forward: Vec<Edit>,
+    /// `inverse[i]` undoes `forward[i]`; undo applies them last to first.
+    pub inverse: Vec<Edit>,
+    /// Entries with the same key merge in the undo history when they follow quickly
+    /// (arrow-key nudges of the same objects).
+    pub merge: Option<String>,
+    pub diagnostics: Vec<String>,
+}
+
+impl Change {
+    pub fn is_empty(&self) -> bool {
+        self.forward.is_empty()
+    }
+}
+
+/// Runs a command on the model. On error nothing is changed.
+pub fn execute(m: &mut Model, command: &Command) -> Result<Change, CommandError> {
+    let mut tx = Tx::new(m);
+    let result = match command {
+        Command::SetBounds { items, nudge } => views::set_bounds(&mut tx, items, *nudge),
+        Command::Rename { id, name } => concepts::rename(&mut tx, id, name),
+        Command::SetDocumentation { id, text } => concepts::set_documentation(&mut tx, id, text),
+        Command::AddProperty {
+            id,
+            index,
+            key,
+            value,
+        } => properties::add(&mut tx, id, *index, key, value),
+        Command::SetProperty {
+            id,
+            index,
+            key,
+            value,
+        } => properties::set(&mut tx, id, *index, key, value),
+        Command::RemoveProperty { id, index } => properties::remove(&mut tx, id, *index),
+        Command::MoveProperty { id, from, to } => properties::reorder(&mut tx, id, *from, *to),
+        Command::RemoveFromView { ids } => views::remove_from_view(&mut tx, ids),
+        Command::DeleteFromModel { ids } => concepts::delete_from_model(&mut tx, ids),
+    };
+    match result {
+        Ok(()) => Ok(tx.finish()),
+        Err(e) => {
+            tx.rollback();
+            Err(e)
+        }
+    }
+}
+
+/// A command in progress: applies primitives through the model and records them.
+pub struct Tx<'a> {
+    pub(crate) m: &'a mut Model,
+    change: Change,
+}
+
+impl<'a> Tx<'a> {
+    pub(crate) fn new(m: &'a mut Model) -> Tx<'a> {
+        Tx {
+            m,
+            change: Change::default(),
+        }
+    }
+
+    pub(crate) fn doc(&self) -> &Document {
+        self.m.doc()
+    }
+
+    pub(crate) fn label(&mut self, label: impl Into<String>) {
+        self.change.label = label.into();
+    }
+
+    pub(crate) fn merge_key(&mut self, key: String) {
+        self.change.merge = Some(key);
+    }
+
+    pub(crate) fn note(&mut self, diagnostic: String) {
+        self.change.diagnostics.push(diagnostic);
+    }
+
+    fn finish(self) -> Change {
+        self.change
+    }
+
+    fn rollback(self) {
+        for inverse in self.change.inverse.into_iter().rev() {
+            self.m.apply_edit(inverse).expect("an inverse applies");
+        }
+    }
+
+    /// Plans with the document, then applies the planned primitives.
+    pub(crate) fn run(
+        &mut self,
+        plan: impl FnOnce(&mut Document) -> Result<Vec<Edit>, EditError>,
+    ) -> Result<(), CommandError> {
+        let edits = plan(self.m.doc_for_planning())?;
+        for edit in edits {
+            let inverse = self.m.apply_edit(edit)?;
+            self.change.forward.push(edit);
+            self.change.inverse.push(inverse);
+        }
+        Ok(())
+    }
+
+    /// Sets an attribute the way EMF writes it: a value equal to the schema default (or `None`)
+    /// removes the attribute; a new attribute goes where the schema puts it. No-op when the
+    /// value is already there.
+    pub(crate) fn put_attr(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        value: Option<&str>,
+    ) -> Result<(), CommandError> {
+        let doc = self.doc();
+        let class = schema::class_of(doc, node);
+        let value = value.map(xml_safe);
+        let is_default = match (&value, class.and_then(|c| c.default(name))) {
+            (None, _) => true,
+            (Some(v), Some(d)) => v == d,
+            (Some(_), None) => false,
+        };
+        let current = doc.attr(node, name);
+        if is_default {
+            if current.is_some() {
+                let name = name.to_string();
+                self.run(move |d| d.plan_remove_attr(node, &name))?;
+            }
+            return Ok(());
+        }
+        let value = value.expect("not default").into_owned();
+        if current.as_deref() == Some(value.as_str()) {
+            return Ok(());
+        }
+        if current.is_some() {
+            let name = name.to_string();
+            return self.run(move |d| d.plan_set_attr(node, &name, &value));
+        }
+        let index = class.map(|c| schema::attribute_index(doc, node, c, name));
+        let name = name.to_string();
+        self.run(move |d| d.plan_add_attr(node, index, &name, &value))
+    }
+
+    /// Sets the text of a text-only child element (`documentation`, `content`, `purpose`):
+    /// empty text removes the element (EMF does not write an empty default); a new element goes
+    /// where the schema puts it.
+    pub(crate) fn put_text_child(
+        &mut self,
+        node: NodeId,
+        tag: &str,
+        text: &str,
+    ) -> Result<(), CommandError> {
+        let text = xml_safe(text).into_owned();
+        let doc = self.doc();
+        let existing = doc.child_named(node, tag);
+        match existing {
+            Some(child) if text.is_empty() => self.detach(child),
+            Some(child) if doc.text(child) == text => Ok(()),
+            Some(child)
+                if doc
+                    .children(child)
+                    .iter()
+                    .all(|&c| doc.kind(c) == NodeKind::Text) =>
+            {
+                self.run(move |d| d.plan_set_text(child, &text))
+            }
+            Some(child) => {
+                // Mixed content (comments, CDATA): replace the element.
+                self.detach(child)?;
+                self.insert_text_child(node, tag, &text)
+            }
+            None if text.is_empty() => Ok(()),
+            None => self.insert_text_child(node, tag, &text),
+        }
+    }
+
+    fn insert_text_child(
+        &mut self,
+        node: NodeId,
+        tag: &str,
+        text: &str,
+    ) -> Result<(), CommandError> {
+        let doc = self.doc();
+        let before =
+            schema::class_of(doc, node).and_then(|c| schema::child_before(doc, node, c, tag));
+        let xml = format!("<{tag}>{}</{tag}>", escape_text(text, doc.line_ending()));
+        self.run(move |d| {
+            let element = d.new_element(node, &xml, false)?;
+            d.plan_attach(node, before, element)
+        })
+    }
+
+    /// Inserts a new element, given as XML, before `before` (default: where the schema puts
+    /// it, else last). Returns it.
+    pub(crate) fn insert_xml(
+        &mut self,
+        parent: NodeId,
+        before: Option<NodeId>,
+        xml: &str,
+    ) -> Result<NodeId, CommandError> {
+        let element = self.m.doc_for_planning().new_element(parent, xml, true)?;
+        self.attach(parent, before, element)?;
+        Ok(element)
+    }
+
+    /// Attaches a detached element (new, or one detached earlier in this command).
+    pub(crate) fn attach(
+        &mut self,
+        parent: NodeId,
+        before: Option<NodeId>,
+        element: NodeId,
+    ) -> Result<(), CommandError> {
+        self.run(move |d| d.plan_attach(parent, before, element))
+    }
+
+    /// Detaches an element with the whitespace that put it on its own line.
+    pub(crate) fn detach(&mut self, node: NodeId) -> Result<(), CommandError> {
+        self.run(move |d| d.plan_detach(node))
+    }
+}
+
+// ---- resolving ids ------------------------------------------------------------------------
+
+/// A model item by id, with a readable error.
+pub(crate) fn node_of(m: &Model, id: &str) -> Result<NodeId, CommandError> {
+    m.by_id(id)
+        .ok_or_else(|| CommandError(format!("nothing has the id {id}")))
+}
+
+/// What an edit of `id`'s name, documentation or properties applies to: the concept a diagram
+/// object or connection shows, the view a view reference opens, else the item itself.
+pub(crate) fn subject_of(m: &Model, node: NodeId) -> NodeId {
+    let doc = m.doc();
+    let attr = match (doc.name(node), m.type_name(node)) {
+        ("child", Some("DiagramObject")) => "archimateElement",
+        ("child", Some("DiagramModelReference")) => "model",
+        ("sourceConnection", _) => "archimateRelationship",
+        _ => return node,
+    };
+    doc.attr_raw(node, attr)
+        .and_then(|id| m.by_id(id))
+        .unwrap_or(node)
+}
+
+/// A name to show in labels: the item's name, or what it is.
+pub(crate) fn display_name(m: &Model, node: NodeId) -> String {
+    let name = m.name_of(subject_of(m, node));
+    if !name.is_empty() {
+        return format!("“{name}”");
+    }
+    let doc = m.doc();
+    match doc.name(node) {
+        "child" => match m.type_name(node) {
+            Some("Note") => "note".into(),
+            Some("Group") => "group".into(),
+            _ => "object".into(),
+        },
+        "sourceConnection" => "connection".into(),
+        "folder" => "folder".into(),
+        _ => m
+            .type_name(node)
+            .map(|t| t.to_string())
+            .unwrap_or_else(|| "item".into()),
+    }
+}
+
+pub(crate) fn plural(n: usize, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
+// ---- deltas ---------------------------------------------------------------------------------
+
+/// What a change touched, for the app to refresh (`Delta` in `web/src/model.ts`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Delta {
+    /// Concepts, views, folders, diagram objects and connections added or changed.
+    pub upserted: Vec<String>,
+    /// Ids no longer in the model.
+    pub removed: Vec<String>,
+    /// Views whose drawing changed (to redraw), including views showing a renamed concept.
+    pub views: Vec<String>,
+    /// The model tree changed (names, folders' contents, whether a concept is shown in a view).
+    pub tree: bool,
+    /// The view the change was made in, to bring forward on undo and redo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+}
+
+/// Is this a model item with an id the app knows: folder, concept, view, diagram object or
+/// connection?
+fn is_item(doc: &Document, node: NodeId) -> bool {
+    matches!(
+        doc.name(node),
+        "folder" | "element" | "child" | "sourceConnection"
+    ) && doc.attr_raw(node, "id").is_some()
+}
+
+fn is_diagram_part(doc: &Document, node: NodeId) -> bool {
+    matches!(doc.name(node), "child" | "sourceConnection")
+}
+
+/// The delta of a set of applied primitives, each with its inverse (in either order: the same
+/// pairs describe the change and its undo). Computed after they were applied.
+pub fn delta(m: &Model, pairs: &[(Edit, Edit)]) -> Delta {
+    let doc = m.doc();
+    // Touched nodes, each with whether a child was added or removed under it.
+    let mut touched: Vec<(NodeId, bool)> = Vec::new();
+    let mut subtrees: Vec<NodeId> = Vec::new();
+    for &(a, b) in pairs {
+        for e in [a, b] {
+            match e {
+                Edit::SetAttr { node, .. }
+                | Edit::AddAttr { node, .. }
+                | Edit::RemoveAttr { node, .. } => touched.push((node, false)),
+                Edit::SetText { node, .. } => touched.extend(doc.parent(node).map(|p| (p, false))),
+                Edit::InsertChild { parent, child, .. } => {
+                    touched.push((parent, true));
+                    if doc.is_element(child) {
+                        subtrees.push(child);
+                    }
+                }
+                Edit::RemoveChild { parent, .. } => touched.push((parent, true)),
+            }
+        }
+    }
+    let mut items: BTreeSet<NodeId> = BTreeSet::new();
+    let mut structural = false;
+    let mut focus = None;
+    let mut views: BTreeSet<NodeId> = BTreeSet::new();
+    let view_of = |n: NodeId| {
+        std::iter::once(n)
+            .chain(doc.ancestors(n))
+            .find(|&a| doc.name(a) == "element" && m.view_kind(a).is_some())
+    };
+    for &(t, children) in &touched {
+        let item = std::iter::once(t)
+            .chain(doc.ancestors(t))
+            .find(|&a| is_item(doc, a));
+        if let Some(item) = item {
+            items.insert(item);
+        }
+        if let Some(v) = view_of(t) {
+            views.insert(v);
+            // A change inside a drawing (not to the view's own name or documentation).
+            let drawing = item.is_some_and(|i| is_diagram_part(doc, i))
+                || (children && t != v)
+                || (children && subtrees.iter().any(|&s| is_diagram_part(doc, s)));
+            if focus.is_none() && drawing {
+                focus = Some(v);
+            }
+        }
+    }
+    for &s in &subtrees {
+        for n in std::iter::once(s).chain(doc.descendants(s)) {
+            if is_item(doc, n) {
+                items.insert(n);
+                structural = true;
+            }
+        }
+    }
+    let mut delta = Delta::default();
+    let root = doc.root();
+    let attached = |n: NodeId| doc.ancestors(n).any(|a| a == root);
+    for &item in &items {
+        let Some(id) = m.id(item) else { continue };
+        let id = id.into_owned();
+        if !is_diagram_part(doc, item) {
+            delta.tree = true;
+        }
+        if attached(item) {
+            delta.upserted.push(id);
+            // A renamed concept or view is drawn in other views.
+            for r in m.referrers(item) {
+                if matches!(
+                    r.kind,
+                    RefKind::Element | RefKind::Relationship | RefKind::ViewReference
+                ) && let Some(v) = view_of(r.from)
+                {
+                    views.insert(v);
+                }
+            }
+            if m.view_kind(item).is_some() {
+                views.insert(item);
+            }
+        } else {
+            delta.removed.push(id);
+        }
+    }
+    // Adding or removing objects changes which concepts are shown anywhere.
+    delta.tree |= structural;
+    delta.views = views
+        .into_iter()
+        .filter(|&v| attached(v))
+        .filter_map(|v| m.id(v).map(|s| s.into_owned()))
+        .collect();
+    delta.focus = focus.and_then(|v| m.id(v).map(|s| s.into_owned()));
+    delta
+}
