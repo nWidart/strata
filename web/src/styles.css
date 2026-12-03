@@ -784,3 +784,7 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
   .problems-btn span, .doc-title .crumb, .crumb-sep { display: none; }
 }
 .canvas-surface .react-flow__handle.dn-handle { opacity: 0; pointer-events: none; width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; }
+/* On an explicit fill the layer ink may vanish (dark green on dark green); Archi draws its icons
+   in the text colour there, and so do we. */
+.dn.am-node[data-fill] .am-glyph { color: color-mix(in oklab, var(--text-primary) 80%, transparent); }
+.canvas-surface.hovering .react-flow__edge:not(.related):not(.selected) { opacity: 0.22; }

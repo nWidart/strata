@@ -47,7 +47,6 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
   const graph = useMemo(() => viewGraph(view, mm), [view, mm]);
   const [nodes, setNodes] = useState<CanvasNode[]>(graph.nodes);
   const [edges, setEdges] = useState<ConnectionEdge[]>(graph.edges);
-  const [hover, setHover] = useState<string | null>(null);
   const surface = useRef<HTMLDivElement>(null);
 
   // The store's selection is the truth: tree clicks and "Select all" change it too.
@@ -105,19 +104,35 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     else void flow.fitBounds({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, { padding: 0.2, duration: 250 });
   }, [reveal, view, flow]);
 
-  // Hovering an object fades the connections that do not touch it (umlaut's `.dimmed`).
-  const hoverStyle = useMemo(() => {
-    if (!hover) return null;
-    const touching = graph.edges.filter((e) => e.source === hover || e.target === hover).map((e) => `[data-id="${CSS.escape(e.id)}"]`);
-    return `.canvas-surface .react-flow__edge:not(.selected)${touching.map((t) => `:not(${t})`).join('')} { opacity: 0.22; }`;
-  }, [hover, graph]);
+  // Hovering an object fades the connections that do not touch it (umlaut's `.dimmed`). Done on
+  // the DOM, not in React state, so a hover never re-renders the canvas; skipped while the view
+  // moves, when objects slide under a still pointer.
+  const touching = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const e of graph.edges) for (const end of [e.source, e.target]) m.set(end, [...(m.get(end) ?? []), e.id]);
+    return m;
+  }, [graph]);
+  const moving = useRef(false);
+  const hovered = useRef<Element[]>([]);
+  const unhover = useCallback(() => {
+    surface.current?.classList.remove('hovering');
+    hovered.current.forEach((el) => el.classList.remove('related'));
+    hovered.current = [];
+  }, []);
+  const hover = useCallback((id: string) => {
+    unhover();
+    const root = surface.current;
+    if (!root || moving.current) return;
+    hovered.current = (touching.get(id) ?? []).flatMap((e) => [...root.querySelectorAll(`.react-flow__edge[data-id="${CSS.escape(e)}"]`)]);
+    hovered.current.forEach((el) => el.classList.add('related'));
+    root.classList.add('hovering');
+  }, [touching, unhover]);
 
   const empty = view.nodes.length === 0;
   return (
     <div ref={surface} className={`canvas-surface${paper && theme === 'dark' ? ' paper' : ''}`} data-view={view.id}>
       <MarkerDefs />
       <MarkerDefs suffix="-accent" color="var(--accent)" />
-      {hoverStyle && <style>{hoverStyle}</style>}
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -130,9 +145,10 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
           if (saved) void inst.setViewport(saved);
           else void inst.fitView({ padding: 0.08, maxZoom: 1.5 });
         }}
-        onMoveEnd={(_, vp) => viewports.set(view.id, vp)}
-        onNodeMouseEnter={(_, n) => { if (n.type !== 'anchor') setHover(n.id); }}
-        onNodeMouseLeave={() => setHover(null)}
+        onMoveStart={() => { moving.current = true; unhover(); }}
+        onMoveEnd={(_, vp) => { moving.current = false; viewports.set(view.id, vp); }}
+        onNodeMouseEnter={(_, n) => { if (n.type !== 'anchor') hover(n.id); }}
+        onNodeMouseLeave={unhover}
         onNodeDoubleClick={(_, n) => {
           const ref = n.type === 'reference' ? (n as DiagramNode).data.node.viewRef : undefined;
           if (ref) onOpenView(ref);
