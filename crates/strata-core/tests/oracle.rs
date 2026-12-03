@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
-use strata_core::commands::BoundsChange;
+use strata_core::commands::{BoundsChange, NewEnd, Place};
 use strata_core::{Command, Editor};
 
 const ARCHISURANCE: &[u8] = include_bytes!("../../../fixtures/archi/Archisurance.archimate");
@@ -100,6 +100,82 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                     b("4073", Some(12), Some(24), Some(-1), Some(80)),
                 ]),
             ],
+        ),
+        (
+            // M4: what Archi writes for new elements, relationships, notes and groups. Not run
+            // yet against Archi (pending a manual oracle run); tests/create.rs checks the form.
+            "create and connect",
+            ARCHISURANCE,
+            {
+                let place = |x, y| Place {
+                    view: s("3722"),
+                    parent: None,
+                    x,
+                    y,
+                    width: None,
+                    height: None,
+                };
+                vec![
+                    Command::CreateElement {
+                        element_type: s("Capability"),
+                        name: Some(s("Claims handling")),
+                        place: None,
+                    },
+                    Command::CreateElement {
+                        element_type: s("BusinessActor"),
+                        name: None,
+                        place: Some(place(24, 600)),
+                    },
+                    Command::CreateElement {
+                        element_type: s("Grouping"),
+                        name: None,
+                        place: Some(place(240, 600)),
+                    },
+                    Command::CreateElement {
+                        element_type: s("Junction"),
+                        name: None,
+                        place: Some(place(700, 600)),
+                    },
+                    Command::Connect {
+                        view: s("3722"),
+                        source: Some(s("3735")),
+                        target: Some(s("3737")),
+                        new_end: None,
+                        relationship_type: s("AssociationRelationship"),
+                        name: Some(s("talks to")),
+                    },
+                    Command::Connect {
+                        view: s("3722"),
+                        source: Some(s("3732")),
+                        target: None,
+                        new_end: Some(NewEnd {
+                            concept: None,
+                            element_type: Some(s("BusinessRole")),
+                            name: Some(s("Claims clerk")),
+                            parent: None,
+                            x: 800,
+                            y: 360,
+                            width: None,
+                            height: None,
+                        }),
+                        relationship_type: s("AssociationRelationship"),
+                        name: None,
+                    },
+                    Command::AddToView {
+                        concept: s("556"),
+                        place: place(900, 40),
+                        connections: true,
+                    },
+                    Command::AddNote {
+                        place: place(24, 720),
+                        text: Some(s("Line one\nLine & two")),
+                    },
+                    Command::AddGroup {
+                        place: place(300, 720),
+                        name: None,
+                    },
+                ]
+            },
         ),
         (
             "rename with escaping",
@@ -307,6 +383,19 @@ fn random_commands(seed: u64) -> Vec<Command> {
         out.push(command);
     }
     out
+}
+
+/// The scenarios apply without Archi (so the opt-in run below fails only on Archi's verdict).
+#[test]
+fn oracle_scenarios_apply() {
+    for (name, model, commands) in scenarios() {
+        let mut e = Editor::load(model.to_vec()).unwrap();
+        for c in &commands {
+            e.execute(c, 0.0)
+                .unwrap_or_else(|err| panic!("{name}: {c:?}: {err}"));
+        }
+        assert_eq!(e.model().stats().dangling, 0, "{name}");
+    }
 }
 
 #[test]
