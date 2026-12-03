@@ -5,7 +5,7 @@ A desktop-first ArchiMate 3.2 modelling app that reads and writes [Archi](https:
 by a Rust core (compiled to wasm), so saving an untouched model is byte-identical and a `git diff`
 shows only what you changed.
 
-Status: milestone M0 (scaffold and notation sheet). See [POC-PLAN.md](POC-PLAN.md) for the plan.
+Status: milestone M1 (lossless core: open, index and save models; no UI for them yet). See [POC-PLAN.md](POC-PLAN.md) for the plan.
 
 ## Run
 
@@ -25,14 +25,26 @@ npm run dev
 ## How it works
 
 ```
-crates/strata-core   ArchiMate metamodel; from M1 the lossless .archimate document, rules, commands
-crates/strata-wasm   wasm-bindgen bindings (JSON out)
-crates/strata-cli    `strata`: command-line tools (from M1: roundtrip, check, gen)
+crates/strata-core   lossless XML arena (xml/), model index (model.rs), ArchiMate metamodel
+crates/strata-wasm   wasm-bindgen bindings: a stateful Session (bytes in and out, JSON out)
+crates/strata-cli    `strata`: command-line tools (roundtrip, stats, gen)
+fixtures/archi/      Archi's test models (MIT), the round-trip corpus
 web/                 React app; today the notation sheet
 desktop/             Tauri 2 app wrapping web/
 ```
 
 The JSON contract between core and web is `web/src/model.ts`.
+
+The core keeps every byte of the file in exactly one span of an arena, so saving concatenates
+spans and an unmodified model saves byte-identical. Edits go through six reversible primitives
+(set, add and remove an attribute; insert and remove a child; set text) that write new bytes to
+an append-only buffer, copying the surrounding indentation and line ending.
+
+```sh
+cargo run -p strata-cli -- roundtrip fixtures/archi/Archisurance.archimate --time
+cargo run -p strata-cli -- stats fixtures/archi/Archisurance.archimate
+cargo run --release -p strata-cli -- gen --elements 24000 --views 240 --out /tmp/big.archimate  # ~20 MB
+```
 
 ## Test
 
