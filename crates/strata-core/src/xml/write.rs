@@ -94,17 +94,19 @@ impl fmt::Display for EditError {
 
 impl std::error::Error for EditError {}
 
-/// Replaces a run of a pool by `f(items)`: in place when it does not grow or sits at the end of
-/// the pool, else copied to the end. Old runs are left as garbage (bounded by the edits made).
+/// Replaces a run of a pool by `f(items)`: in place when it does not grow, at the end of the
+/// pool when it sits there, else copied to the end. Old runs are left as garbage (bounded by the
+/// edits made). The pool never shrinks: an empty run may start at the pool's end, and must stay
+/// in range.
 fn rewrite<T: Copy>(pool: &mut Vec<T>, run: &mut Run, f: impl FnOnce(&mut Vec<T>)) {
     let mut items = pool[run.range()].to_vec();
     f(&mut items);
     let n = items.len() as u32;
-    if run.start + run.len == pool.len() as u32 {
+    if n <= run.len {
+        pool[run.start as usize..(run.start + n) as usize].copy_from_slice(&items);
+    } else if run.start + run.len == pool.len() as u32 {
         pool.truncate(run.start as usize);
         pool.extend_from_slice(&items);
-    } else if n <= run.len {
-        pool[run.start as usize..(run.start + n) as usize].copy_from_slice(&items);
     } else {
         run.start = pool.len() as u32;
         pool.extend_from_slice(&items);
