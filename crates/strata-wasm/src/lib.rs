@@ -37,8 +37,11 @@ fn error(e: impl std::fmt::Display) -> JsError {
 impl Session {
     /// Opens a model from a file's bytes. Throws with a readable message (with line and
     /// column for malformed XML) for archives, pre-4.0 models and anything not a model.
-    pub fn load(bytes: Vec<u8>) -> Result<Session, JsError> {
-        let editor = Editor::load(bytes).map_err(error)?;
+    /// `seed_hi` and `seed_lo` seed the generator of new ids: pass random bits
+    /// (`crypto.getRandomValues`), so two sessions never make the same id.
+    pub fn load(bytes: Vec<u8>, seed_hi: u32, seed_lo: u32) -> Result<Session, JsError> {
+        let mut editor = Editor::load(bytes).map_err(error)?;
+        editor.seed_ids((u64::from(seed_hi) << 32) | u64::from(seed_lo));
         Ok(Session { editor })
     }
 
@@ -86,6 +89,33 @@ impl Session {
     /// connections, misplaced concepts, empty views.
     pub fn problems(&self) -> String {
         json(&self.model().validate())
+    }
+
+    /// What a connection from the diagram object or connection `part` may reach in `view`
+    /// (`ConnectOptions`): the relationship types allowed to and from every other object and
+    /// connection, and to and from a new element of each type. `null` for a part that cannot
+    /// start a relationship.
+    #[wasm_bindgen(js_name = connectOptions)]
+    pub fn connect_options(&self, view: &str, part: &str) -> String {
+        json(&self.model().connect_options(view, part))
+    }
+
+    /// The relationship types allowed between two concepts (or the concepts two diagram parts
+    /// show), each way (`Masks`); `null` when either is not a concept.
+    #[wasm_bindgen(js_name = relationshipsBetween)]
+    pub fn relationships_between(&self, a: &str, b: &str) -> String {
+        let m = self.model();
+        let concept = |id: &str| {
+            let n = m.by_id(id)?;
+            m.concept_type(n)
+                .map(|_| n)
+                .or_else(|| m.connectable_concept(n))
+        };
+        json(
+            &concept(a)
+                .zip(concept(b))
+                .map(|(a, b)| m.masks_between(a, b)),
+        )
     }
 
     /// The file's bytes: identical to the loaded bytes until something is edited.

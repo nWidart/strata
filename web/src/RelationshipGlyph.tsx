@@ -17,14 +17,17 @@ function head(h: Head, x: number, dir: 1 | -1) {
   }
 }
 
-export function RelationshipGlyph({ type, size = 16, accessType, directed }: { type: RelationshipTypeName; size?: number; accessType?: number; directed?: boolean }) {
+/** `length` draws a longer line in the same 16-unit height: a line preview (the connect
+ *  popover's, after umlaut's edge toolbar). */
+export function RelationshipGlyph({ type, size = 16, length = 16, accessType, directed }: { type: RelationshipTypeName; size?: number; length?: number; accessType?: number; directed?: boolean }) {
   const n = notationOf(type, { accessType: accessType as 0 | 1 | 2 | 3 | undefined, directed });
   const dash = n.line === 'dotted' ? '0.1 2.4' : n.line === 'dashed' ? '2.4 1.8' : undefined;
+  const end = length - 1.5;
   return (
-    <svg className="rel-glyph" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-rel-glyph={type}>
-      <path d="M1.5 8H14.5" strokeDasharray={dash} />
+    <svg className="rel-glyph" width={(size * length) / 16} height={size} viewBox={`0 0 ${length} 16`} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-rel-glyph={type}>
+      <path d={`M1.5 8H${end}`} strokeDasharray={dash} />
       {head(n.source, 1.5, -1)}
-      {head(n.target, 14.5, 1)}
+      {head(n.target, end, 1)}
     </svg>
   );
 }

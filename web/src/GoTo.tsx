@@ -11,7 +11,7 @@ import { useWorkspace } from './workspaceState';
 
 const LIMIT = 60;
 
-export function GoTo({ onPick, onClose }: { onPick(hit: SearchHit, inView: boolean): void; onClose(): void }) {
+export function GoTo({ onPick, onCreate, onClose }: { onPick(hit: SearchHit, inView: boolean): void; onCreate(name: string): void; onClose(): void }) {
   const { model, mm } = useWorkspace();
   const ref = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -47,6 +47,11 @@ export function GoTo({ onPick, onClose }: { onPick(hit: SearchHit, inView: boole
     onClose();
     onPick(hit, inView);
   };
+  const create = () => {
+    ref.current?.close();
+    onClose();
+    onCreate(query.trim());
+  };
   const typeLabel = (h: SearchHit) =>
     h.kind === 'view' ? 'View' : mm.elements.find((e) => e.name === h.type)?.label ?? mm.relationships.find((r) => r.name === h.type)?.label ?? h.type;
 
@@ -61,6 +66,7 @@ export function GoTo({ onPick, onClose }: { onPick(hit: SearchHit, inView: boole
         const n = hits.length;
         if (e.key === 'ArrowDown') { e.preventDefault(); if (n) setActive((i) => (i + 1) % n); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); if (n) setActive((i) => (i - 1 + n) % n); }
+        else if (e.key === 'Enter' && !n && query.trim()) { e.preventDefault(); create(); }
         else if (e.key === 'Enter') { e.preventDefault(); pick(hits[active], e.shiftKey); }
       }}
     >
@@ -101,7 +107,12 @@ export function GoTo({ onPick, onClose }: { onPick(hit: SearchHit, inView: boole
             <span className="palette-type">{typeLabel(h)}</span>
           </li>
         ))}
-        {query.trim() && !hits.length && <li className="palette-empty">No element, relationship or view matches “{query}”</li>}
+        {query.trim() && !hits.length && (
+          <li className="palette-empty">
+            No match.{' '}
+            <button className="link-btn palette-create" onClick={create}>Create element “{query.trim()}”…</button>
+          </li>
+        )}
       </ul>
       <div className="palette-foot" aria-hidden="true">
         <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>

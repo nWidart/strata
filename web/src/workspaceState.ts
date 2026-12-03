@@ -23,7 +23,15 @@ export interface WorkspaceState {
   /** Ask the canvas to bring these objects into view. */
   canvasReveal: { ids: string[]; seq: number } | null;
   /** An inline rename in progress: of a diagram object on the canvas or an item in the tree. */
-  renaming: { id: string; where: 'canvas' | 'tree' } | null;
+  renaming: Renaming | null;
+}
+
+export interface Renaming {
+  id: string;
+  where: 'canvas' | 'tree';
+  /** A new element named right after it was created: typing the name of an existing element
+   *  of its type offers to use that one instead, with this command in place of the creation. */
+  fresh?: { useExisting(concept: string): Command };
 }
 
 export interface Workspace {
@@ -32,6 +40,9 @@ export interface Workspace {
   store: Store<WorkspaceState>;
   /** Runs a command and applies its outcome; null (and a toast) when it is refused. */
   run(command: Command): Outcome | null;
+  /** Undoes the last command and applies its outcome. */
+  undo(): void;
+  toast(message: string): void;
 }
 
 export function createWorkspaceStore(): Store<WorkspaceState> {

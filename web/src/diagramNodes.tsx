@@ -19,6 +19,22 @@ const Ends = () => (
   </>
 );
 
+/** The knob that starts a connection: shown on hover and selection, dragged onto the target
+ *  (or clicked, then the target clicked). `nodrag` keeps xyflow from moving the object. */
+function ConnectKnob({ id }: { id: string }) {
+  const edit = useCanvasEdit();
+  if (!edit.editable) return null;
+  return (
+    <span
+      className="dn-connect nodrag nopan"
+      role="button"
+      aria-label="Connect"
+      title="Drag to connect (R)"
+      onPointerDown={(e) => edit.connectStart(id, e)}
+    />
+  );
+}
+
 /** Node components draw from their data, size and selection only: xyflow also passes the
  *  absolute position and drag state, which change every frame of a drag and are not drawn here,
  *  so they do not re-render a moving object (or 500 of them). */
@@ -172,6 +188,7 @@ export const ElementBox = memo(function ElementBox({ id, selected, width, height
   return (
     <>
       <Resizer id={id} selected={selected} />
+      <ConnectKnob id={id} />
       <div
         className={`dn am-node aspect-${t!.aspect}`}
         style={box(node, { width, height }, { '--layer': layerToken(t!), ...c.style } as CSSProperties)}
@@ -193,6 +210,7 @@ export const GroupingFrame = memo(function GroupingFrame({ id, selected, width, 
   return (
     <>
       <Resizer id={id} selected={selected} />
+      <ConnectKnob id={id} />
       <div className="dn am-frame am-grouping" style={box(node, { width, height }, { '--layer': layerToken(t!), ...c.style } as CSSProperties)} data-type="Grouping" {...c.attrs}>
         <Ends />
         <div className="am-frame-tab" title={node.name}>{node.name}</div>
@@ -255,16 +273,19 @@ export const ReferenceCard = memo(function ReferenceCard({ id, selected, width, 
 }, same);
 
 /** Junction: a disc, solid for "and", hollow for "or". */
-export const JunctionDot = memo(function JunctionDot({ width, height, data: { node } }: NodeProps<DiagramNode>) {
+export const JunctionDot = memo(function JunctionDot({ id, width, height, data: { node } }: NodeProps<DiagramNode>) {
   return (
-    <div
-      className={`dn dn-junction${node.junction === 'or' ? ' or' : ''}`}
-      style={box(node, { width, height })}
-      role="img"
-      aria-label={node.junction === 'or' ? 'Or junction' : 'And junction'}
-    >
-      <Ends />
-    </div>
+    <>
+      <ConnectKnob id={id} />
+      <div
+        className={`dn dn-junction${node.junction === 'or' ? ' or' : ''}`}
+        style={box(node, { width, height })}
+        role="img"
+        aria-label={node.junction === 'or' ? 'Or junction' : 'And junction'}
+      >
+        <Ends />
+      </div>
+    </>
   );
 }, same);
 

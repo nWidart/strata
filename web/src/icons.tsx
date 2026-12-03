@@ -50,3 +50,8 @@ export const ArrowRightIcon = ({ size = 12 }: { size?: number }) => <Svg size={s
 export const ArrowLeftIcon = ({ size = 12 }: { size?: number }) => <Svg size={size}><path d="M13 8H3M6.5 4.5 3 8l3.5 3.5" /></Svg>;
 export const KeyboardIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><rect x="1.5" y="4" width="13" height="8" rx="1.5" /><path d="M4 6.5h.01M6.5 6.5h.01M9 6.5h.01M11.5 6.5h.01M5 9.5h6" /></Svg>;
 export const DropIcon = ({ size = 20 }: { size?: number }) => <Svg size={size}><path d="M8 2v8M4.8 6.8 8 10l3.2-3.2" /><path d="M2.5 10.5v2c0 .6.4 1 1 1h9c.6 0 1-.4 1-1v-2" /></Svg>;
+export const NoteIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="M2.5 2.5h11v7.5l-3.5 3.5h-7.5z" /><path d="M13.5 10H10v3.5" /></Svg>;
+export const GroupIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="M2 5.5h12v8H2zM2 5.5V3h5v2.5" /></Svg>;
+export const ConnectIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><circle cx="3.5" cy="12.5" r="1.8" /><path d="M5 11 12 4M8.5 4H12v3.5" /></Svg>;
+export const ErrorIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><circle cx="8" cy="8" r="6" /><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" /></Svg>;
+export const InfoIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><circle cx="8" cy="8" r="6" /><path d="M8 7.3v3.7M8 5v.01" /></Svg>;

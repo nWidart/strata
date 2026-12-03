@@ -17,16 +17,7 @@ impl IdGen {
     /// A seed from the clock and the address space where there is one (tests and the command
     /// line); on the web the app seeds the generator itself.
     pub fn from_entropy() -> IdGen {
-        let mut seed = 0x5EED_u64;
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-                seed ^= d.as_nanos() as u64;
-            }
-            let local = 0u8;
-            seed ^= (&local as *const u8 as u64).rotate_left(32);
-        }
-        IdGen::new(seed)
+        IdGen::new(entropy())
     }
 
     fn next_u64(&mut self) -> u64 {
@@ -43,6 +34,22 @@ impl IdGen {
         let lo = (self.next_u64() & !(0b11 << 62)) | (0b10 << 62);
         format!("id-{hi:016x}{lo:016x}")
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn entropy() -> u64 {
+    let mut seed = 0x5EED_u64;
+    if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        seed ^= d.as_nanos() as u64;
+    }
+    let local = 0u8;
+    seed ^ (&local as *const u8 as u64).rotate_left(32)
+}
+
+/// No clock on the web: the app seeds the generator (`Editor::seed_ids`).
+#[cfg(target_arch = "wasm32")]
+fn entropy() -> u64 {
+    0x5EED
 }
 
 impl Default for IdGen {

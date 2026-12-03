@@ -1,8 +1,8 @@
 // The only caller of the wasm core. Call `initCore` once before anything else here.
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
-  BoundsOverride, Command, ConceptData, DeleteImpact, HistoryState, Metamodel, ModelSummary, Outcome, Problem, RouteUpdate,
-  SearchHit, TreeItem, ViewData,
+  BoundsOverride, Command, ConceptData, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, Outcome,
+  Report, RouteUpdate, SearchHit, TreeItem, ViewData,
 } from './model';
 
 let cachedMetamodel: Metamodel | null = null;
@@ -32,7 +32,13 @@ export interface OpenModel {
   search(query: string, limit: number): SearchHit[];
   /** Folder ids from the top level down to the one holding `id`; null when unknown. */
   locate(id: string): string[] | null;
-  problems(): Problem[];
+  /** The validator's report, cached until the model changes. */
+  problems(): Report;
+  /** What a connection from a diagram object or connection may reach; null when it cannot
+   *  start a relationship. */
+  connectOptions(view: string, part: string): ConnectOptions | null;
+  /** Relationship types allowed between two concepts (or the concepts two diagram parts show). */
+  relationshipsBetween(a: string, b: string): Masks | null;
   /** Runs a command. Throws an `Error` worded for the user when it is refused (nothing changed). */
   execute(command: Command): Outcome;
   /** Null when there is nothing to undo or redo. */
@@ -55,10 +61,12 @@ export interface OpenModel {
 
 /** Opens a model from a file's bytes. Throws an `Error` with a readable message on failure. */
 export function openModel(bytes: Uint8Array): OpenModel {
-  const session = wasm.Session.load(bytes);
+  // New ids must not collide with another session's (models are merged in Git).
+  const [hi, lo] = crypto.getRandomValues(new Uint32Array(2));
+  const session = wasm.Session.load(bytes, hi, lo);
   const views = new Map<string, ViewData | null>();
   const folders = new Map<string, TreeItem[] | null>();
-  let problems: Problem[] | null = null;
+  let problems: Report | null = null;
   // Read now: callers may still read it after `close()`.
   let summary: ModelSummary | null = JSON.parse(session.summary());
   let rev = 0;
@@ -95,6 +103,8 @@ export function openModel(bytes: Uint8Array): OpenModel {
     search: (query, limit) => JSON.parse(session.search(query, limit)),
     locate: (id) => JSON.parse(session.locate(id)),
     problems: () => (problems ??= JSON.parse(session.problems())),
+    connectOptions: (view, part) => JSON.parse(session.connectOptions(view, part)),
+    relationshipsBetween: (a, b) => JSON.parse(session.relationshipsBetween(a, b)),
     execute: (command) => applied(JSON.parse(session.execute(JSON.stringify(command), Date.now())))!,
     undo: () => applied(JSON.parse(session.undo())),
     redo: () => applied(JSON.parse(session.redo())),

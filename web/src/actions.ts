@@ -5,7 +5,7 @@
 // MENUS where they belong.
 import type { ReactNode } from 'react';
 import type { MenuItem } from './ContextMenu';
-import type { HistoryState, ItemKind, ViewData, ViewNode } from './model';
+import type { ElementTypeName, HistoryState, ItemKind, Metamodel, ViewData, ViewNode } from './model';
 import type { Theme, ThemeSetting } from './theme';
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -58,6 +58,14 @@ export interface AppCommands {
   removeFromView(ids: string[]): void;
   /** Asks (listing what else goes and where), then deletes from the model. */
   deleteFromModel(ids: string[]): void;
+  // Creating (in the active view)
+  /** Adds an element of `type` at the pointer or a free spot, named right away; without a type,
+   *  opens the element picker there. */
+  addElement(type?: ElementTypeName): void;
+  addNote(): void;
+  addGroup(): void;
+  /** Connects from the selected object or connection, or asks which one first. */
+  connect(): void;
 }
 
 /** A concept, view or folder the action is about: the selection, or a right-clicked item. */
@@ -214,6 +222,18 @@ export const ACTIONS: Action[] = [
     run: (c) => c.app.copy(c.subject!.id, 'Id'),
   },
 
+  {
+    id: 'create.element', group: 'Create', label: 'Add element…', keys: ['E'], hint: 'double-click',
+    enabled: hasView, run: (c) => c.app.addElement(),
+  },
+  { id: 'create.note', group: 'Create', label: 'Add note', keys: ['N'], enabled: hasView, run: (c) => c.app.addNote() },
+  { id: 'create.group', group: 'Create', label: 'Add group', keys: ['G'], enabled: hasView, run: (c) => c.app.addGroup() },
+  {
+    id: 'create.connect', group: 'Create', keys: ['R'],
+    label: (c) => (c.selection.length === 1 ? 'Connect from the selection…' : 'Connect…'),
+    enabled: hasView, run: (c) => c.app.connect(),
+  },
+
   { id: 'view.fit', group: 'View', label: 'Fit to window', keys: ['Mod+0'], enabled: hasView, run: (c) => c.app.fit() },
   { id: 'view.actualSize', group: 'View', label: 'Actual size (100%)', keys: ['Mod+1'], enabled: hasView, run: (c) => c.app.zoomTo(1) },
   { id: 'view.zoomIn', group: 'View', label: 'Zoom in', keys: ['Mod+=', 'Mod++'], enabled: hasView, run: (c) => c.app.zoomBy(1) },
@@ -278,6 +298,19 @@ export const isEnabled = (a: Action, c: ActionContext) => a.enabled?.(c) ?? true
 export const labelOf = (a: Action, c: ActionContext) => (typeof a.label === 'function' ? a.label(c) : a.label);
 
 const byId = new Map(ACTIONS.map((a) => [a.id, a] as const));
+
+/** One "New <type>" action per element type, for the palette and the dock: added once the
+ *  metamodel is known. */
+export function addTypeActions(mm: Metamodel) {
+  for (const t of mm.elements) {
+    const id = `create.type.${t.name}`;
+    if (byId.has(id)) continue;
+    const a: Action = { id, group: 'Create', label: `New ${t.label}`, enabled: hasView, run: (c) => c.app.addElement(t.name) };
+    ACTIONS.push(a);
+    byId.set(id, a);
+  }
+}
+
 export const action = (id: string) => {
   const a = byId.get(id);
   if (!a) throw new Error(`unknown action ${id}`);
@@ -328,9 +361,9 @@ export type MenuSpec = string | '-' | { label: string; items: MenuSpec[] | ((c: 
 
 /** Right-click menus, by target. */
 export const MENUS = {
-  node: ['edit.rename', 'item.openReference', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
-  edge: ['edit.rename', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
-  pane: ['edit.undo', 'edit.redo', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
+  node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
+  edge: ['edit.rename', 'create.connect', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
+  pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
   tree: [
     'edit.rename',
     'item.revealInView',

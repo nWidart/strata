@@ -3,7 +3,7 @@
 // and the global keyboard shortcuts, which dispatch through the action registry to whichever
 // screen is showing.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { actionForKey, isTyping, type ActionContext, type AppCommands } from './actions';
+import { actionForKey, addTypeActions, isTyping, type ActionContext, type AppCommands } from './actions';
 import { CommandPalette } from './CommandPalette';
 import { metamodel, openModel, type OpenModel } from './core';
 import { UnsavedDialog, type UnsavedChoice } from './Dialog';
@@ -50,7 +50,11 @@ export function App({ host }: { host: Host }) {
   const handle = useRef<WorkspaceHandle | null>(null);
   const docRef = useRef(doc);
   docRef.current = doc;
-  const mm = useMemo(() => metamodel(), []);
+  const mm = useMemo(() => {
+    const m = metamodel();
+    addTypeActions(m);
+    return m;
+  }, []);
 
   // The undo history's state, for the toolbar, the window title and the prompts.
   const [undoState, setUndoState] = useState<HistoryState>(NO_HISTORY);
@@ -185,6 +189,7 @@ export function App({ host }: { host: Host }) {
       openView: none, closeTab: none, closeOtherTabs: none, cycleTab: none, togglePaper: none, fit: none, zoomTo: none, zoomBy: none,
       selectAll: none, clearSelection: none, revealInView: none, revealInTree: none, viewsShowing: () => [],
       undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteFromModel: none,
+      addElement: none, addNote: none, addGroup: none, connect: none,
     };
     return {
       hasModel: false, view: null, selection: [], node: null, subject: null, tabs: [], tab: null, theme, paper: false,

@@ -11,7 +11,8 @@ import { Dialog } from './Dialog';
 import type { OpenModel } from './core';
 import { GoTo } from './GoTo';
 import type { OpenedFile } from './host';
-import { BackIcon, CheckCircleIcon, DiagramIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
+import { ElementPicker } from './ElementPicker';
+import { BackIcon, CheckCircleIcon, DiagramIcon, ErrorIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
 import { Inspector, viewpointLabel } from './Inspector';
 import type { Command, DeleteImpact, HistoryState, Metamodel, Outcome, Problem, SearchHit, TreeItem, ViewData } from './model';
 import { ModelTree, subjectOf } from './ModelTree';
@@ -92,7 +93,11 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     }
   }, [model, applyOutcome, base]);
 
-  const ws: WorkspaceValue = useMemo(() => ({ model, mm, store, run }), [model, mm, store, run]);
+  const undo = useCallback(() => {
+    const o = model.undo();
+    if (o) applyOutcome(o, true);
+  }, [model, applyOutcome]);
+  const ws: WorkspaceValue = useMemo(() => ({ model, mm, store, run, undo, toast: base.toast }), [model, mm, store, run, undo, base]);
   const [deleting, setDeleting] = useState<{ ids: string[]; impact: DeleteImpact } | null>(null);
   const { theme } = useTheme();
   const sidebar = usePane({ key: 'strata.sidebar', width: 280, min: 220, max: 480 });
@@ -100,13 +105,16 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [goto, setGoto] = useState(false);
+  /** "Create element “X”" from ⌘P with no view open: the picker, then the element in the model. */
+  const [modelPicker, setModelPicker] = useState<string | null>(null);
   const canvas = useRef<CanvasApi | null>(null);
 
   const active = useStore(store, (s) => s.active);
   const mode = useStore(store, (s) => s.sidebarMode);
   const selection = useStore(store, (s) => s.selection);
   const view: ViewData | null = active ? model.view(active) : null;
-  const problems = model.problems();
+  const report = model.problems();
+  const problemCount = report.errors + report.warnings;
   const summary = model.summary;
 
   useEffect(() => {
@@ -191,7 +199,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
       store.set({ treeReveal: { id, seq: ++seq.current } });
     },
     viewsShowing: conceptViews,
-    undo: () => { const o = model.undo(); if (o) applyOutcome(o, true); },
+    undo,
     redo: () => { const o = model.redo(); if (o) applyOutcome(o, true); },
     rename: (c) => {
       // From the tree (it has the focus), the tree's item is renamed there.
@@ -223,6 +231,10 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     removeFromView: (ids) => {
       if (ids.length) run({ type: 'removeFromView', ids });
     },
+    addElement: (type) => canvas.current ? canvas.current.addElement(type) : base.toast('Open a view to add elements to it'),
+    addNote: () => canvas.current ? canvas.current.addNote() : base.toast('Open a view to add a note to it'),
+    addGroup: () => canvas.current ? canvas.current.addGroup() : base.toast('Open a view to add a group to it'),
+    connect: () => canvas.current?.connect(),
     deleteFromModel: (ids) => {
       if (!ids.length) return;
       try {
@@ -313,12 +325,28 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     else focus(subject, true);
   };
 
+  /** Jumps to a problem: the object or connection in its view, a concept where a view shows it
+   *  (else in the tree), a view by opening it. */
   const revealProblem = (p: Problem) => {
     if (!p.id) return;
     if (p.view) {
       openView(p.view);
       store.set({ selection: [p.id], canvasReveal: { ids: [p.id], seq: ++seq.current } });
-    } else commands.revealInTree(p.id);
+    } else if (model.view(p.id)) {
+      openView(p.id);
+    } else if (model.concept(p.id) && conceptViews(p.id).length) {
+      commands.revealInView(p.id);
+    } else {
+      const c = model.concept(p.id);
+      if (c) store.set({ subject: { id: c.id, kind: c.kind, name: c.name } });
+      commands.revealInTree(p.id);
+    }
+  };
+
+  /** ⌘P found nothing: create an element with that name, in the open view if there is one. */
+  const createNamed = (name: string) => {
+    if (canvas.current && view?.kind === 'archimate') canvas.current.createNamed(name);
+    else setModelPicker(name);
   };
 
   const ctx = context();
@@ -360,13 +388,13 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
           </button>
           <span className="toolbar-sep" />
           <button
-            className={`problems-btn${problems.length ? ' has' : ''}${problemsOpen ? ' on' : ''}`}
+            className={`problems-btn${report.errors ? ' has errors' : report.warnings ? ' has' : ''}${problemsOpen ? ' on' : ''}`}
             onClick={() => setProblemsOpen((o) => !o)}
             aria-pressed={problemsOpen}
-            title={problems.length ? 'Show problems' : 'No problems found'}
+            title={problemCount ? 'Show problems' : `No problems: ${report.relationships} relationships checked against ArchiMate 3.2`}
           >
-            {problems.length ? <WarningIcon /> : <CheckCircleIcon />}
-            <span>{problems.length ? `${problems.length} problem${problems.length === 1 ? '' : 's'}` : 'No problems'}</span>
+            {report.errors ? <ErrorIcon /> : report.warnings ? <WarningIcon /> : <CheckCircleIcon />}
+            <span>{problemCount ? `${problemCount} problem${problemCount === 1 ? '' : 's'}` : 'No problems'}</span>
           </button>
           <span className="toolbar-sep" />
           <button className={`icon-btn${sidebar.pane.open ? ' on' : ''}`} aria-pressed={sidebar.pane.open} aria-label="Sidebar" title={`Sidebar (${hintOf('layout.sidebar')})`} onClick={sidebar.toggle}><SidebarIcon /></button>
@@ -404,8 +432,25 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
               ) : (
                 <PickAView model={model} onOpen={openView} />
               )}
+              {modelPicker !== null && (
+                <ElementPicker
+                  request={{ at: { x: 40, y: 40 }, name: modelPicker }}
+                  bounds={{ width: 420, height: 460 }}
+                  onClose={() => setModelPicker(null)}
+                  onPick={(p) => {
+                    const name = modelPicker;
+                    setModelPicker(null);
+                    const o = run({ type: 'createElement', elementType: p.type, name });
+                    const id = o?.created?.concepts[0];
+                    if (id) {
+                      store.set({ subject: { id, kind: 'element', name }, sidebarMode: 'model' });
+                      commands.revealInTree(id);
+                    }
+                  }}
+                />
+              )}
             </div>
-            {problemsOpen && <ProblemsPanel problems={problems} onReveal={revealProblem} onClose={() => setProblemsOpen(false)} />}
+            {problemsOpen && <ProblemsPanel report={report} onReveal={revealProblem} onClose={() => setProblemsOpen(false)} />}
           </main>
           <Splitter side="right" pane={inspector.pane} setPane={inspector.setPane} toggle={inspector.toggle} min={260} max={520} label="inspector" />
           {inspector.pane.open && (
@@ -430,7 +475,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
             }}
           />
         )}
-        {goto && <GoTo onPick={pick} onClose={() => setGoto(false)} />}
+        {goto && <GoTo onPick={pick} onCreate={createNamed} onClose={() => setGoto(false)} />}
       </div>
     </WorkspaceContext>
   );

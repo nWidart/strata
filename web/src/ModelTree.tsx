@@ -6,6 +6,7 @@ import { ArchimateGlyph, layerToken } from './archimateIcons';
 import type { Subject } from './actions';
 import { Chevron, DiagramIcon, FileIcon, FolderIcon, PaperIcon } from './icons';
 import type { ElementTypeName, RelationshipTypeName, TreeItem } from './model';
+import { TREE_DRAG } from './canvasCreate';
 import { InlineEdit } from './InlineEdit';
 import { RelationshipGlyph } from './RelationshipGlyph';
 import { useStore } from './store';
@@ -226,6 +227,12 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
               data-id={item.id}
               data-kind={item.kind}
               title={!item.used ? `${label || 'Unnamed'} — not shown in any view` : label || undefined}
+              draggable={item.kind === 'element' || item.kind === 'relationship' || (item.kind === 'view' && item.type === 'ArchimateDiagramModel')}
+              onDragStart={(e) => {
+                // Dropped on a view, a concept is shown there (a view becomes a reference).
+                e.dataTransfer.setData(TREE_DRAG, JSON.stringify({ id: item.id, type: item.type }));
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
               onClick={(e) => { if (!(e.target instanceof HTMLInputElement)) activate(row); }}
               onContextMenu={(e: MouseEvent) => {
                 e.preventDefault();

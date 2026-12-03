@@ -265,12 +265,54 @@ export interface SearchHit {
   score: number;
 }
 
+// ---- Validation (crates/strata-core/src/validate.rs) ----
+
+export type Severity = 'error' | 'warning' | 'info';
+
+export type ProblemKind =
+  | 'invalidRelationship' | 'danglingReference' | 'duplicateId' | 'missingEnd'
+  | 'connectionEnds' | 'targetConnections' | 'wrongFolder' | 'emptyView';
+
 export interface Problem {
-  kind: 'danglingReference' | 'duplicateId';
+  kind: ProblemKind;
+  severity: Severity;
   message: string;
+  /** The item to reveal: a concept, view, diagram object or connection. */
   id?: string;
+  /** The view `id` is drawn in, for diagram objects and connections. */
   view?: string;
+  /** Line in the file as it would be saved now. */
   line: number;
+}
+
+/** The validator's report (`Session.problems`). */
+export interface Report {
+  /** Errors first, then warnings and notes, each in file order. */
+  problems: Problem[];
+  /** Relationships checked against ArchiMate 3.2's rules. */
+  relationships: number;
+  errors: number;
+  warnings: number;
+  infos: number;
+}
+
+// ---- Rules (crates/strata-core/src/rules.rs) ----
+
+/** Relationship types as a bit mask: bit i is `Metamodel.relationships[i]`. */
+export type Mask = number;
+
+/** The relationship types allowed between two ends, each way. */
+export interface Masks {
+  forward: Mask;
+  reverse: Mask;
+}
+
+/** What a connection from one diagram part may reach (`Session.connectOptions`). */
+export interface ConnectOptions {
+  /** Every other object or connection of the view that can end a relationship. */
+  targets: Record<string, Masks>;
+  /** A new element of each type. */
+  newElement: Record<ElementTypeName, Masks>;
 }
 
 // ---- Editing (crates/strata-core/src/{commands,history,editor}.rs) ----
@@ -285,6 +327,28 @@ export interface BoundsChange {
   height?: number;
 }
 
+/** Where a new object goes: a view, optionally inside an object of it that holds others, at a
+ *  position relative to that parent; a size left out is the figure's default. */
+export interface Place {
+  view: string;
+  parent?: string | null;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
+/** The end of a new connection that is not in the view yet: an existing element (`concept`) or a
+ *  new element of `elementType`, placed in the connection's view. */
+export interface NewEnd {
+  concept?: string;
+  elementType?: ElementTypeName;
+  name?: string;
+  parent?: string | null;
+  x: number;
+  y: number;
+}
+
 /** A command (`Session.execute`). Ids of diagram objects and connections stand for the concept
  *  they show in rename, documentation and properties; a view reference for its view. */
 export type Command =
@@ -297,7 +361,17 @@ export type Command =
   | { type: 'removeProperty'; id: string; index: number }
   | { type: 'moveProperty'; id: string; from: number; to: number }
   | { type: 'removeFromView'; ids: string[] }
-  | { type: 'deleteFromModel'; ids: string[] };
+  | { type: 'deleteFromModel'; ids: string[] }
+  /** In its default folder; shown in a view when `place` is given. */
+  | { type: 'createElement'; elementType: ElementTypeName; name?: string; place?: Place }
+  /** An element as a new object (with connections for its relationships to what the view shows,
+   *  unless `connections` is false), a relationship as a connection, a view as a reference. */
+  | { type: 'addToView'; concept: string; place: Place; connections?: boolean }
+  /** A relationship and its connection; one end may be `newEnd`. Refused when ArchiMate 3.2
+   *  does not allow it. */
+  | { type: 'connect'; view: string; source?: string; target?: string; newEnd?: NewEnd; relationshipType: RelationshipTypeName; name?: string }
+  | { type: 'addNote'; place: Place; text?: string }
+  | { type: 'addGroup'; place: Place; name?: string };
 
 /** What a command, undo or redo touched. */
 export interface Delta {
@@ -321,11 +395,20 @@ export interface HistoryState {
   dirty: boolean;
 }
 
+/** What a command created, in the order it made them. */
+export interface Created {
+  objects: string[];
+  connections: string[];
+  concepts: string[];
+}
+
 export interface Outcome {
   delta: Delta;
   history: HistoryState;
   /** Things the user should know (none in normal operation). */
   diagnostics?: string[];
+  /** Commands only, not undo or redo. */
+  created?: Created;
 }
 
 export interface ViewImpact {

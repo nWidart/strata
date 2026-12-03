@@ -1,7 +1,11 @@
 // One view on the canvas: select (click, shift-click, marquee), pan (space-drag, middle-drag,
 // scroll), zoom (pinch, ⌘-scroll, ⌘0 / ⌘1), and edit: drag objects (several at once, nested
-// objects carried with their parent), resize the selected one, rename in place.
+// objects carried with their parent), resize the selected one, rename in place, and create
+// (canvasCreate.tsx: the dock, the element picker, notes, groups, drops from the tree, connect).
 //
+// - Objects come before connections under the pointer: a connection drawn across a box takes a
+//   press only within a few pixels of its line, so dragging or connecting in a dense view grabs
+//   the box (the M3 risk).
 // - Snapping: the dragged object's top-left corner (or a resized edge) snaps to the 12 px grid in
 //   view coordinates, as Archi snaps; the other dragged objects move by the same amount, so their
 //   arrangement is kept. Hold ⌥ to move freely.
@@ -14,22 +18,43 @@ import {
   type EdgeChange, type NodeChange, type Viewport,
 } from '@xyflow/react';
 import { CanvasEditContext, type CanvasEdit } from './canvasEdit';
+import { useCreate } from './canvasCreate';
+import { CanvasDock, EmptyCanvas } from './CanvasDock';
 import { edgeTypes } from './diagramEdges';
 import { nodeTypes } from './diagramNodes';
 import { InlineEdit } from './InlineEdit';
-import type { BoundsChange, BoundsOverride, ViewData, ViewNode } from './model';
+import type { BoundsChange, BoundsOverride, ElementTypeName, Point, ViewData, ViewNode } from './model';
 import { MarkerDefs } from './relationships';
 import { useStore } from './store';
 import { useTheme } from './theme';
 import { anchorId, midpoint, viewGraph, type CanvasNode, type ConnectionEdge, type DiagramNode } from './viewGraph';
 import { ViewportPill } from './ViewportPill';
 import { useWorkspace } from './workspaceState';
-import type { ActionContext } from './actions';
+import { isMac, type ActionContext } from './actions';
 
 export interface CanvasApi {
   fit(): void;
   zoomTo(zoom: number): void;
   zoomBy(dir: 1 | -1): void;
+  addElement(type?: ElementTypeName): void;
+  addNote(): void;
+  addGroup(): void;
+  connect(): void;
+  /** The element picker for a new element named `name` (from ⌘P's "Create element"). */
+  createNamed(name: string): void;
+}
+
+/** Distance from a point to a polyline. */
+function distanceToLine(p: Point, points: Point[]): number {
+  let best = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return best;
 }
 
 export type CanvasTarget = { kind: 'node' | 'edge' | 'pane'; id: string | null; x: number; y: number };
@@ -38,6 +63,9 @@ export type CanvasTarget = { kind: 'node' | 'edge' | 'pane'; id: string | null; 
 export const GRID = 12;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 const MIN_SIZE = 10;
+
+/** Fitting a view leaves the bottom clear of the creation dock and viewport pill. */
+const FIT_PADDING = { top: '24px', left: '24px', right: '24px', bottom: '72px' } as const;
 
 /** Viewports by view, so a tab opens where it was left. */
 const viewports = new Map<string, Viewport>();
@@ -80,7 +108,8 @@ interface Resize {
 }
 
 function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewData; api: MutableRefObject<CanvasApi | null>; context: ActionContext; onMenu(t: CanvasTarget): void; onOpenView(id: string): void }) {
-  const { mm, store, model, run } = useWorkspace();
+  const ws = useWorkspace();
+  const { mm, store, model, run } = ws;
   const flow = useReactFlow();
   const { theme } = useTheme();
   const paper = useStore(store, (s) => s.paper).has(view.id);
@@ -257,8 +286,13 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     }
   }, [run, view, mm, store, putNodes, putEdges]);
 
+  const create = useCreate({ view, mm, ws, flow, surface, edges: edgesRef });
+  const connectStart = useRef(create.connectStart);
+  connectStart.current = create.connectStart;
+
   const edit: CanvasEdit = useMemo(() => ({
     editable: true,
+    connectStart: (id, e) => connectStart.current(id, e),
     resizeStart: (id) => {
       const n = viewNodes.get(id);
       const node = nodesRef.current.find((x) => x.id === id);
@@ -286,12 +320,41 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     },
   }), [viewNodes, commit]);
 
-  const fit = useCallback((duration = 200) => flow.fitView({ padding: 0.08, duration, maxZoom: 1.5 }), [flow]);
+  const fit = useCallback((duration = 200) => flow.fitView({ padding: FIT_PADDING, duration, maxZoom: 1.5 }), [flow]);
   api.current = {
     fit: () => void fit(),
     zoomTo: (zoom) => void flow.zoomTo(zoom, { duration: 150 }),
     zoomBy: (dir) => void (dir > 0 ? flow.zoomIn({ duration: 150 }) : flow.zoomOut({ duration: 150 })),
+    addElement: create.addElement,
+    addNote: create.addNote,
+    addGroup: create.addGroup,
+    connect: create.connect,
+    createNamed: (name) => create.openPicker(null, { name }),
   };
+
+  // Objects before connections: over a box, connections take the pointer only near their line.
+  // Decided on every move, before the next press is hit-tested.
+  const preferNodes = useCallback((clientX: number, clientY: number) => {
+    const root = surface.current;
+    if (!root) return;
+    const under = document.elementsFromPoint(clientX, clientY).filter((el) => root.contains(el));
+    const overNode = under.some((el) => el.closest('.react-flow__node:not(.react-flow__node-anchor)'));
+    // An object's connect knob always wins: connections often leave a box right where it sits.
+    const onKnob = under.some((el) => el.classList.contains('dn-connect'));
+    let yieldEdges = overNode;
+    if (overNode && !onKnob) {
+      const p = flow.screenToFlowPosition({ x: clientX, y: clientY });
+      const near = 4 / flow.getZoom();
+      for (const e of edgesRef.current) {
+        const pts = e.data?.conn.points;
+        if (pts && distanceToLine(p, pts) <= near) {
+          yieldEdges = false;
+          break;
+        }
+      }
+    }
+    if (root.classList.contains('prefer-nodes') !== yieldEdges) root.classList.toggle('prefer-nodes', yieldEdges);
+  }, [flow]);
 
   // Bring revealed objects into view, keeping the zoom unless they would not fit.
   useEffect(() => {
@@ -336,7 +399,14 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
   const renamed = renaming?.where === 'canvas' ? viewNodes.get(renaming.id) : undefined;
   const empty = view.nodes.length === 0;
   return (
-    <div ref={surface} className={`canvas-surface${paper && theme === 'dark' ? ' paper' : ''}`} data-view={view.id}>
+    <div
+      ref={surface}
+      className={`canvas-surface${paper && theme === 'dark' ? ' paper' : ''}`}
+      data-view={view.id}
+      onPointerMove={(e) => preferNodes(e.clientX, e.clientY)}
+      onDragOver={create.onDragOver}
+      onDrop={create.onDrop}
+    >
       <MarkerDefs />
       <MarkerDefs suffix="-accent" color="var(--accent)" />
       <CanvasEditContext value={edit}>
@@ -350,7 +420,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
           onInit={(inst) => {
             const saved = viewports.get(view.id);
             if (saved) void inst.setViewport(saved);
-            else void inst.fitView({ padding: 0.08, maxZoom: 1.5 });
+            else void inst.fitView({ padding: FIT_PADDING, maxZoom: 1.5 });
           }}
           onMoveStart={() => { moving.current = true; unhover(); }}
           onMoveEnd={(_, vp) => { moving.current = false; viewports.set(view.id, vp); }}
@@ -394,6 +464,10 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
             e.preventDefault();
             onMenu({ kind: 'pane', id: null, x: e.clientX, y: e.clientY });
           }}
+          onDoubleClick={(e) => {
+            if (!(e.target instanceof Element) || !e.target.classList.contains('react-flow__pane')) return;
+            create.openPicker({ x: e.clientX, y: e.clientY });
+          }}
           nodesDraggable
           nodesConnectable={false}
           nodeDragThreshold={2}
@@ -422,30 +496,48 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
         </ReactFlow>
       </CanvasEditContext>
       {renamed && <RenameOverlay node={renamed} surface={surface} />}
-      {empty && (
-        <div className="canvas-empty" role="status">
-          <h2>This view is empty</h2>
-          <p>Nothing is drawn in “{view.name || 'Unnamed view'}” yet. Adding elements arrives with the next milestone.</p>
-        </div>
-      )}
+      {empty && <EmptyCanvas context={context} mm={mm} name={view.name} />}
       <div className="canvas-chrome">
         <ViewportPill context={context} />
+        <div className="canvas-center">
+          {create.hint && <div className="canvas-above"><div className="hint-pill" role="status">{create.hint}</div></div>}
+          <CanvasDock context={context} mm={mm} />
+        </div>
       </div>
+      {create.overlays}
     </div>
   );
 }
 
-/** Renames an object in place: a field over it, the note's text in a multi-line field. */
+/** Renames an object in place: a field over it, the note's text in a multi-line field. Right
+ *  after an element is created, typing the name of an existing element of its type offers that
+ *  one instead (⌘↵), so the model gets no duplicate. */
 function RenameOverlay({ node, surface }: { node: ViewNode; surface: MutableRefObject<HTMLDivElement | null> }) {
-  const { store, run } = useWorkspace();
+  const { store, run, model, undo } = useWorkspace();
+  const fresh = useStore(store, (s) => (s.renaming?.id === node.id ? s.renaming.fresh : undefined));
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [text, setText] = useState(node.name);
   useEffect(() => {
-    const root = surface.current;
-    const el = root?.querySelector(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`);
-    if (!root || !el) return store.set({ renaming: null });
-    const r = el.getBoundingClientRect(), o = root.getBoundingClientRect();
-    setRect(new DOMRect(r.left - o.left, r.top - o.top, r.width, r.height));
+    // A new object is drawn a frame or two after the command: wait for it.
+    let frame = 0, tries = 0;
+    const find = () => {
+      const root = surface.current;
+      const el = root?.querySelector(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`);
+      if (root && el) {
+        const r = el.getBoundingClientRect(), o = root.getBoundingClientRect();
+        return setRect(new DOMRect(r.left - o.left, r.top - o.top, r.width, r.height));
+      }
+      if (++tries > 30 || !root) return store.set({ renaming: null });
+      frame = requestAnimationFrame(find);
+    };
+    find();
+    return () => cancelAnimationFrame(frame);
   }, [node.id, surface, store]);
+  const matches = useMemo(() => {
+    const want = text.trim().toLowerCase();
+    if (!fresh || !want || node.kind !== 'element') return [];
+    return model.search(text, 30).filter((h) => h.kind === 'element' && h.type === node.type && h.id !== node.concept && h.name.trim().toLowerCase() === want).slice(0, 3);
+  }, [fresh, text, node, model]);
   if (!rect) return null;
   const note = node.kind === 'note';
   // On the label line at the top of the object, as wide as the object (within limits), so a
@@ -458,15 +550,53 @@ function RenameOverlay({ node, surface }: { node: ViewNode; surface: MutableRefO
     store.set({ renaming: null });
     surface.current?.querySelector<HTMLElement>('.react-flow')?.focus();
   };
+  const useExisting = (concept: string) => {
+    if (!fresh) return;
+    store.set({ renaming: null });
+    undo();
+    const o = run(fresh.useExisting(concept));
+    const id = o?.created?.objects[0];
+    if (id) store.set({ selection: [id] });
+  };
   return (
-    <InlineEdit
-      className={`inline-edit canvas-rename${note ? ' note' : ''}`}
-      style={style}
-      value={node.name}
-      multiline={note}
-      label={note ? 'Note text' : 'Name'}
-      onCommit={(name) => { done(); run({ type: 'rename', id: node.id, name }); }}
-      onCancel={done}
-    />
+    <div
+      className="rename-wrap"
+      onInput={(e) => setText((e.target as HTMLInputElement).value)}
+      onKeyDownCapture={(e) => {
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && matches.length) {
+          e.preventDefault();
+          e.stopPropagation();
+          useExisting(matches[0].id);
+        }
+      }}
+    >
+      <InlineEdit
+        className={`inline-edit canvas-rename${note ? ' note' : ''}`}
+        style={style}
+        value={node.name}
+        multiline={note}
+        label={note ? 'Note text' : 'Name'}
+        onCommit={(name) => { done(); run({ type: 'rename', id: node.id, name }); }}
+        onCancel={done}
+      />
+      {matches.length > 0 && (
+        <ul className="use-existing" style={{ left: style.left, top: (style.top as number) + 32, width }} role="listbox" aria-label="Existing elements">
+          {matches.map((m, i) => (
+            <li key={m.id}>
+              <button
+                role="option"
+                aria-selected={i === 0}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => useExisting(m.id)}
+              >
+                <span>Use existing “{m.name}”</span>
+                <span className="use-existing-meta">{m.folder}</span>
+                {i === 0 && <kbd>{isMac ? '⌘↵' : 'Ctrl+↵'}</kbd>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
