@@ -303,6 +303,10 @@ pub struct Model {
     pub unknown: Vec<NodeId>,
     /// Every resolved reference, sorted by target.
     refs: Vec<Ref>,
+    /// References whose id matches no node: the referring node, how it refers, the missing id.
+    pub dangling: Vec<(NodeId, RefKind, String)>,
+    /// Ids used by more than one node: the id and every node using it.
+    pub duplicates: Vec<(String, Vec<NodeId>)>,
     stats: Stats,
 }
 
@@ -373,6 +377,8 @@ impl Model {
             profiles: Vec::new(),
             unknown: Vec::new(),
             refs: Vec::new(),
+            dangling: Vec::new(),
+            duplicates: Vec::new(),
             stats: Stats::default(),
         };
         m.build_ids();
@@ -387,6 +393,15 @@ impl Model {
             .filter_map(|n| doc.attr_raw(n, "id").map(|id| (id, n)))
             .collect();
         ids.sort_unstable();
+        let mut duplicates: Vec<(String, Vec<NodeId>)> = Vec::new();
+        for w in ids.windows(2) {
+            if w[0].0 == w[1].0 {
+                match duplicates.last_mut() {
+                    Some((id, nodes)) if id == w[0].0 => nodes.push(w[1].1),
+                    _ => duplicates.push((w[0].0.to_string(), vec![w[0].1, w[1].1])),
+                }
+            }
+        }
         let mut dups = 0;
         ids.dedup_by(|b, a| {
             let same = a.0 == b.0;
@@ -394,6 +409,7 @@ impl Model {
             same
         });
         self.stats.duplicate_ids = dups;
+        self.duplicates = duplicates;
         self.ids = ids.into_iter().map(|(_, n)| n).collect();
     }
 
@@ -407,11 +423,15 @@ impl Model {
             ..Stats::default()
         };
         let mut refs = Vec::new();
+        let mut dangling = Vec::new();
         let mut resolve = |from: NodeId, id: &str, kind: RefKind| -> Option<NodeId> {
             let target = lookup(doc, ids, id);
             match target {
                 Some(target) => refs.push(Ref { target, from, kind }),
-                None => s.dangling += 1,
+                None => {
+                    s.dangling += 1;
+                    dangling.push((from, kind, id.to_string()));
+                }
             }
             target
         };
@@ -545,6 +565,7 @@ impl Model {
         s.unknown = ix.unknown.len();
         self.stats = s;
         self.refs = refs;
+        self.dangling = dangling;
         self.folders = ix.folders;
         self.elements = ix.elements;
         self.relationships = ix.relationships;

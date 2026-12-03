@@ -1,0 +1,596 @@
+//! One view as the canvas draws it: its objects with resolved bounds and styles, and its
+//! connections routed the way Archi routes them (see [`crate::geometry`]). Mirrored by `ViewData`
+//! in `web/src/model.ts`.
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+
+use crate::geometry::{self, End, Point, Rect};
+use crate::metamodel::{Aspect, element_type};
+use crate::model::{Model, ObjectKind, ViewKind};
+use crate::query::Property;
+use crate::xml::NodeId;
+
+/// Archi's default sizes (see the module docs of [`crate::geometry`]).
+pub const DEFAULT_SIZE: (i32, i32) = (120, 55);
+pub const JUNCTION_SIZE: (i32, i32) = (15, 15);
+pub const GROUP_SIZE: (i32, i32) = (400, 140);
+pub const NOTE_SIZE: (i32, i32) = (185, 80);
+/// The corner arc of rounded figures (`RoundedRectangleFigureDelegate`).
+pub const ROUNDED_ARC: f64 = 20.0;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewData {
+    pub id: String,
+    pub name: String,
+    pub kind: ViewKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewpoint: Option<String>,
+    pub documentation: String,
+    pub properties: Vec<Property>,
+    /// `connectionRouterType`: 0 manual (bendpoints), 2 Manhattan (drawn with bendpoints here).
+    pub router: i32,
+    /// Parents before children, in document order (the drawing order).
+    pub nodes: Vec<ViewNode>,
+    /// Connections in document order; one that ends on another connection comes after it.
+    pub connections: Vec<ViewConnection>,
+    /// The extent of everything drawn, in absolute coordinates.
+    pub extent: Rect,
+    /// Objects of a sketch or canvas view, which are not drawn yet.
+    pub unsupported_objects: usize,
+}
+
+/// Bounds relative to the parent, with default sizes resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Box {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Appearance attributes as stored in the file; absent means Archi's default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Style {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_color: Option<String>,
+    /// Fill opacity, 0–255 (default 255).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alpha: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_width: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_color: Option<String>,
+    /// SWT `FontData` string: `1|Arial|8.0|1|…` (version, name, height in points, style bits).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    /// 1 left, 2 centre (default), 4 right.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_alignment: Option<i32>,
+    /// Objects: 0 top (default), 1 centre, 2 bottom. Connections: 0 source, 1 middle (default),
+    /// 2 target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_position: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<i32>,
+    /// Groups and notes: 0 tabbed / dog-ear (default), 1 rectangle, 2 none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_type: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewNode {
+    pub id: String,
+    /// The enclosing object; `None` at the top of the view.
+    pub parent: Option<String>,
+    pub kind: ObjectKind,
+    /// The element shown (`archimateElement`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub concept: Option<String>,
+    /// The element's type (`BusinessActor`), or the `xsi:type` of an unsupported object.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub ty: Option<String>,
+    /// The element's name, the group's name, the note's text or the referenced view's name.
+    pub name: String,
+    pub bounds: Box,
+    /// Absolute position and size, for geometry and the minimap.
+    pub absolute: Rect,
+    /// Width or height was -1 in the file (Archi's default size).
+    pub default_size: bool,
+    pub style: Style,
+    /// The figure `type` attribute (0 box with icon, 1 Archi's alternate figure); preserved,
+    /// drawn in box form.
+    pub figure: i32,
+    /// Junctions: `and` or `or`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub junction: Option<&'static str>,
+    /// View references: the view referenced (`model`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view_ref: Option<String>,
+    /// Groups: their documentation.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub documentation: String,
+    pub depth: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewConnection {
+    pub id: String,
+    /// A node id, or a connection id for a connection that ends on another connection.
+    pub source: String,
+    pub target: String,
+    pub source_is_connection: bool,
+    pub target_is_connection: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relationship: Option<String>,
+    /// The relationship type (`ServingRelationship`), or `Connection` for a plain line.
+    #[serde(rename = "type")]
+    pub ty: String,
+    /// The relationship's (or plain connection's) name.
+    pub name: String,
+    /// As stored: offsets from the source and target centres.
+    pub bendpoints: Vec<crate::model::Bendpoint>,
+    /// The routed line in absolute coordinates: source anchor, bendpoints, target anchor.
+    pub points: Vec<Point>,
+    pub style: Style,
+    /// Plain connections: line and arrow flags (`IDiagramModelConnection`).
+    pub figure: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access_type: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strength: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directed: Option<bool>,
+    /// Archi hides a connection between an object and one nested directly in it (preferences
+    /// `USE_NESTED_CONNECTIONS`, `HIDDEN_RELATIONS_TYPES`: every type by default), and a
+    /// connection that ends on a hidden one (`DiagramModelUtils.shouldBeHiddenConnection`).
+    pub hidden: bool,
+}
+
+struct Obj {
+    node: NodeId,
+    parent: Option<usize>,
+    kind: ObjectKind,
+    raw: (i32, i32, i32, i32),
+    rel: Box,
+    abs: Rect,
+    default_size: bool,
+    depth: u32,
+}
+
+fn int_attr(m: &Model, node: NodeId, name: &str) -> Option<i32> {
+    m.doc()
+        .attr_raw(node, name)
+        .and_then(|v| v.trim().parse().ok())
+}
+
+fn str_attr(m: &Model, node: NodeId, name: &str) -> Option<String> {
+    m.doc().attr(node, name).map(|v| v.into_owned())
+}
+
+fn style(m: &Model, node: NodeId) -> Style {
+    Style {
+        fill_color: str_attr(m, node, "fillColor"),
+        alpha: int_attr(m, node, "alpha"),
+        line_color: str_attr(m, node, "lineColor"),
+        line_width: int_attr(m, node, "lineWidth"),
+        font_color: str_attr(m, node, "fontColor"),
+        font: str_attr(m, node, "font"),
+        text_alignment: int_attr(m, node, "textAlignment"),
+        text_position: int_attr(m, node, "textPosition"),
+        gradient: int_attr(m, node, "gradient"),
+        border_type: int_attr(m, node, "borderType"),
+    }
+}
+
+fn object_kind(ty: &str) -> ObjectKind {
+    match ty {
+        "DiagramObject" => ObjectKind::Element,
+        "Group" => ObjectKind::Group,
+        "Note" => ObjectKind::Note,
+        "DiagramModelReference" => ObjectKind::Reference,
+        _ => ObjectKind::Other,
+    }
+}
+
+impl Model {
+    /// A view, ready to draw. `None` when `id` is not a view.
+    pub fn view(&self, id: &str) -> Option<ViewData> {
+        let view = self.by_id(id)?;
+        let kind = match self.type_name(view)? {
+            "ArchimateDiagramModel" => ViewKind::Archimate,
+            "SketchModel" => ViewKind::Sketch,
+            "CanvasModel" => ViewKind::Canvas,
+            _ => return None,
+        };
+        let doc = self.doc();
+        let mut data = ViewData {
+            id: id.to_string(),
+            name: self.name_of(view),
+            kind,
+            viewpoint: str_attr(self, view, "viewpoint").filter(|v| !v.is_empty()),
+            documentation: self
+                .documentation(view)
+                .map(|d| d.into_owned())
+                .unwrap_or_default(),
+            properties: self.property_list(view),
+            router: int_attr(self, view, "connectionRouterType").unwrap_or(0),
+            nodes: Vec::new(),
+            connections: Vec::new(),
+            extent: Rect::new(0.0, 0.0, 0.0, 0.0),
+            unsupported_objects: 0,
+        };
+        if kind != ViewKind::Archimate {
+            data.unsupported_objects = doc
+                .descendants(view)
+                .filter(|&n| doc.name(n) == "child")
+                .count();
+            return Some(data);
+        }
+
+        // Objects in pre-order: parents before children.
+        let mut objs: Vec<Obj> = Vec::new();
+        let mut stack: Vec<(NodeId, Option<usize>, u32)> = doc
+            .elements(view)
+            .filter(|&c| doc.name(c) == "child")
+            .map(|c| (c, None, 0))
+            .collect();
+        stack.reverse();
+        while let Some((node, parent, depth)) = stack.pop() {
+            let b = self.bounds(node);
+            let raw = b.map_or((0, 0, -1, -1), |b| (b.x, b.y, b.width, b.height));
+            let i = objs.len();
+            objs.push(Obj {
+                node,
+                parent,
+                kind: object_kind(self.type_name(node).unwrap_or("")),
+                raw,
+                rel: Box {
+                    x: raw.0,
+                    y: raw.1,
+                    width: raw.2,
+                    height: raw.3,
+                },
+                abs: Rect::new(0.0, 0.0, 0.0, 0.0),
+                default_size: raw.2 < 0 || raw.3 < 0,
+                depth,
+            });
+            let kids: Vec<_> = doc
+                .elements(node)
+                .filter(|&c| doc.name(c) == "child")
+                .collect();
+            for &k in kids.iter().rev() {
+                stack.push((k, Some(i), depth + 1));
+            }
+        }
+        // Default sizes, children first (a container grows to hold its children).
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); objs.len()];
+        for (i, o) in objs.iter().enumerate() {
+            if let Some(p) = o.parent {
+                children[p].push(i);
+            }
+        }
+        for i in (0..objs.len()).rev() {
+            let (_, _, w, h) = objs[i].raw;
+            if w >= 0 && h >= 0 {
+                continue;
+            }
+            let (mut dw, mut dh) = self.default_size(objs[i].node, objs[i].kind);
+            for &c in &children[i] {
+                let r = objs[c].rel;
+                dw = dw.max(r.x + r.width + 10);
+                dh = dh.max(r.y + r.height + 10);
+            }
+            if w < 0 {
+                objs[i].rel.width = dw;
+            }
+            if h < 0 {
+                objs[i].rel.height = dh;
+            }
+        }
+        let mut index: HashMap<String, usize> = HashMap::with_capacity(objs.len());
+        let mut extent: Option<Rect> = None;
+        for i in 0..objs.len() {
+            let (px, py) = objs[i]
+                .parent
+                .map_or((0.0, 0.0), |p| (objs[p].abs.x, objs[p].abs.y));
+            let r = objs[i].rel;
+            objs[i].abs = Rect::new(
+                px + r.x as f64,
+                py + r.y as f64,
+                r.width as f64,
+                r.height as f64,
+            );
+            extent = Some(extent.map_or(objs[i].abs, |e| e.union(&objs[i].abs)));
+            if let Some(id) = self.id(objs[i].node) {
+                index.insert(id.into_owned(), i);
+            }
+        }
+
+        // Connections, routed in dependency order (an end on a connection needs its route).
+        let conn_nodes: Vec<NodeId> = doc
+            .descendants(view)
+            .filter(|&n| doc.name(n) == "sourceConnection")
+            .collect();
+        let conn_index: HashMap<String, usize> = conn_nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &n)| self.id(n).map(|id| (id.into_owned(), i)))
+            .collect();
+        let mut routes: Vec<Option<Vec<Point>>> = vec![None; conn_nodes.len()];
+        let mut hidden: Vec<Option<bool>> = vec![None; conn_nodes.len()];
+        let ctx = Ctx {
+            m: self,
+            objs: &objs,
+            index: &index,
+            conns: &conn_nodes,
+            conn_index: &conn_index,
+        };
+        for i in 0..conn_nodes.len() {
+            ctx.route(i, &mut routes, 0);
+            ctx.hidden(i, &mut hidden, 0);
+        }
+        // Connections whose ends could not be resolved are left out (reported as problems).
+        let mut connections = Vec::with_capacity(conn_nodes.len());
+        let mut placed = vec![false; conn_nodes.len()];
+        // A connection ending on another must come after it, for the canvas's anchor nodes.
+        fn place(
+            i: usize,
+            ctx: &Ctx,
+            routes: &[Option<Vec<Point>>],
+            hidden: &[Option<bool>],
+            placed: &mut [bool],
+            out: &mut Vec<ViewConnection>,
+            depth: usize,
+        ) {
+            if placed[i] || depth > 64 {
+                return;
+            }
+            placed[i] = true;
+            let Some(points) = routes[i].clone() else {
+                return;
+            };
+            let node = ctx.conns[i];
+            for end in ["source", "target"] {
+                if let Some(&j) = ctx
+                    .m
+                    .doc()
+                    .attr_raw(node, end)
+                    .and_then(|id| ctx.conn_index.get(id))
+                {
+                    place(j, ctx, routes, hidden, placed, out, depth + 1);
+                }
+            }
+            out.push(ctx.connection(node, points, hidden[i].unwrap_or(false)));
+        }
+        for i in 0..conn_nodes.len() {
+            place(i, &ctx, &routes, &hidden, &mut placed, &mut connections, 0);
+        }
+        for c in &connections {
+            let r = Rect::around(&c.points);
+            extent = Some(extent.map_or(r, |e| e.union(&r)));
+        }
+
+        data.nodes = objs
+            .iter()
+            .map(|o| self.view_node(o, &objs))
+            .collect::<Vec<_>>();
+        data.connections = connections;
+        data.extent = extent.unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0));
+        Some(data)
+    }
+
+    fn default_size(&self, node: NodeId, kind: ObjectKind) -> (i32, i32) {
+        match kind {
+            ObjectKind::Element => {
+                let ty = self
+                    .doc()
+                    .attr_raw(node, "archimateElement")
+                    .and_then(|id| self.by_id(id))
+                    .and_then(|e| self.type_name(e));
+                match ty {
+                    Some("Junction") => JUNCTION_SIZE,
+                    Some("Grouping") => GROUP_SIZE,
+                    _ => DEFAULT_SIZE,
+                }
+            }
+            ObjectKind::Group => GROUP_SIZE,
+            ObjectKind::Note => NOTE_SIZE,
+            ObjectKind::Reference | ObjectKind::Other => DEFAULT_SIZE,
+        }
+    }
+
+    fn view_node(&self, o: &Obj, objs: &[Obj]) -> ViewNode {
+        let doc = self.doc();
+        let node = o.node;
+        let concept = match o.kind {
+            ObjectKind::Element => doc
+                .attr_raw(node, "archimateElement")
+                .and_then(|id| self.by_id(id)),
+            _ => None,
+        };
+        let view_ref = match o.kind {
+            ObjectKind::Reference => doc.attr_raw(node, "model").and_then(|id| self.by_id(id)),
+            _ => None,
+        };
+        let name = match o.kind {
+            ObjectKind::Element => concept.map(|c| self.name_of(c)).unwrap_or_default(),
+            ObjectKind::Note => doc
+                .child_named(node, "content")
+                .map(|c| doc.text(c).into_owned())
+                .unwrap_or_default(),
+            ObjectKind::Reference => view_ref.map(|v| self.name_of(v)).unwrap_or_default(),
+            _ => self.name_of(node),
+        };
+        let ty = match o.kind {
+            ObjectKind::Element => concept.and_then(|c| self.type_name(c)).map(str::to_string),
+            ObjectKind::Other => self.type_name(node).map(str::to_string),
+            _ => None,
+        };
+        let junction = concept
+            .filter(|&c| self.type_name(c) == Some("Junction"))
+            .map(|c| {
+                if doc.attr_raw(c, "type") == Some("or") {
+                    "or"
+                } else {
+                    "and"
+                }
+            });
+        ViewNode {
+            id: self.id(node).map(|s| s.into_owned()).unwrap_or_default(),
+            parent: o
+                .parent
+                .and_then(|p| self.id(objs[p].node).map(|s| s.into_owned())),
+            kind: o.kind,
+            concept: concept.and_then(|c| self.id(c).map(|s| s.into_owned())),
+            ty,
+            name,
+            bounds: o.rel,
+            absolute: o.abs,
+            default_size: o.default_size,
+            style: style(self, node),
+            figure: int_attr(self, node, "type").unwrap_or(0),
+            junction,
+            view_ref: view_ref.and_then(|v| self.id(v).map(|s| s.into_owned())),
+            documentation: if o.kind == ObjectKind::Group {
+                self.documentation(node)
+                    .map(|d| d.into_owned())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            },
+            depth: o.depth,
+        }
+    }
+}
+
+struct Ctx<'a> {
+    m: &'a Model,
+    objs: &'a [Obj],
+    index: &'a HashMap<String, usize>,
+    conns: &'a [NodeId],
+    conn_index: &'a HashMap<String, usize>,
+}
+
+enum Ref {
+    Obj(usize),
+    Conn(usize),
+}
+
+impl Ctx<'_> {
+    fn end(&self, conn: NodeId, attr: &str) -> Option<Ref> {
+        let id = self.m.doc().attr_raw(conn, attr)?;
+        if let Some(&i) = self.index.get(id) {
+            return Some(Ref::Obj(i));
+        }
+        self.conn_index.get(id).map(|&i| Ref::Conn(i))
+    }
+
+    /// The corner arc Archi's anchor follows: rounded for behaviour elements in box form.
+    fn arc(&self, o: &Obj) -> f64 {
+        if o.kind != ObjectKind::Element || int_attr(self.m, o.node, "type").unwrap_or(0) != 0 {
+            return 0.0;
+        }
+        let rounded = self
+            .m
+            .doc()
+            .attr_raw(o.node, "archimateElement")
+            .and_then(|id| self.m.by_id(id))
+            .and_then(|e| self.m.type_name(e))
+            .and_then(element_type)
+            .is_some_and(|t| t.aspect == Aspect::Behavior);
+        if rounded { ROUNDED_ARC } else { 0.0 }
+    }
+
+    fn route(&self, i: usize, routes: &mut [Option<Vec<Point>>], depth: usize) {
+        if routes[i].is_some() || depth > 64 {
+            return;
+        }
+        let node = self.conns[i];
+        let end = |attr: &str, routes: &mut [Option<Vec<Point>>]| -> Option<End> {
+            match self.end(node, attr)? {
+                Ref::Obj(o) => Some(End::Object {
+                    bounds: self.objs[o].abs,
+                    arc: self.arc(&self.objs[o]),
+                }),
+                Ref::Conn(c) if c != i => {
+                    self.route(c, routes, depth + 1);
+                    routes[c].clone().map(End::Line)
+                }
+                Ref::Conn(_) => None,
+            }
+        };
+        let (Some(s), Some(t)) = (end("source", routes), end("target", routes)) else {
+            return;
+        };
+        let bends: Vec<_> = self
+            .m
+            .bendpoints(node)
+            .iter()
+            .map(|b| (b.start_x, b.start_y, b.end_x, b.end_y))
+            .collect();
+        routes[i] = Some(geometry::route(&s, &t, &bends));
+    }
+
+    fn hidden(&self, i: usize, memo: &mut [Option<bool>], depth: usize) -> bool {
+        if let Some(h) = memo[i] {
+            return h;
+        }
+        if depth > 64 {
+            return false;
+        }
+        let node = self.conns[i];
+        let h = match (self.end(node, "source"), self.end(node, "target")) {
+            // With the default preferences every relationship type is hidden when nested, and
+            // so is a plain connection: what remains is direct nesting.
+            (Some(Ref::Obj(s)), Some(Ref::Obj(t))) => {
+                self.objs[s].parent == Some(t) || self.objs[t].parent == Some(s)
+            }
+            (Some(Ref::Conn(c)), _) if c != i => self.hidden(c, memo, depth + 1),
+            (_, Some(Ref::Conn(c))) if c != i => self.hidden(c, memo, depth + 1),
+            _ => false,
+        };
+        memo[i] = Some(h);
+        h
+    }
+
+    fn connection(&self, node: NodeId, points: Vec<Point>, hidden: bool) -> ViewConnection {
+        let m = self.m;
+        let doc = m.doc();
+        let rel = doc
+            .attr_raw(node, "archimateRelationship")
+            .and_then(|id| m.by_id(id));
+        let rel_ty = rel.and_then(|r| m.type_name(r));
+        let is_conn = |attr: &str| matches!(self.end(node, attr), Some(Ref::Conn(_)));
+        ViewConnection {
+            id: m.id(node).map(|s| s.into_owned()).unwrap_or_default(),
+            source: str_attr(m, node, "source").unwrap_or_default(),
+            target: str_attr(m, node, "target").unwrap_or_default(),
+            source_is_connection: is_conn("source"),
+            target_is_connection: is_conn("target"),
+            relationship: rel.and_then(|r| m.id(r).map(|s| s.into_owned())),
+            ty: rel_ty.unwrap_or("Connection").to_string(),
+            name: rel.map_or_else(|| m.name_of(node), |r| m.name_of(r)),
+            bendpoints: m.bendpoints(node),
+            points,
+            style: style(m, node),
+            figure: int_attr(m, node, "type").unwrap_or(0),
+            access_type: (rel_ty == Some("AccessRelationship"))
+                .then(|| rel.and_then(|r| int_attr(m, r, "accessType")).unwrap_or(0)),
+            strength: (rel_ty == Some("InfluenceRelationship"))
+                .then(|| rel.and_then(|r| str_attr(m, r, "strength")))
+                .flatten()
+                .filter(|s| !s.is_empty()),
+            directed: (rel_ty == Some("AssociationRelationship"))
+                .then(|| rel.and_then(|r| m.doc().attr_raw(r, "directed")) == Some("true")),
+            hidden,
+        }
+    }
+}

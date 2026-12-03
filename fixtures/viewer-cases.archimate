@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Viewer cases" id="m1" version="5.0.0">
+  <folder name="Strategy" id="f-strategy" type="strategy"/>
+  <folder name="Business" id="f-business" type="business">
+    <element xsi:type="archimate:BusinessActor" name="Customer" id="actor"/>
+    <element xsi:type="archimate:BusinessRole" name="Insurant" id="role"/>
+    <element xsi:type="archimate:BusinessProcess" name="Handle claim" id="process">
+      <documentation>Registers, accepts, valuates and pays a claim.</documentation>
+      <property key="owner" value="Claims team"/>
+      <property key="sla" value="5 days"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Claim received" id="event"/>
+    <element xsi:type="archimate:BusinessService" name="Claim service" id="service"/>
+    <element xsi:type="archimate:BusinessObject" name="Claim" id="object"/>
+    <element xsi:type="archimate:BusinessObject" name="Unused object" id="unused"/>
+    <element xsi:type="archimate:BusinessFunction" name="Claims handling with a name long enough to overflow its box several times over" id="function"/>
+  </folder>
+  <folder name="Application" id="f-application" type="application">
+    <element xsi:type="archimate:ApplicationComponent" name="Claims system" id="app"/>
+  </folder>
+  <folder name="Technology &amp; Physical" id="f-technology" type="technology"/>
+  <folder name="Motivation" id="f-motivation" type="motivation">
+    <element xsi:type="archimate:Goal" name="Pay fast" id="goal"/>
+    <element xsi:type="archimate:Driver" name="Customer satisfaction" id="driver"/>
+  </folder>
+  <folder name="Implementation &amp; Migration" id="f-impl" type="implementation_migration"/>
+  <folder name="Other" id="f-other" type="other">
+    <element xsi:type="archimate:Junction" id="and"/>
+    <element xsi:type="archimate:Junction" id="or" type="or"/>
+    <element xsi:type="archimate:Grouping" name="Front office" id="grouping"/>
+  </folder>
+  <folder name="Relations" id="f-relations" type="relations">
+    <element xsi:type="archimate:AssignmentRelationship" id="r-assign" source="actor" target="role"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-serve" source="service" target="role"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-realize" source="process" target="service"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-trigger" source="event" target="process"/>
+    <element xsi:type="archimate:AccessRelationship" name="reads" id="r-read" source="process" target="object" accessType="1"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-write" source="app" target="object"/>
+    <element xsi:type="archimate:AssociationRelationship" name="about" id="r-assoc" source="object" target="r-assign"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-directed" source="role" target="goal" directed="true"/>
+    <element xsi:type="archimate:InfluenceRelationship" id="r-influence" source="driver" target="goal" strength="++"/>
+    <element xsi:type="archimate:CompositionRelationship" id="r-compose" source="function" target="process"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-aggregate" source="grouping" target="actor"/>
+    <element xsi:type="archimate:FlowRelationship" name="claim data" id="r-flow1" source="process" target="and"/>
+    <element xsi:type="archimate:FlowRelationship" id="r-flow2" source="and" target="app"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-or" source="event" target="or"/>
+    <element xsi:type="archimate:SpecializationRelationship" id="r-special" source="role" target="actor"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-dangling" source="service" target="missing-element"/>
+  </folder>
+  <folder name="Views" id="f-views" type="diagrams">
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Cases" id="v-cases" viewpoint="layered">
+      <documentation>Every case the viewer must draw.</documentation>
+      <child xsi:type="archimate:DiagramObject" id="d-actor" targetConnections="c-aggregate c-special" archimateElement="actor">
+        <bounds x="24" y="24"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-assign" source="d-actor" target="d-role" archimateRelationship="r-assign"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-role" targetConnections="c-assign c-serve" fillColor="#ffff80" archimateElement="role">
+        <bounds x="324" y="44" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-directed" source="d-role" target="d-goal" archimateRelationship="r-directed"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-special" source="d-role" target="d-actor" archimateRelationship="r-special">
+          <bendpoint startX="-150" startY="80" endX="150" endY="100"/>
+        </sourceConnection>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-object" textAlignment="1" archimateElement="object" targetConnections="c-read c-write">
+        <bounds x="180" y="200" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-assoc" source="d-object" target="c-assign" archimateRelationship="r-assoc"/>
+      </child>
+      <child xsi:type="archimate:Group" id="d-group" name="Claims" targetConnections="c-note" fillColor="#d2d7d7">
+        <documentation>The claims process and what it uses.</documentation>
+        <bounds x="24" y="300" width="-1" height="-1"/>
+        <child xsi:type="archimate:DiagramObject" id="d-process" targetConnections="c-trigger" archimateElement="process">
+          <bounds x="12" y="36" width="140" height="60"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c-realize" source="d-process" target="d-service" archimateRelationship="r-realize"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c-read" source="d-process" target="d-object" archimateRelationship="r-read">
+            <bendpoint startX="0" startY="-90" endX="-82" endY="45"/>
+          </sourceConnection>
+          <sourceConnection xsi:type="archimate:Connection" id="c-flow1" source="d-process" target="d-and" archimateRelationship="r-flow1"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d-event" archimateElement="event" textPosition="1">
+          <bounds x="12" y="130"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c-trigger" source="d-event" target="d-process" archimateRelationship="r-trigger"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c-or" source="d-event" target="d-or" archimateRelationship="r-or"/>
+        </child>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-service" targetConnections="c-realize" fillColor="#0080c0" fontColor="#ffffff" archimateElement="service">
+        <bounds x="520" y="300" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-serve" source="d-service" target="d-role" archimateRelationship="r-serve"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-and" targetConnections="c-flow1" archimateElement="and">
+        <bounds x="380" y="420" width="15" height="15"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-flow2" source="d-and" target="d-app" archimateRelationship="r-flow2"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-or" targetConnections="c-or" archimateElement="or">
+        <bounds x="380" y="480"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-app" targetConnections="c-flow2" archimateElement="app">
+        <bounds x="520" y="400" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-write" source="d-app" target="d-object" archimateRelationship="r-write"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-function" archimateElement="function">
+        <bounds x="700" y="24" width="300" height="200"/>
+        <child xsi:type="archimate:DiagramObject" id="d-process2" archimateElement="process" targetConnections="c-compose">
+          <bounds x="20" y="40" width="120" height="55"/>
+        </child>
+        <sourceConnection xsi:type="archimate:Connection" id="c-compose" source="d-function" target="d-process2" archimateRelationship="r-compose"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-goal" targetConnections="c-directed c-influence" archimateElement="goal">
+        <bounds x="700" y="300" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-driver" archimateElement="driver">
+        <bounds x="880" y="300" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-influence" source="d-driver" target="d-goal" archimateRelationship="r-influence"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-grouping" archimateElement="grouping">
+        <bounds x="700" y="420" width="300" height="120"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-aggregate" source="d-grouping" target="d-actor" archimateRelationship="r-aggregate"/>
+      </child>
+      <child xsi:type="archimate:Note" id="d-note" textAlignment="1">
+        <bounds x="24" y="560" width="260"/>
+        <content>A note with a plain connection.
+Second line.</content>
+        <sourceConnection xsi:type="archimate:Connection" id="c-note" source="d-note" target="d-group"/>
+      </child>
+      <child xsi:type="archimate:DiagramModelReference" id="d-ref" model="v-other">
+        <bounds x="520" y="560"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Other view" id="v-other">
+      <child xsi:type="archimate:DiagramObject" id="d2-actor" archimateElement="actor">
+        <bounds x="24" y="24" width="120" height="55"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Empty view" id="v-empty"/>
+    <element xsi:type="archimate:SketchModel" name="Whiteboard" id="v-sketch">
+      <child xsi:type="archimate:SketchModelSticky" id="s1" name="Idea" fillColor="#fff1a8">
+        <bounds x="24" y="24" width="75" height="63"/>
+      </child>
+    </element>
+  </folder>
+</archimate:model>
