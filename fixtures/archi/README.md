@@ -19,6 +19,7 @@ corpus for `strata-core`. Copied byte-for-byte; never edit them (the tests compa
 | `testDeleteHandler.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testDeleteHandler.archimate` |
 | `testFindReplace.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testFindReplace.archimate` |
 | `testmodel1.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testmodel1.archimate` |
+| `archimate.ecore` | `com.archimatetool.model/model/archimate.ecore` (the metamodel; `scripts/gen-schema` builds `crates/strata-core/src/schema/generated.rs` from it) |
 | `modelimporter-test.archimate` | `tests/com.archimatetool.modelimporter.tests/testdata/test.archimate` |
 | `reports-test.archimate` | `tests/com.archimatetool.reports.tests/testdata/test.archimate` |
 

@@ -7,6 +7,7 @@ pub mod geometry;
 pub mod metamodel;
 pub mod model;
 pub mod query;
+pub mod schema;
 pub mod view;
 pub mod xml;
 
