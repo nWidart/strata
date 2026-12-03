@@ -21,3 +21,7 @@ serde_json = "1.0.154"
 [profile.release]
 opt-level = "s"
 lto = true
+
+# The every-prefix test parses Archisurance ~110,000 times; unoptimized that takes over a minute.
+[profile.test.package.strata-core]
+opt-level = 2
