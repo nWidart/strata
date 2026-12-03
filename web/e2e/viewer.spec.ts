@@ -243,16 +243,18 @@ test('sketch views are listed and open as not supported yet', async ({ page }) =
   await expect(page.locator('.ws-empty h2')).toHaveText('Sketch views are not supported yet');
   await expect(page.locator('.ws-empty')).toContainText('kept unchanged when you save');
   await openView(page, 'Empty view');
-  await expect(page.locator('.canvas-empty h2')).toHaveText('This view is empty');
+  await expect(page.locator('.empty-canvas h2')).toHaveText('This view is empty');
 });
 
 test('problems are counted in the toolbar and listed on demand', async ({ page }) => {
   await openFixture(page, 'viewer-cases');
-  await expect(page.locator('.problems-btn')).toHaveText('1 problem');
+  // Two errors (a Specialization between different types, a dangling reference) and a note
+  // (the empty view), which the count leaves out.
+  await expect(page.locator('.problems-btn')).toHaveText('2 problems');
   await page.locator('.problems-btn').click();
-  await expect(page.locator('.problems-list li')).toHaveCount(1);
+  await expect(page.locator('.problems-list li')).toHaveCount(3);
   await expect(page.locator('.problems-list')).toContainText('missing-element');
-  await page.locator('.problem').click();
+  await page.locator('.problem', { hasText: 'missing-element' }).click();
   await expect(page.locator('.tree-row.cursor')).toHaveAttribute('data-id', 'r-dangling');
 });
 

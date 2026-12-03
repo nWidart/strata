@@ -52,7 +52,7 @@
       <documentation>Every case the viewer must draw.</documentation>
       <child xsi:type="archimate:DiagramObject" id="d-actor" targetConnections="c-aggregate c-special" archimateElement="actor">
         <bounds x="24" y="24"/>
-        <sourceConnection xsi:type="archimate:Connection" id="c-assign" source="d-actor" target="d-role" archimateRelationship="r-assign"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-assign" targetConnections="c-assoc" source="d-actor" target="d-role" archimateRelationship="r-assign"/>
       </child>
       <child xsi:type="archimate:DiagramObject" id="d-role" targetConnections="c-assign c-serve" fillColor="#ffff80" archimateElement="role">
         <bounds x="324" y="44" width="120" height="55"/>
