@@ -4,7 +4,8 @@
 use strata_core::Model;
 use strata_core::geometry::Point;
 use strata_core::model::ObjectKind;
-use strata_core::query::{ItemKind, ProblemKind};
+use strata_core::query::ItemKind;
+use strata_core::validate::ProblemKind;
 
 fn load(path: &str) -> Model {
     let bytes = std::fs::read(format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"))).unwrap();
@@ -387,9 +388,17 @@ fn search_ranks_names_and_respects_the_limit() {
 
 #[test]
 fn problems_report_dangling_references_and_duplicate_ids() {
-    assert!(archisurance().problems().is_empty());
-    assert!(load("fixtures/azure-aks.archimate").problems().is_empty());
-    let p = cases().problems();
+    let r = archisurance().validate();
+    assert!(r.problems.is_empty(), "{:?}", r.problems);
+    assert_eq!(r.relationships, 176);
+    let azure = load("fixtures/azure-aks.archimate").validate();
+    assert!(azure.problems.is_empty(), "{:?}", azure.problems);
+    let p: Vec<_> = cases()
+        .validate()
+        .problems
+        .into_iter()
+        .filter(|p| p.kind == ProblemKind::DanglingReference)
+        .collect();
     assert_eq!(p.len(), 1);
     assert_eq!(p[0].kind, ProblemKind::DanglingReference);
     assert_eq!(p[0].id.as_deref(), Some("r-dangling"));
@@ -403,7 +412,8 @@ fn problems_report_dangling_references_and_duplicate_ids() {
     .replace("id=\"unused\"", "id=\"actor\"");
     let m = Model::load(src.into_bytes()).unwrap();
     let dup: Vec<_> = m
-        .problems()
+        .validate()
+        .problems
         .into_iter()
         .filter(|p| p.kind == ProblemKind::DuplicateId)
         .collect();

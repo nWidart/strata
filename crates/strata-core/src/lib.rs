@@ -2,7 +2,7 @@
 //! ([`model`]), the ArchiMate 3.2 metamodel, EMF's serialization order ([`schema`]), the
 //! read-only queries the app makes ([`query`], [`view`]), Archi's diagram geometry
 //! ([`geometry`]), and editing: [`commands`], the undo [`history`] and the [`editor`] that holds
-//! a model with its history, and ArchiMate's relationship [`rules`].
+//! a model with its history; ArchiMate's relationship [`rules`] and the [`validate`] report.
 
 pub mod commands;
 pub mod editor;
@@ -13,6 +13,7 @@ pub mod model;
 pub mod query;
 pub mod rules;
 pub mod schema;
+pub mod validate;
 pub mod view;
 pub mod xml;
 

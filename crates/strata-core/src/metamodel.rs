@@ -79,6 +79,36 @@ pub enum FolderType {
     Relations,
 }
 
+impl FolderType {
+    /// The folder's `type` attribute in the file.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FolderType::Strategy => "strategy",
+            FolderType::Business => "business",
+            FolderType::Application => "application",
+            FolderType::Technology => "technology",
+            FolderType::Motivation => "motivation",
+            FolderType::ImplementationMigration => "implementation_migration",
+            FolderType::Other => "other",
+            FolderType::Relations => "relations",
+        }
+    }
+
+    /// The folder's name in a new Archi model.
+    pub fn label(self) -> &'static str {
+        match self {
+            FolderType::Strategy => "Strategy",
+            FolderType::Business => "Business",
+            FolderType::Application => "Application",
+            FolderType::Technology => "Technology & Physical",
+            FolderType::Motivation => "Motivation",
+            FolderType::ImplementationMigration => "Implementation & Migration",
+            FolderType::Other => "Other",
+            FolderType::Relations => "Relations",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ElementType {

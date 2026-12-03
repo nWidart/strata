@@ -1,0 +1,419 @@
+//! What is wrong with a model: the problems panel and `strata check`.
+//!
+//! - Errors: relationships ArchiMate 3.2 does not allow ([`crate::rules`], the check of Archi's
+//!   "Illegal relation" validator, `InvalidRelationsChecker`, which also covers its
+//!   `JunctionsChecker`), references to missing ids, ids used twice, relationships without an
+//!   end, connections whose ends do not show their relationship's ends or that their target
+//!   does not list in `targetConnections`, and concepts or views outside the folder Archi
+//!   expects. Archi's `ModelChecker` refuses to open a model with most of these.
+//! - Notes: empty views (Archi's `EmptyViewsChecker` advice).
+//!
+//! Lines are counted in the document as it would be saved now, so they stay right after edits.
+
+use serde::Serialize;
+
+use crate::commands::display_name;
+use crate::metamodel::{FolderType, element_type};
+use crate::model::{Model, RefKind, ViewKind};
+use crate::query::ItemKind;
+use crate::xml::NodeId;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Severity {
+    Error,
+    Warning,
+    Info,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProblemKind {
+    /// A relationship ArchiMate 3.2 does not allow.
+    InvalidRelationship,
+    DanglingReference,
+    DuplicateId,
+    /// A relationship without a source or target attribute.
+    MissingEnd,
+    /// A connection whose ends do not show its relationship's ends.
+    ConnectionEnds,
+    /// A connection missing from its target's `targetConnections`, or a listed id that does not
+    /// end there.
+    TargetConnections,
+    /// A concept or view outside the top-level folder Archi keeps it in.
+    WrongFolder,
+    EmptyView,
+}
+
+/// One problem (`Problem` in `web/src/model.ts`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Problem {
+    pub kind: ProblemKind,
+    pub severity: Severity,
+    pub message: String,
+    /// The item to reveal: a concept, view, diagram object or connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The view `id` is drawn in, for diagram objects and connections.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    /// Line in the file as it would be saved now, 1-based.
+    pub line: usize,
+    #[serde(skip)]
+    node: Option<NodeId>,
+}
+
+/// The validator's findings (`Report` in `web/src/model.ts`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    /// Errors first, then warnings and notes, each in file order.
+    pub problems: Vec<Problem>,
+    /// Relationships checked against ArchiMate 3.2's rules.
+    pub relationships: usize,
+    pub errors: usize,
+    pub warnings: usize,
+    pub infos: usize,
+}
+
+impl Report {
+    pub fn has_errors(&self) -> bool {
+        self.errors > 0
+    }
+}
+
+struct Collect<'a> {
+    m: &'a Model,
+    out: Vec<Problem>,
+}
+
+impl Collect<'_> {
+    fn push(&mut self, kind: ProblemKind, severity: Severity, node: NodeId, message: String) {
+        let m = self.m;
+        let doc = m.doc();
+        let part = matches!(doc.name(node), "child" | "sourceConnection");
+        let view = part
+            .then(|| {
+                doc.ancestors(node)
+                    .find(|&a| doc.name(a) == "element")
+                    .and_then(|v| m.id(v).map(|s| s.into_owned()))
+            })
+            .flatten();
+        self.out.push(Problem {
+            kind,
+            severity,
+            message,
+            id: m.id(node).map(|s| s.into_owned()),
+            view,
+            line: 0,
+            node: Some(node),
+        });
+    }
+}
+
+/// "Connection in “View”" or "Diagram object 123", for messages about diagram parts.
+fn part_label(m: &Model, node: NodeId) -> String {
+    let doc = m.doc();
+    let holder = match doc.name(node) {
+        "child" => "An object",
+        "sourceConnection" => "A connection",
+        _ => return display_name(m, node),
+    };
+    match doc.ancestors(node).find(|&a| doc.name(a) == "element") {
+        Some(v) => {
+            let name = m.name_of(v);
+            if name.is_empty() {
+                format!("{holder} in an unnamed view")
+            } else {
+                format!("{holder} in “{name}”")
+            }
+        }
+        None => holder.to_string(),
+    }
+}
+
+impl Model {
+    /// Validates the model: every problem, with counts.
+    pub fn validate(&self) -> Report {
+        let mut c = Collect {
+            m: self,
+            out: Vec::new(),
+        };
+        self.check_references(&mut c);
+        let relationships = self.check_relationships(&mut c);
+        self.check_connections(&mut c);
+        self.check_folders(&mut c);
+        for v in &self.views {
+            let doc = self.doc();
+            if v.kind == ViewKind::Archimate
+                && !doc.elements(v.node).any(|n| doc.name(n) == "child")
+            {
+                c.push(
+                    ProblemKind::EmptyView,
+                    Severity::Info,
+                    v.node,
+                    format!("{} is empty", display_name(self, v.node)),
+                );
+            }
+        }
+        let mut problems = c.out;
+        let nodes: Vec<NodeId> = problems.iter().filter_map(|p| p.node).collect();
+        if !nodes.is_empty() {
+            let lines = self.doc().lines_of(&nodes);
+            for (p, line) in problems.iter_mut().zip(lines) {
+                p.line = line;
+            }
+        }
+        problems.sort_by_key(|p| (p.severity, p.line));
+        let count = |s| problems.iter().filter(|p| p.severity == s).count();
+        Report {
+            errors: count(Severity::Error),
+            warnings: count(Severity::Warning),
+            infos: count(Severity::Info),
+            problems,
+            relationships,
+        }
+    }
+
+    fn check_references(&self, c: &mut Collect) {
+        for (from, kind, missing) in &self.dangling {
+            let what = match kind {
+                RefKind::Source => "source",
+                RefKind::Target => "target",
+                RefKind::Element => "element",
+                RefKind::Relationship => "relationship",
+                RefKind::ViewReference => "referenced view",
+                RefKind::ConnectionSource => "connection source",
+                RefKind::ConnectionTarget => "connection target",
+                RefKind::Profile => "specialization",
+            };
+            let label = match self.doc().name(*from) {
+                "child" | "sourceConnection" => part_label(self, *from),
+                _ => {
+                    let holder = match self.item_kind(*from) {
+                        Some(ItemKind::Relationship) => "Relationship",
+                        Some(ItemKind::View) => "View",
+                        _ => "Element",
+                    };
+                    let name = self.name_of(*from);
+                    if name.is_empty() {
+                        self.id(*from)
+                            .map(|i| format!("{holder} {i}"))
+                            .unwrap_or_else(|| holder.to_string())
+                    } else {
+                        format!("{holder} “{name}”")
+                    }
+                }
+            };
+            c.push(
+                ProblemKind::DanglingReference,
+                Severity::Error,
+                *from,
+                format!("{label} refers to a missing {what} ({missing})"),
+            );
+        }
+        for (id, nodes) in self.duplicates() {
+            let lines = self.doc().lines_of(&nodes);
+            c.push(
+                ProblemKind::DuplicateId,
+                Severity::Error,
+                nodes[0],
+                format!(
+                    "The id {} is used {} times (lines {})",
+                    crate::xml::decode(&id, true),
+                    nodes.len(),
+                    lines
+                        .iter()
+                        .map(|l| l.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            );
+        }
+    }
+
+    /// Checks every relationship against the rules; returns how many were checked.
+    fn check_relationships(&self, c: &mut Collect) -> usize {
+        let doc = self.doc();
+        let mut checked = 0;
+        for r in &self.relationships {
+            let (Some(s), Some(t)) = (r.source, r.target) else {
+                // A missing id is reported as a dangling reference; a missing attribute here.
+                for end in ["source", "target"] {
+                    if doc.attr_raw(r.node, end).is_none() {
+                        let name = self.name_of(r.node);
+                        let what = if name.is_empty() {
+                            format!("A {} relationship", r.ty.label)
+                        } else {
+                            format!("{} “{name}”", r.ty.label)
+                        };
+                        c.push(
+                            ProblemKind::MissingEnd,
+                            Severity::Error,
+                            r.node,
+                            format!("{what} has no {end}"),
+                        );
+                    }
+                }
+                continue;
+            };
+            checked += 1;
+            if let Err(refusal) = self.relationship_verdict(s, t, r.ty) {
+                let named = self.name_of(r.node);
+                let what = if named.is_empty() {
+                    r.ty.label.to_string()
+                } else {
+                    format!("{} “{named}”", r.ty.label)
+                };
+                c.push(
+                    ProblemKind::InvalidRelationship,
+                    Severity::Error,
+                    r.node,
+                    format!(
+                        "{what} from {} to {}: {}",
+                        display_name(self, s),
+                        display_name(self, t),
+                        self.explain(refusal, r.ty, s, t)
+                    ),
+                );
+            }
+        }
+        checked
+    }
+
+    fn check_connections(&self, c: &mut Collect) {
+        let doc = self.doc();
+        let shown = |part: NodeId| {
+            self.object(part)
+                .and_then(|o| o.target)
+                .or_else(|| self.connection(part).and_then(|c| c.relationship))
+        };
+        for conn in &self.connections {
+            let id = doc.attr_raw(conn.node, "id").unwrap_or("");
+            if let (Some(rel), Some(s), Some(t)) = (conn.relationship, conn.source, conn.target)
+                && let Some(r) = self.relationship(rel)
+            {
+                let (ss, ts) = (shown(s), shown(t));
+                if ss != r.source || ts != r.target {
+                    let name = |n: Option<NodeId>| {
+                        n.map_or("nothing".to_string(), |n| display_name(self, n))
+                    };
+                    c.push(
+                        ProblemKind::ConnectionEnds,
+                        Severity::Error,
+                        conn.node,
+                        format!(
+                            "{} draws {} from {} to {}, but its ends show {} and {}",
+                            part_label(self, conn.node),
+                            r.ty.label,
+                            name(r.source),
+                            name(r.target),
+                            name(ss),
+                            name(ts)
+                        ),
+                    );
+                }
+            }
+            if let Some(t) = conn.target {
+                let listed = doc.attr_raw(t, "targetConnections").unwrap_or("");
+                if !listed.split_whitespace().any(|x| x == id) {
+                    let on = if doc.name(t) == "sourceConnection" {
+                        "a connection"
+                    } else {
+                        "an object"
+                    };
+                    c.push(
+                        ProblemKind::TargetConnections,
+                        Severity::Error,
+                        conn.node,
+                        format!(
+                            "{} ends on {on} whose targetConnections does not list it",
+                            part_label(self, conn.node)
+                        ),
+                    );
+                }
+            }
+        }
+        let parts = self
+            .objects
+            .iter()
+            .map(|o| o.node)
+            .chain(self.connections.iter().map(|c| c.node));
+        for node in parts {
+            let Some(list) = doc.attr_raw(node, "targetConnections") else {
+                continue;
+            };
+            for listed in list.split_whitespace() {
+                let ok = self
+                    .by_id(listed)
+                    .and_then(|n| self.connection(n))
+                    .is_some_and(|c| c.target == Some(node));
+                // A missing id is already a dangling reference only for indexed attributes,
+                // which targetConnections is not.
+                if !ok {
+                    c.push(
+                        ProblemKind::TargetConnections,
+                        Severity::Error,
+                        node,
+                        format!(
+                            "{} lists {listed} in targetConnections, but no connection with that id ends there",
+                            part_label(self, node)
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
+    fn check_folders(&self, c: &mut Collect) {
+        let doc = self.doc();
+        let root = doc.root();
+        let top = |n: NodeId| {
+            doc.ancestors(n)
+                .filter(|&a| doc.name(a) == "folder" && doc.parent(a) == Some(root))
+                .last()
+        };
+        let mut check = |node: NodeId, want: &str, what: &str| {
+            let Some(f) = top(node) else { return };
+            if doc.attr_raw(f, "type") != Some(want) {
+                c.push(
+                    ProblemKind::WrongFolder,
+                    Severity::Error,
+                    node,
+                    format!(
+                        "{} is in the “{}” folder; Archi keeps {what} in the {} folder",
+                        display_name(self, node),
+                        self.name_of(f),
+                        folder_label(want)
+                    ),
+                );
+            }
+        };
+        for e in &self.elements {
+            let ty = element_type(e.ty.name).expect("an element type");
+            check(e.node, ty.folder.as_str(), &format!("{}s", ty.label));
+        }
+        for r in &self.relationships {
+            check(r.node, FolderType::Relations.as_str(), "relationships");
+        }
+        for v in &self.views {
+            check(v.node, "diagrams", "views");
+        }
+    }
+}
+
+fn folder_label(ty: &str) -> &'static str {
+    match ty {
+        "strategy" => "Strategy",
+        "business" => "Business",
+        "application" => "Application",
+        "technology" => "Technology & Physical",
+        "motivation" => "Motivation",
+        "implementation_migration" => "Implementation & Migration",
+        "other" => "Other",
+        "relations" => "Relations",
+        "diagrams" => "Views",
+        _ => "expected",
+    }
+}

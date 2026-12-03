@@ -153,6 +153,45 @@ impl Document {
         out
     }
 
+    /// The 1-based line where each of `nodes` starts in the document as it would be saved now
+    /// (0 for a node that is not attached). One pass over the document.
+    pub fn lines_of(&self, nodes: &[NodeId]) -> Vec<usize> {
+        let mut wanted: Vec<(NodeId, usize)> = nodes.iter().copied().zip(0..).collect();
+        wanted.sort_unstable();
+        let mut out = vec![0; nodes.len()];
+        let mut line = 1;
+        let mut mark = |n: NodeId, line: usize| {
+            let start = wanted.partition_point(|&(w, _)| w < n);
+            for &(w, i) in &wanted[start..] {
+                if w != n {
+                    break;
+                }
+                out[i] = line;
+            }
+        };
+        let newlines = |s: &str| s.bytes().filter(|&b| b == b'\n').count();
+        self.write_open(NodeId::DOCUMENT, &mut |s| line += newlines(s));
+        let mut stack = vec![(NodeId::DOCUMENT, 0usize)];
+        while let Some((node, i)) = stack.last_mut() {
+            let kids = self.children(*node);
+            if *i < kids.len() {
+                let child = kids[*i];
+                *i += 1;
+                mark(child, line);
+                self.write_open(child, &mut |s| line += newlines(s));
+                if self.elem(child).is_some() {
+                    stack.push((child, 0));
+                }
+            } else {
+                if let Some(e) = self.elem(*node) {
+                    line += newlines(self.str(e.close));
+                }
+                stack.pop();
+            }
+        }
+        out
+    }
+
     fn write_open(&self, id: NodeId, out: &mut impl FnMut(&str)) {
         let n = &self.arena.nodes[id.index()];
         out(self.str(n.span));

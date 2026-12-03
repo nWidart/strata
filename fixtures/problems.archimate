@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Planted problems" id="id-model" version="5.0.0">
+  <folder name="Strategy" id="f-strategy" type="strategy"/>
+  <folder name="Business" id="f-business" type="business">
+    <element xsi:type="archimate:BusinessActor" name="Customer" id="actor"/>
+    <element xsi:type="archimate:BusinessRole" name="Insurant" id="role"/>
+    <element xsi:type="archimate:BusinessProcess" name="Handle Claim" id="process"/>
+    <element xsi:type="archimate:BusinessProcess" name="Pay" id="pay"/>
+    <element xsi:type="archimate:BusinessObject" name="Claim" id="object"/>
+  </folder>
+  <folder name="Application" id="f-application" type="application">
+    <element xsi:type="archimate:DataObject" name="Claim Record" id="data"/>
+    <element xsi:type="archimate:BusinessActor" name="Misplaced Actor" id="misplaced"/>
+  </folder>
+  <folder name="Technology &amp; Physical" id="f-technology" type="technology"/>
+  <folder name="Motivation" id="f-motivation" type="motivation"/>
+  <folder name="Implementation &amp; Migration" id="f-implementation" type="implementation_migration"/>
+  <folder name="Other" id="f-other" type="other">
+    <element xsi:type="archimate:Junction" id="junction"/>
+    <element xsi:type="archimate:Location" name="Head Office" id="twin"/>
+    <element xsi:type="archimate:Location" name="Branch" id="twin"/>
+  </folder>
+  <folder name="Relations" id="f-relations" type="relations">
+    <element xsi:type="archimate:AssignmentRelationship" id="r-ok" source="actor" target="role"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-performs" source="role" target="process"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-bad-assign" source="object" target="actor"/>
+    <element xsi:type="archimate:SpecializationRelationship" id="r-bad-special" source="process" target="actor"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-bad-trigger" source="data" target="process"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-junction-in" source="process" target="junction"/>
+    <element xsi:type="archimate:FlowRelationship" id="r-junction-out" source="junction" target="pay"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-own-end" source="r-ok" target="actor"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-dangling" source="process" target="missing-id"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-no-source" target="actor"/>
+  </folder>
+  <folder name="Views" id="f-views" type="diagrams">
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Claims" id="view">
+      <child xsi:type="archimate:DiagramObject" id="d-actor" targetConnections="c-reversed" archimateElement="actor">
+        <bounds x="48" y="48" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-role" targetConnections="c-ghost" archimateElement="role">
+        <bounds x="264" y="48" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-reversed" source="d-role" target="d-actor" archimateRelationship="r-ok"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c-unlisted" source="d-role" target="d-process" archimateRelationship="r-performs"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d-process" archimateElement="process">
+        <bounds x="264" y="168" width="120" height="55"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Empty" id="empty-view"/>
+  </folder>
+</archimate:model>

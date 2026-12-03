@@ -1,5 +1,5 @@
 //! Read-only queries the app makes: the model tree folder by folder, a concept for the
-//! inspector, search, where an item sits in the tree, and the problems found on open. Each
+//! inspector, search and where an item sits in the tree (problems are in [`crate::validate`]). Each
 //! returns a value that serializes to the JSON in `web/src/model.ts`.
 
 use std::cmp::Reverse;
@@ -120,28 +120,6 @@ pub struct SearchHit {
     /// The folder holding it, for telling namesakes apart.
     pub folder: String,
     pub score: i32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ProblemKind {
-    DanglingReference,
-    DuplicateId,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Problem {
-    pub kind: ProblemKind,
-    pub message: String,
-    /// The item to reveal: the referring concept, view, object or connection.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    /// The view the item is in, for objects and connections.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub view: Option<String>,
-    /// Line in the file, 1-based.
-    pub line: usize,
 }
 
 impl Model {
@@ -434,82 +412,6 @@ impl Model {
                 })
             })
             .collect()
-    }
-
-    /// What is wrong with the file as loaded: references to missing ids and ids used twice.
-    /// Relationship rules come later (M4).
-    pub fn problems(&self) -> Vec<Problem> {
-        let doc = self.doc();
-        let src = doc.source();
-        let line = |node: NodeId| {
-            doc.offset(node).map_or(0, |o| {
-                src.as_bytes()[..o].iter().filter(|&&b| b == b'\n').count() + 1
-            })
-        };
-        let view_of = |node: NodeId| {
-            doc.ancestors(node)
-                .find(|&a| doc.name(a) == "element")
-                .filter(|&a| a != node)
-                .and_then(|v| self.id(v).map(|s| s.into_owned()))
-        };
-        let mut out = Vec::new();
-        for (from, kind, missing) in &self.dangling {
-            let what = match kind {
-                RefKind::Source => "source",
-                RefKind::Target => "target",
-                RefKind::Element => "element",
-                RefKind::Relationship => "relationship",
-                RefKind::ViewReference => "referenced view",
-                RefKind::ConnectionSource => "connection source",
-                RefKind::ConnectionTarget => "connection target",
-                RefKind::Profile => "specialization",
-            };
-            let holder = match doc.name(*from) {
-                "child" => "Diagram object",
-                "sourceConnection" => "Connection",
-                _ => match self.item_kind(*from) {
-                    Some(ItemKind::Relationship) => "Relationship",
-                    Some(ItemKind::View) => "View",
-                    _ => "Element",
-                },
-            };
-            let name = self.name_of(*from);
-            let label = if name.is_empty() {
-                self.id(*from)
-                    .map(|i| format!("{holder} {i}"))
-                    .unwrap_or_else(|| holder.to_string())
-            } else {
-                format!("{holder} “{name}”")
-            };
-            out.push(Problem {
-                kind: ProblemKind::DanglingReference,
-                message: format!("{label} refers to a missing {what} ({missing})"),
-                id: self.id(*from).map(|s| s.into_owned()),
-                view: matches!(doc.name(*from), "child" | "sourceConnection")
-                    .then(|| view_of(*from))
-                    .flatten(),
-                line: line(*from),
-            });
-        }
-        for (id, nodes) in &self.duplicates() {
-            out.push(Problem {
-                kind: ProblemKind::DuplicateId,
-                message: format!(
-                    "The id {id} is used {} times (lines {})",
-                    nodes.len(),
-                    nodes
-                        .iter()
-                        .map(|&n| line(n).to_string())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                id: Some(crate::xml::decode(id, true).into_owned()),
-                view: None,
-                line: line(nodes[0]),
-            });
-        }
-        out.sort_by_key(|p| p.line);
-        out
     }
 }
 

@@ -370,6 +370,16 @@ pub(crate) fn display_name(m: &Model, node: NodeId) -> String {
         return format!("“{name}”");
     }
     let doc = m.doc();
+    if let Some(t) = m.element(node).map(|e| e.ty) {
+        return if t.name == "Junction" {
+            "a junction".into()
+        } else {
+            format!("an unnamed {}", t.label)
+        };
+    }
+    if let Some(r) = m.relationship(node) {
+        return format!("an unnamed {} relationship", r.ty.label);
+    }
     match doc.name(node) {
         "child" => match m.type_name(node) {
             Some("Note") => "note".into(),

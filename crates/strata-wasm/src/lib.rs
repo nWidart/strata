@@ -82,9 +82,10 @@ impl Session {
         json(&self.model().locate(id))
     }
 
-    /// Dangling references and duplicate ids (`Problem[]`).
+    /// The validator's report (`Report`): invalid relationships, broken references and
+    /// connections, misplaced concepts, empty views.
     pub fn problems(&self) -> String {
-        json(&self.model().problems())
+        json(&self.model().validate())
     }
 
     /// The file's bytes: identical to the loaded bytes until something is edited.
