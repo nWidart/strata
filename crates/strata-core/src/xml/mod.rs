@@ -157,12 +157,14 @@ fn is_xml_char(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
 }
 
-/// Escapes an attribute value as EMF writes it, for the given quote character.
+/// Escapes an attribute value as EMF writes it (`XMLSaveImpl.Escape.convert`): `&`, `<` and the
+/// quote become entities, and so do tab, newline and carriage return, which an XML parser would
+/// otherwise read back as spaces. `>` stays literal, as EMF leaves it. EMF always writes double
+/// quotes; a single-quoted value (hand-edited) escapes `'` instead.
 pub fn escape_attr(value: &str, quote: u8) -> Cow<'_, str> {
-    escape(value, |c| match c {
+    escape(value, |c, _| match c {
         '&' => Some("&amp;"),
         '<' => Some("&lt;"),
-        '>' => Some("&gt;"),
         '"' if quote == b'"' => Some("&quot;"),
         '\'' if quote == b'\'' => Some("&apos;"),
         '\n' => Some("&#xA;"),
@@ -172,24 +174,47 @@ pub fn escape_attr(value: &str, quote: u8) -> Cow<'_, str> {
     })
 }
 
-/// Escapes element text. Newlines stay literal; a carriage return is escaped so it survives.
-pub fn escape_text(value: &str) -> Cow<'_, str> {
-    escape(value, |c| match c {
+/// Escapes element text as EMF writes it (`XMLSaveImpl.Escape.convertText`): `&`, `<` and `"`
+/// become entities, a carriage return becomes `&#xD;` so it survives, a newline is written as
+/// `line_ending` (EMF writes the platform's line separator; we use the file's own) and `>` is
+/// escaped only where it would close a CDATA-like `]]>`. Tabs stay literal.
+pub fn escape_text<'a>(value: &'a str, line_ending: &str) -> Cow<'a, str> {
+    let lf = if line_ending == "\r\n" {
+        Some("\r\n")
+    } else {
+        None
+    };
+    escape(value, |c, before| match c {
         '&' => Some("&amp;"),
         '<' => Some("&lt;"),
-        '>' => Some("&gt;"),
+        '"' => Some("&quot;"),
         '\r' => Some("&#xD;"),
+        '\n' => lf,
+        '>' if before.ends_with("]]") => Some("&gt;"),
         _ => None,
     })
 }
 
-fn escape(value: &str, rule: impl Fn(char) -> Option<&'static str>) -> Cow<'_, str> {
-    if !value.chars().any(|c| rule(c).is_some()) {
+/// Removes characters XML 1.0 cannot hold (control characters other than tab, newline and
+/// carriage return). EMF refuses to save them, so user input is cleaned before it is written.
+pub fn xml_safe(value: &str) -> Cow<'_, str> {
+    if value.chars().all(is_xml_char) {
+        return Cow::Borrowed(value);
+    }
+    Cow::Owned(value.chars().filter(|&c| is_xml_char(c)).collect())
+}
+
+/// Escapes `value` by `rule`, which sees each character and the text before it.
+fn escape<'a>(value: &'a str, rule: impl Fn(char, &str) -> Option<&'static str>) -> Cow<'a, str> {
+    if !value
+        .char_indices()
+        .any(|(i, c)| rule(c, &value[..i]).is_some())
+    {
         return Cow::Borrowed(value);
     }
     let mut out = String::with_capacity(value.len() + 8);
-    for c in value.chars() {
-        match rule(c) {
+    for (i, c) in value.char_indices() {
+        match rule(c, &value[..i]) {
             Some(e) => out.push_str(e),
             None => out.push(c),
         }
@@ -217,13 +242,34 @@ mod tests {
         for s in ["a & b < c > d \"e\" 'f'", "line1\nline2\r\n\tx", "café 😀"] {
             assert_eq!(decode(&escape_attr(s, b'"'), true), s);
             assert_eq!(decode(&escape_attr(s, b'\''), true), s);
-            assert_eq!(decode(&escape_text(s), false), s);
+            assert_eq!(decode(&escape_text(s, "\n"), false), s);
         }
         assert_eq!(
             escape_attr("Technology & Physical", b'"'),
             "Technology &amp; Physical"
         );
         assert_eq!(escape_attr("a\nb", b'"'), "a&#xA;b");
+    }
+
+    #[test]
+    fn escapes_like_emf() {
+        // Attributes (`Escape.convert`): `>` and `'` stay literal.
+        assert_eq!(
+            escape_attr("a<b>c & \"d\" 'e'\t\r\n", b'"'),
+            "a&lt;b>c &amp; &quot;d&quot; 'e'&#x9;&#xD;&#xA;"
+        );
+        // Text (`Escape.convertText`): quotes escaped, tabs literal, newlines in the file's line
+        // ending, `>` only after `]]`.
+        assert_eq!(
+            escape_text("a<b>c & \"d\"\t]]>\r\nx", "\n"),
+            "a&lt;b>c &amp; &quot;d&quot;\t]]&gt;&#xD;\nx"
+        );
+        assert_eq!(escape_text("l1\nl2", "\r\n"), "l1\r\nl2");
+        assert_eq!(
+            decode(&escape_text("l1\nl2\r\nl3", "\r\n"), false),
+            "l1\nl2\r\nl3"
+        );
+        assert_eq!(xml_safe("a\u{1}b\tc\u{7f}"), "ab\tc\u{7f}");
     }
 
     #[test]

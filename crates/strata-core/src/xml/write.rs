@@ -129,30 +129,42 @@ impl Document {
     /// The document's bytes: spans concatenated in tree order.
     pub fn save(&self) -> Vec<u8> {
         let mut out = String::with_capacity(self.src.len() + self.added.len());
-        self.write_node(NodeId::DOCUMENT, &mut out);
+        self.walk(NodeId::DOCUMENT, &mut |s| out.push_str(s));
         out.into_bytes()
+    }
+
+    /// Streams the document's bytes to `w`, span by span, without building a copy first.
+    pub fn write_to(&self, w: &mut impl std::io::Write) -> std::io::Result<()> {
+        let mut result = Ok(());
+        self.walk(NodeId::DOCUMENT, &mut |s| {
+            if result.is_ok() {
+                result = w.write_all(s.as_bytes());
+            }
+        });
+        result
     }
 
     /// The bytes of one node and its subtree.
     pub fn node_xml(&self, id: NodeId) -> String {
         let mut out = String::new();
-        self.write_node(id, &mut out);
+        self.walk(id, &mut |s| out.push_str(s));
         out
     }
 
-    fn write_open(&self, id: NodeId, out: &mut String) {
+    fn write_open(&self, id: NodeId, out: &mut impl FnMut(&str)) {
         let n = &self.arena.nodes[id.index()];
-        out.push_str(self.str(n.span));
+        out(self.str(n.span));
         if let Some(e) = self.elem(id) {
             for a in &self.arena.attrs[e.attrs.range()] {
-                out.push_str(self.str(a.full));
+                out(self.str(a.full));
             }
-            out.push_str(self.str(e.tail));
+            out(self.str(e.tail));
         }
     }
 
-    /// Iterative, so deep nesting cannot overflow the stack.
-    fn write_node(&self, id: NodeId, out: &mut String) {
+    /// Visits the spans of a node and its subtree in order. Iterative, so deep nesting cannot
+    /// overflow the stack.
+    fn walk(&self, id: NodeId, out: &mut impl FnMut(&str)) {
         self.write_open(id, out);
         let mut stack = vec![(id, 0usize)];
         while let Some((node, i)) = stack.last_mut() {
@@ -166,7 +178,7 @@ impl Document {
                 }
             } else {
                 if let Some(e) = self.elem(*node) {
-                    out.push_str(self.str(e.close));
+                    out(self.str(e.close));
                 }
                 stack.pop();
             }
@@ -402,7 +414,12 @@ impl Document {
         }))
     }
 
-    // ---- edits -------------------------------------------------------------------------------
+    // ---- edits ------------------------------------------------------------------------------
+    //
+    // Each edit comes in two forms: `plan_*` writes the new bytes to the added buffer (and
+    // builds any new, detached nodes) and returns the primitives without applying them, for a
+    // caller that applies them itself (the model keeps its index up to date that way); the plain
+    // form applies them and returns the undo edits.
 
     /// Sets an attribute's value, keeping its position, quote and spacing; adds it at the end
     /// when absent. Returns the undo edits.
@@ -412,8 +429,19 @@ impl Document {
         name: &str,
         value: &str,
     ) -> Result<Vec<Edit>, EditError> {
+        let edits = self.plan_set_attr(node, name, value)?;
+        self.apply_all(edits)
+    }
+
+    /// See [`Document::set_attr`].
+    pub fn plan_set_attr(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        value: &str,
+    ) -> Result<Vec<Edit>, EditError> {
         let Some(index) = self.attr_index(node, name) else {
-            return self.add_attr(node, None, name, value);
+            return self.plan_add_attr(node, None, name, value);
         };
         let old = self.attrs(node)[index];
         let prefix = &self.str(old.full)[..old.value_off as usize];
@@ -421,11 +449,23 @@ impl Document {
         let text = format!("{prefix}{}{}", escape_attr(value, quote), quote as char);
         let full = self.push_added(&text)?;
         let attr = Attr { full, ..old };
-        self.apply_all([Edit::SetAttr { node, index, attr }])
+        Ok(vec![Edit::SetAttr { node, index, attr }])
     }
 
     /// Adds `name="value"` at `index` (default: last). Fails if the attribute exists.
     pub fn add_attr(
+        &mut self,
+        node: NodeId,
+        index: Option<usize>,
+        name: &str,
+        value: &str,
+    ) -> Result<Vec<Edit>, EditError> {
+        let edits = self.plan_add_attr(node, index, name, value)?;
+        self.apply_all(edits)
+    }
+
+    /// See [`Document::add_attr`].
+    pub fn plan_add_attr(
         &mut self,
         node: NodeId,
         index: Option<usize>,
@@ -442,6 +482,9 @@ impl Document {
             return Err(EditError::AttrExists(name.to_string()));
         }
         let index = index.unwrap_or(self.attrs(node).len());
+        if index > self.attrs(node).len() {
+            return Err(EditError::IndexOutOfRange);
+        }
         let full = self.push_added(&format!(" {name}=\"{}\"", escape_attr(value, b'"')))?;
         let attr = Attr {
             full,
@@ -449,31 +492,44 @@ impl Document {
             name_len: name.len() as u16,
             value_off: name.len() as u16 + 3,
         };
-        self.apply_all([Edit::AddAttr { node, index, attr }])
+        Ok(vec![Edit::AddAttr { node, index, attr }])
     }
 
     pub fn remove_attr(&mut self, node: NodeId, name: &str) -> Result<Vec<Edit>, EditError> {
+        let edits = self.plan_remove_attr(node, name)?;
+        self.apply_all(edits)
+    }
+
+    /// See [`Document::remove_attr`].
+    pub fn plan_remove_attr(&self, node: NodeId, name: &str) -> Result<Vec<Edit>, EditError> {
         let index = self
             .attr_index(node, name)
             .ok_or_else(|| EditError::NoSuchAttr(name.to_string()))?;
-        self.apply_all([Edit::RemoveAttr { node, index }])
+        Ok(vec![Edit::RemoveAttr { node, index }])
     }
 
-    /// Sets an element's text content (escaped). The element must hold only text, or nothing.
+    /// Sets an element's text content (escaped as EMF escapes text, newlines in the file's
+    /// line ending). The element must hold only text, or nothing.
     pub fn set_text(&mut self, node: NodeId, text: &str) -> Result<Vec<Edit>, EditError> {
+        let edits = self.plan_set_text(node, text)?;
+        self.apply_all(edits)
+    }
+
+    /// See [`Document::set_text`].
+    pub fn plan_set_text(&mut self, node: NodeId, text: &str) -> Result<Vec<Edit>, EditError> {
         if !self.is_element(node) {
             return Err(EditError::NotAnElement(node));
         }
-        let escaped = escape_text(text).into_owned();
+        let escaped = escape_text(text, self.line_ending()).into_owned();
         match *self.children(node) {
             [only] if self.kind(only) == NodeKind::Text => {
                 let span = self.push_added(&escaped)?;
-                self.apply_all([Edit::SetText { node: only, span }])
+                Ok(vec![Edit::SetText { node: only, span }])
             }
             [] => {
                 let shape = self.opened_shape(node)?;
                 let child = self.new_text(&escaped)?;
-                self.apply_all([Edit::InsertChild {
+                Ok(vec![Edit::InsertChild {
                     parent: node,
                     index: 0,
                     child,
@@ -495,26 +551,41 @@ impl Document {
         xml: &str,
     ) -> Result<(NodeId, Vec<Edit>), EditError> {
         self.elem_index(parent)?;
-        let before_index = match before {
-            Some(b) => Some(self.index_of(parent, b).ok_or(EditError::IndexOutOfRange)?),
-            None => None,
-        };
-        let le = self.line_ending();
-        let indent = self.child_indent(parent);
-        let unit = self.indent_unit();
-        let mut text = String::new();
-        for (i, line) in xml.trim().lines().enumerate() {
-            if i > 0 {
-                text.push_str(le);
-                text.push_str(&indent);
-                let body = line.trim_start_matches(' ');
-                let depth = (line.len() - body.len()) / 2;
-                text.push_str(&unit.repeat(depth));
-                text.push_str(body.trim_end_matches('\r'));
-            } else {
-                text.push_str(line.trim_end_matches('\r'));
+        let element = self.new_element(parent, xml, true)?;
+        let edits = self.plan_attach(parent, before, element)?;
+        Ok((element, self.apply_all(edits)?))
+    }
+
+    /// Parses `xml` into a new, detached element. With `reindent`, lines after the first are
+    /// re-indented for a child of `parent` (see [`Document::insert_element`]); without, the
+    /// fragment is kept as given (for text content that spans lines).
+    pub fn new_element(
+        &mut self,
+        parent: NodeId,
+        xml: &str,
+        reindent: bool,
+    ) -> Result<NodeId, EditError> {
+        let text = if reindent {
+            let le = self.line_ending();
+            let indent = self.child_indent(parent);
+            let unit = self.indent_unit();
+            let mut text = String::new();
+            for (i, line) in xml.trim().lines().enumerate() {
+                if i > 0 {
+                    text.push_str(le);
+                    text.push_str(&indent);
+                    let body = line.trim_start_matches(' ');
+                    let depth = (line.len() - body.len()) / 2;
+                    text.push_str(&unit.repeat(depth));
+                    text.push_str(body.trim_end_matches('\r'));
+                } else {
+                    text.push_str(line.trim_end_matches('\r'));
+                }
             }
-        }
+            text
+        } else {
+            xml.to_string()
+        };
         let span = self.push_added(&text)?;
         let added = &self.added.as_bytes()[span.start as usize - self.src.len()..];
         let before = (
@@ -539,7 +610,24 @@ impl Document {
             }
         };
         self.arena.nodes[element.index()].parent = NONE;
+        Ok(element)
+    }
 
+    /// Plans attaching a detached element as a child of `parent`, on its own line before the
+    /// element `before` (default: after the last child), indented like its siblings.
+    pub fn plan_attach(
+        &mut self,
+        parent: NodeId,
+        before: Option<NodeId>,
+        element: NodeId,
+    ) -> Result<Vec<Edit>, EditError> {
+        self.elem_index(parent)?;
+        let before_index = match before {
+            Some(b) => Some(self.index_of(parent, b).ok_or(EditError::IndexOutOfRange)?),
+            None => None,
+        };
+        let le = self.line_ending();
+        let indent = self.child_indent(parent);
         let kids = self.children(parent).to_vec();
         let mut edits = Vec::new();
         if kids.is_empty() && parent != NodeId::DOCUMENT {
@@ -578,13 +666,19 @@ impl Document {
                 });
             }
         }
-        let undo = self.apply_all(edits)?;
-        Ok((element, undo))
+        Ok(edits)
     }
 
     /// Removes an element with the whitespace that put it on its own line. A parent left with
     /// only whitespace collapses back to `<a .../>`, as EMF writes childless elements.
     pub fn remove_element(&mut self, node: NodeId) -> Result<Vec<Edit>, EditError> {
+        let edits = self.plan_detach(node)?;
+        self.apply_all(edits)
+    }
+
+    /// See [`Document::remove_element`]. The element stays in the arena, detached, so it can be
+    /// attached again elsewhere (a reorder) or by undo.
+    pub fn plan_detach(&mut self, node: NodeId) -> Result<Vec<Edit>, EditError> {
         if !self.is_element(node) {
             return Err(EditError::NotAnElement(node));
         }
@@ -619,15 +713,15 @@ impl Document {
         }
         remove.sort_unstable_by(|a, b| b.cmp(a));
         let last = remove.len() - 1;
-        let edits = remove
+        Ok(remove
             .into_iter()
             .enumerate()
             .map(|(k, index)| Edit::RemoveChild {
                 parent,
                 index,
                 shape: if k == last { shape } else { None },
-            });
-        self.apply_all(edits.collect::<Vec<_>>())
+            })
+            .collect())
     }
 }
 
@@ -664,15 +758,15 @@ mod tests {
         let mut d = doc(src);
         let a = d.root();
         let u1 = d.set_attr(a, "x", "it's <b>").unwrap();
-        assert_eq!(save(&d), "<a x='it&apos;s &lt;b&gt;'  y = \"2\"/>");
+        assert_eq!(save(&d), "<a x='it&apos;s &lt;b>'  y = \"2\"/>");
         assert_eq!(d.attr(a, "x").as_deref(), Some("it's <b>"));
         let u2 = d.add_attr(a, Some(1), "z", "a\"b").unwrap();
         assert_eq!(
             save(&d),
-            "<a x='it&apos;s &lt;b&gt;' z=\"a&quot;b\"  y = \"2\"/>"
+            "<a x='it&apos;s &lt;b>' z=\"a&quot;b\"  y = \"2\"/>"
         );
         let u3 = d.remove_attr(a, "y").unwrap();
-        assert_eq!(save(&d), "<a x='it&apos;s &lt;b&gt;' z=\"a&quot;b\"/>");
+        assert_eq!(save(&d), "<a x='it&apos;s &lt;b>' z=\"a&quot;b\"/>");
         assert_eq!(
             d.add_attr(a, None, "x", "1"),
             Err(EditError::AttrExists("x".into()))
