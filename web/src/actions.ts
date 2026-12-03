@@ -5,7 +5,7 @@
 // MENUS where they belong.
 import type { ReactNode } from 'react';
 import type { MenuItem } from './ContextMenu';
-import type { ItemKind, ViewData, ViewNode } from './model';
+import type { HistoryState, ItemKind, ViewData, ViewNode } from './model';
 import type { Theme, ThemeSetting } from './theme';
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -45,6 +45,19 @@ export interface AppCommands {
   revealInTree(id: string): void;
   viewsShowing(conceptId: string): { id: string; name: string }[];
   copy(text: string, what: string): void;
+  // Editing
+  undo(): void;
+  redo(): void;
+  save(): void;
+  saveAs(): void;
+  /** Starts an inline rename: of the one selected object on the canvas, else of the subject in
+   *  the tree; a connection's name is edited in the inspector. */
+  rename(c: ActionContext): void;
+  /** Moves the selected objects by (dx, dy) px: one undo entry for a run of quick nudges. */
+  nudge(dx: number, dy: number): void;
+  removeFromView(ids: string[]): void;
+  /** Asks (listing what else goes and where), then deletes from the model. */
+  deleteFromModel(ids: string[]): void;
 }
 
 /** A concept, view or folder the action is about: the selection, or a right-clicked item. */
@@ -72,6 +85,8 @@ export interface ActionContext {
   paper: boolean;
   panes: { sidebar: boolean; inspector: boolean; problems: boolean };
   sidebarMode: 'views' | 'model';
+  /** The undo history (all null on the start screen). */
+  history: HistoryState;
   app: AppCommands;
 }
 
@@ -95,6 +110,34 @@ export interface Action {
 
 const hasView = (c: ActionContext) => c.view !== null && c.view.kind === 'archimate';
 const concept = (c: ActionContext) => (c.subject && (c.subject.kind === 'element' || c.subject.kind === 'relationship') ? c.subject : null);
+/** Selected diagram objects (not connections) in the active view. */
+const selectedObjects = (c: ActionContext) => (c.view ? c.view.nodes.filter((n) => c.selection.includes(n.id)) : []);
+
+/** What "Delete from model" deletes: the concepts the selection shows (a view reference stands
+ *  for nothing), else the focused concept or view. */
+export function deleteTargets(c: ActionContext): string[] {
+  if (c.view && c.selection.length) {
+    const ids = new Set<string>();
+    for (const n of c.view.nodes) if (c.selection.includes(n.id) && n.concept) ids.add(n.concept);
+    for (const e of c.view.connections) if (c.selection.includes(e.id) && e.relationship) ids.add(e.relationship);
+    return [...ids];
+  }
+  const s = c.subject;
+  return s && (s.kind === 'element' || s.kind === 'relationship' || s.kind === 'view') ? [s.id] : [];
+}
+
+/** Whether there is something to rename: one selected object or connection, or a subject. */
+const renamable = (c: ActionContext) =>
+  (document.activeElement?.closest('.tree') && c.subject) ||
+  c.selection.length === 1
+    ? !!c.view && (c.view.nodes.some((n) => n.id === c.selection[0] && n.kind !== 'other') || c.view.connections.some((e) => e.id === c.selection[0]))
+    : c.selection.length === 0 && !!c.subject && c.subject.kind !== 'other';
+
+const nudge = (id: string, dir: string, dx: number, dy: number, keys: string[]): Action => ({
+  id, group: 'Selection', label: `Nudge ${dir}${Math.abs(dx + dy) === 1 ? ' by 1 px' : ''}`, keys,
+  enabled: (c) => hasView(c) && selectedObjects(c).length > 0,
+  run: (c) => c.app.nudge(dx, dy),
+});
 
 export const ACTIONS: Action[] = [
   { id: 'palette.open', group: 'General', label: 'Command palette', keys: ['Mod+K'], whileTyping: true, run: (c) => c.app.openPalette() },
@@ -105,6 +148,19 @@ export const ACTIONS: Action[] = [
   { id: 'file.open', group: 'File', label: 'Open model…', keys: ['Mod+O'], run: (c) => c.app.openFile() },
   { id: 'file.sample', group: 'File', label: 'Open the Archisurance sample', run: (c) => c.app.openSample() },
   { id: 'file.close', group: 'File', label: 'Close model', enabled: (c) => c.hasModel, run: (c) => c.app.closeModel() },
+  { id: 'file.save', group: 'File', label: 'Save', keys: ['Mod+S'], whileTyping: true, enabled: (c) => c.hasModel, run: (c) => c.app.save() },
+  { id: 'file.saveAs', group: 'File', label: 'Save as…', keys: ['Shift+Mod+S'], whileTyping: true, enabled: (c) => c.hasModel, run: (c) => c.app.saveAs() },
+
+  {
+    id: 'edit.undo', group: 'Edit', keys: ['Mod+Z'],
+    label: (c) => (c.history.undo ? `Undo ${c.history.undo}` : 'Undo'),
+    enabled: (c) => !!c.history.undo, run: (c) => c.app.undo(),
+  },
+  {
+    id: 'edit.redo', group: 'Edit', keys: ['Shift+Mod+Z', 'Mod+Y'],
+    label: (c) => (c.history.redo ? `Redo ${c.history.redo}` : 'Redo'),
+    enabled: (c) => !!c.history.redo, run: (c) => c.app.redo(),
+  },
 
   {
     id: 'item.revealInView', group: 'Item', keys: ['Mod+Enter'],
@@ -128,6 +184,17 @@ export const ACTIONS: Action[] = [
     enabled: (c) => !!c.node?.viewRef,
     run: (c) => c.app.openView(c.node!.viewRef!),
   },
+  { id: 'edit.rename', group: 'Edit', label: 'Rename', keys: ['Enter', 'F2'], enabled: renamable, run: (c) => c.app.rename(c) },
+  {
+    id: 'edit.removeFromView', group: 'Edit', keys: ['Backspace', 'Delete'],
+    label: (c) => (c.selection.length > 1 ? `Remove ${c.selection.length} from view` : 'Remove from view'),
+    enabled: (c) => hasView(c) && c.selection.length > 0, run: (c) => c.app.removeFromView(c.selection),
+  },
+  {
+    id: 'edit.deleteFromModel', group: 'Edit', keys: ['Mod+Backspace', 'Mod+Delete'],
+    label: 'Delete from model…',
+    enabled: (c) => c.hasModel && deleteTargets(c).length > 0, run: (c) => c.app.deleteFromModel(deleteTargets(c)),
+  },
   {
     id: 'item.copyName', group: 'Item', label: 'Copy name',
     enabled: (c) => !!c.subject?.name,
@@ -148,6 +215,14 @@ export const ACTIONS: Action[] = [
     checked: (c) => c.paper, enabled: (c) => hasView(c) && c.theme === 'dark', run: (c) => c.app.togglePaper(),
   },
   { id: 'selection.all', group: 'Selection', label: 'Select all', keys: ['Mod+A'], enabled: hasView, run: (c) => c.app.selectAll() },
+  nudge('selection.left', 'left', -12, 0, ['ArrowLeft']),
+  nudge('selection.right', 'right', 12, 0, ['ArrowRight']),
+  nudge('selection.up', 'up', 0, -12, ['ArrowUp']),
+  nudge('selection.down', 'down', 0, 12, ['ArrowDown']),
+  nudge('selection.left1', 'left', -1, 0, ['Shift+ArrowLeft']),
+  nudge('selection.right1', 'right', 1, 0, ['Shift+ArrowRight']),
+  nudge('selection.up1', 'up', 0, -1, ['Shift+ArrowUp']),
+  nudge('selection.down1', 'down', 0, 1, ['Shift+ArrowDown']),
   {
     id: 'selection.clear', group: 'Selection', label: 'Clear selection', keys: ['Escape'],
     enabled: (c) => c.selection.length > 0, run: (c) => c.app.clearSelection(),
@@ -207,7 +282,7 @@ export function keyLabel(key: string): string {
   // "Mod++" splits into ["Mod", "", ""].
   const k = key.endsWith('++') ? '+' : parts.pop()!;
   const mods = key.endsWith('++') ? parts.slice(0, -2) : parts;
-  const name = ({ Backspace: '⌫', Delete: '⌦', Enter: '↵', Escape: 'Esc', Tab: 'Tab' } as Record<string, string>)[k] ?? k.toUpperCase();
+  const name = ({ Backspace: '⌫', Delete: '⌦', Enter: '↵', Escape: 'Esc', Tab: 'Tab', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' } as Record<string, string>)[k] ?? k.toUpperCase();
   if (isMac) return mods.map((p) => ({ Shift: '⇧', Mod: '⌘', Ctrl: '⌃', Alt: '⌥' })[p] ?? p).join('') + name;
   return [...mods.map((p) => (p === 'Mod' ? 'Ctrl' : p)), name].join('+');
 }
@@ -245,12 +320,14 @@ export type MenuSpec = string | '-' | { label: string; items: MenuSpec[] | ((c: 
 
 /** Right-click menus, by target. */
 export const MENUS = {
-  node: ['item.revealInTree', 'item.openReference', '-', 'item.copyName', 'item.copyId'],
-  edge: ['item.revealInTree', '-', 'item.copyName', 'item.copyId'],
-  pane: ['view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
+  node: ['edit.rename', 'item.openReference', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
+  edge: ['edit.rename', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
+  pane: ['edit.undo', 'edit.redo', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
   tree: [
+    'edit.rename',
     'item.revealInView',
     { label: 'Reveal in view', items: (c) => revealItems(c) },
+    '-', 'edit.deleteFromModel',
     '-', 'item.copyName', 'item.copyId',
   ],
   tab: ['tab.close', 'tab.closeOthers', '-', 'view.paper'],

@@ -1,4 +1,4 @@
-import { expect, open, openSample, openView, test } from './helpers';
+import { expect, expectInspectorTitle, open, openSample, openView, test } from './helpers';
 
 // Writes the viewer's screenshots to docs/ for review: STRATA_SCREENSHOTS=1 npm run test:e2e
 test.skip(!process.env.STRATA_SCREENSHOTS, 'set STRATA_SCREENSHOTS=1 to write docs/viewer-*.png');
@@ -26,7 +26,7 @@ for (const theme of ['light', 'dark'] as const) {
     // The inspector on a selected element with relations and documentation.
     await openView(page, 'Business Process View');
     await page.locator('.react-flow__node', { hasText: 'Handle Claim' }).first().click({ position: { x: 40, y: 8 } });
-    await expect(page.locator('.inspector .insp-head h2')).toHaveText('Handle Claim');
+    await expectInspectorTitle(page, 'Handle Claim');
     await page.getByRole('tab', { name: 'Model' }).click();
     await page.mouse.move(2, 600);
     await page.waitForTimeout(400);

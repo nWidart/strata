@@ -6,9 +6,10 @@ import { ArchimateGlyph, layerToken } from './archimateIcons';
 import type { Subject } from './actions';
 import { Chevron, DiagramIcon, FileIcon, FolderIcon, PaperIcon } from './icons';
 import type { ElementTypeName, RelationshipTypeName, TreeItem } from './model';
+import { InlineEdit } from './InlineEdit';
 import { RelationshipGlyph } from './RelationshipGlyph';
 import { useStore } from './store';
-import { useWorkspace } from './workspaceState';
+import { useModelRev, useWorkspace } from './workspaceState';
 
 export const ROW = 26;
 const OVERSCAN = 8;
@@ -48,7 +49,9 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
   onSelect(item: TreeItem): void;
   onMenu(item: TreeItem, x: number, y: number): void;
 }) {
-  const { model, store } = useWorkspace();
+  const { model, store, run } = useWorkspace();
+  const rev = useModelRev(model);
+  const renaming = useStore(store, (s) => s.renaming);
   const mode = useStore(store, (s) => s.sidebarMode);
   const expanded = useStore(store, (s) => s.expanded);
   const subject = useStore(store, (s) => s.subject);
@@ -59,11 +62,14 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
   const [height, setHeight] = useState(600);
   const [cursor, setCursor] = useState<string | null>(null);
 
-  const top = useMemo(() => model.folderChildren(null) ?? [], [model]);
+  // `rev`: the core's caches were cleared by an edit, so read the folders again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const top = useMemo(() => model.folderChildren(null) ?? [], [model, rev]);
   const diagrams = top.find((f) => f.type === 'diagrams');
   const roots = useMemo(
     () => (mode === 'views' ? (diagrams ? model.folderChildren(diagrams.id) ?? [] : []) : top.filter((f) => f !== diagrams)),
-    [mode, model, top, diagrams],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode, model, top, diagrams, rev],
   );
 
   const rows = useMemo(() => {
@@ -76,7 +82,8 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
     };
     walk(roots, 0, null);
     return out;
-  }, [roots, expanded, model]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roots, expanded, model, rev]);
   const indexOf = useMemo(() => new Map(rows.map((r, i) => [r.item.id, i])), [rows]);
 
   useLayoutEffect(() => {
@@ -219,7 +226,7 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
               data-id={item.id}
               data-kind={item.kind}
               title={!item.used ? `${label || 'Unnamed'} — not shown in any view` : label || undefined}
-              onClick={() => activate(row)}
+              onClick={(e) => { if (!(e.target instanceof HTMLInputElement)) activate(row); }}
               onContextMenu={(e: MouseEvent) => {
                 e.preventDefault();
                 setCursor(item.id);
@@ -237,7 +244,21 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
                 {isFolder && item.hasChildren && <Chevron open={open} />}
               </span>
               <ItemIcon kind={item.kind} type={item.type} />
-              <span className="tree-name">{label || <em>Unnamed</em>}</span>
+              {renaming?.where === 'tree' && renaming.id === item.id ? (
+                <InlineEdit
+                  className="inline-edit tree-rename"
+                  value={item.name}
+                  label={`Rename ${label || 'unnamed item'}`}
+                  onCommit={(name) => {
+                    store.set({ renaming: null });
+                    run({ type: 'rename', id: item.id, name });
+                    scroller.current?.focus();
+                  }}
+                  onCancel={() => { store.set({ renaming: null }); scroller.current?.focus(); }}
+                />
+              ) : (
+                <span className="tree-name">{label || <em>Unnamed</em>}</span>
+              )}
               {isFolder && item.count > 0 && <span className="tree-count">{item.count}</span>}
             </div>
           );

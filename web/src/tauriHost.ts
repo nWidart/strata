@@ -4,7 +4,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { ask, open } from '@tauri-apps/plugin-dialog';
+import { ask, open, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { baseName, EXTENSIONS, type Host, type HostEvents, type OpenedFile } from './host';
 
 const FILTERS = [{ name: 'Archi model', extensions: EXTENSIONS }];
@@ -21,6 +21,7 @@ export async function createTauriHost(): Promise<Host> {
   const early: ((e: HostEvents) => void)[] = [];
   const emit = (f: (e: HostEvents) => void) => (events ? f(events) : early.push(f));
   let current: string | null = null;
+  let dirty = false;
 
   // One thing at a time: a dialog waits for the previous one.
   let queue: Promise<unknown> = Promise.resolve();
@@ -47,18 +48,21 @@ export async function createTauriHost(): Promise<Host> {
       });
       else emit((ev) => ev.command(e.payload));
     }),
-    // Another program changed the open file. Nothing is edited in the viewer, so reloading
-    // loses nothing; still ask, as the user may be looking at something.
+    // Another program changed the open file (our own saves are not reported). Reloading loses
+    // unsaved changes, so the question says so when there are some.
     listen<string>('file-changed', (e) => serial(async () => {
       if (e.payload !== current) return;
-      const reload = await ask(`“${baseName(e.payload)}” changed on disk. Reload it?`, {
-        title: 'strata', kind: 'info', okLabel: 'Reload', cancelLabel: 'Keep Current',
-      });
+      const name = baseName(e.payload);
+      const reload = await ask(
+        dirty ? `“${name}” changed on disk. Reload it and lose your unsaved changes?` : `“${name}” changed on disk. Reload it?`,
+        { title: 'strata', kind: dirty ? 'warning' : 'info', okLabel: 'Reload', cancelLabel: 'Keep Current' },
+      );
       if (reload) {
         const file = await read(e.payload);
         emit((ev) => ev.reload(file));
       }
     })),
+    listen<'close' | 'quit'>('close-requested', (e) => emit((ev) => ev.closeRequested(e.payload))),
     getCurrentWebview().onDragDropEvent((e) => {
       if (e.payload.type === 'drop' && e.payload.paths.length) openPath(e.payload.paths[0]);
     }),
@@ -82,5 +86,22 @@ export async function createTauriHost(): Promise<Host> {
       early.splice(0).forEach((f) => f(e));
       return () => { if (events === e) events = null; };
     },
+    save: async (file, bytes, saveAs) => {
+      let path = saveAs ? null : file.path;
+      if (!path) {
+        path = await saveDialog({ defaultPath: file.path ?? file.name, filters: FILTERS });
+        if (!path) return null;
+      }
+      // Raw bytes in the body (not JSON); the path in a header, which must be ASCII.
+      await invoke('save_file', bytes, { headers: { path: encodeURIComponent(path) } });
+      current = path;
+      return { name: baseName(path), path };
+    },
+    setDirty: (d) => {
+      if (d === dirty) return;
+      dirty = d;
+      void invoke('set_dirty', { dirty: d });
+    },
+    close: (kind) => void invoke(kind === 'quit' ? 'quit_app' : 'close_window'),
   };
 }

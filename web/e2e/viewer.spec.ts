@@ -1,4 +1,4 @@
-import { canvasEdges, canvasNodes, expect, labelReport, mod, open, openFixture, openSample, openView, test } from './helpers';
+import { canvasEdges, canvasNodes, expect, expectInspectorTitle, labelReport, mod, open, openFixture, openSample, openView, test } from './helpers';
 
 /** Objects and visible connections per Archisurance view (crates/strata-core/tests/queries.rs:
  *  249 objects and 199 connections in all; none is hidden by nesting). */
@@ -78,7 +78,7 @@ test('every Archisurance view draws all its objects and connections', async ({ p
     await openView(page, name);
     await expect(canvasNodes(page), name).toHaveCount(nodes);
     await expect(canvasEdges(page), name).toHaveCount(edges);
-    await expect(page.locator('.inspector .insp-head h2')).toHaveText(name);
+    await expectInspectorTitle(page, name);
   }
   await expect(page.locator('.tab')).toHaveCount(17);
 });
@@ -177,10 +177,10 @@ test('selecting on the canvas fills the inspector and syncs the tree', async ({ 
   await openView(page, 'Cases');
   await page.locator('.react-flow__node[data-id="d-process"]').click();
   const insp = page.locator('.inspector');
-  await expect(insp.locator('.insp-head h2')).toHaveText('Handle claim');
+  await expectInspectorTitle(page, 'Handle claim');
   await expect(insp).toContainText('Business Process');
-  await expect(insp).toContainText('Registers, accepts, valuates and pays a claim.');
-  await expect(insp.locator('.insp-prop')).toHaveCount(2);
+  await expect(insp.getByLabel('Documentation')).toHaveValue('Registers, accepts, valuates and pays a claim.');
+  await expect(insp.locator('.prop-row')).toHaveCount(2);
   await expect(insp.locator('.insp-heading', { hasText: 'Relations' })).toContainText('5');
   await expect(insp.locator('.insp-heading', { hasText: 'Appears in' })).toContainText('1');
   // The model tree opens on the selected concept.
@@ -188,14 +188,14 @@ test('selecting on the canvas fills the inspector and syncs the tree', async ({ 
   await expect(page.locator('.tree-row.selected')).toHaveAttribute('data-id', 'process');
   // Following a relation focuses the other end.
   await insp.locator('.insp-link', { hasText: 'Claim service' }).click();
-  await expect(insp.locator('.insp-head h2')).toHaveText('Claim service');
+  await expectInspectorTitle(page, 'Claim service');
   await expect(page.locator('.react-flow__node[data-id="d-service"]')).toHaveClass(/selected/);
   // Shift-click adds to the selection.
   await page.locator('.react-flow__node[data-id="d-actor"]').click({ modifiers: ['Shift'] });
-  await expect(insp.locator('.insp-head h2')).toHaveText('2 selected');
+  await expectInspectorTitle(page, '2 selected');
   // A connection shows its relationship.
   await page.keyboard.press('Escape');
-  await expect(insp.locator('.insp-head h2')).toHaveText('Cases');
+  await expectInspectorTitle(page, 'Cases');
   // A connection shows its relationship (click on the line, not its bounding box).
   const box = (await page.locator('.react-flow__node[data-id="d-actor"]').boundingBox())!;
   const role = (await page.locator('.react-flow__node[data-id="d-role"]').boundingBox())!;
@@ -209,7 +209,7 @@ test('selecting in the tree selects on the canvas, and reveal opens a view showi
   await page.getByRole('tab', { name: 'Model' }).click();
   await page.locator('.tree-row[data-id="f-business"]').click();
   await page.locator('.tree-row[data-id="service"]').click();
-  await expect(page.locator('.inspector .insp-head h2')).toHaveText('Claim service');
+  await expectInspectorTitle(page, 'Claim service');
   await page.keyboard.press(`${mod}+Enter`);
   await expect(page.locator('.tab.active')).toContainText('Cases');
   await expect(page.locator('.react-flow__node[data-id="d-service"]')).toHaveClass(/selected/);
@@ -281,7 +281,7 @@ test('⌘P goes to an element or a view by name', async ({ page }) => {
   await page.keyboard.press(`${mod}+p`);
   await page.keyboard.type('handle claim');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.inspector .insp-head h2')).toHaveText('Handle Claim');
+  await expectInspectorTitle(page, 'Handle Claim');
   // Shown in the open view: selected there.
   await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
   await expect(page.locator('.tree-row.selected')).toContainText('Handle Claim');

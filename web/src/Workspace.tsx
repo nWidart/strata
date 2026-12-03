@@ -1,16 +1,19 @@
 // An open model: toolbar, sidebar tree, tab strip, canvas, inspector and problems (POC-PLAN.md
-// §4). Read-only in M2. The state the panes share lives in a small store (workspace.ts); the
-// actions in actions.ts run the commands implemented here.
+// §4). The state the panes share lives in a small store (workspaceState.ts); the actions in
+// actions.ts run the commands implemented here. Every edit goes through `run`, which hands the
+// command to the core and applies its outcome here: the core says what changed (its delta), the
+// caches drop what it names, and the selection, tabs and focus follow.
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { MENUS, buildMenu, hintOf, type ActionContext, type AppCommands, type MenuSpec, type Subject } from './actions';
 import { Canvas, type CanvasApi, type CanvasTarget } from './Canvas';
 import { ContextMenu, type MenuState } from './ContextMenu';
+import { Dialog } from './Dialog';
 import type { OpenModel } from './core';
 import { GoTo } from './GoTo';
 import type { OpenedFile } from './host';
-import { BackIcon, CheckCircleIcon, DiagramIcon, InspectorIcon, PaperIcon, SearchIcon, SidebarIcon, WarningIcon } from './icons';
+import { BackIcon, CheckCircleIcon, DiagramIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
 import { Inspector, viewpointLabel } from './Inspector';
-import type { Metamodel, Problem, SearchHit, TreeItem, ViewData } from './model';
+import type { Command, DeleteImpact, HistoryState, Metamodel, Outcome, Problem, SearchHit, TreeItem, ViewData } from './model';
 import { ModelTree, subjectOf } from './ModelTree';
 import { ProblemsPanel } from './Problems';
 import { usePane, Splitter } from './Splitter';
@@ -18,7 +21,7 @@ import { useStore } from './store';
 import { Tabs } from './Tabs';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './theme';
-import { createWorkspaceStore, WorkspaceContext, type Workspace as WorkspaceValue, type WorkspaceState } from './workspaceState';
+import { createWorkspaceStore, useModelRev, WorkspaceContext, type Workspace as WorkspaceValue, type WorkspaceState } from './workspaceState';
 
 /** What App shares with the workspace: its own commands, and a way to read the context. */
 export interface WorkspaceHandle {
@@ -27,13 +30,16 @@ export interface WorkspaceHandle {
   snapshot(): Pick<WorkspaceState, 'tabs' | 'active' | 'sidebarMode' | 'expanded' | 'paper'>;
 }
 
-type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'closeModel' | 'openPalette' | 'showNotationSheet' | 'setTheme' | 'copy'>;
+type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'closeModel' | 'openPalette' | 'showNotationSheet' | 'setTheme' | 'copy' | 'save' | 'saveAs'> & {
+  toast(message: string): void;
+};
 
-export function Workspace({ model, mm, file, base, handle, restore, onTitle }: {
+export function Workspace({ model, mm, file, base, history, handle, restore, onTitle }: {
   model: OpenModel;
   mm: Metamodel;
   file: OpenedFile;
   base: Base;
+  history: HistoryState;
   handle: MutableRefObject<WorkspaceHandle | null>;
   restore?: ReturnType<WorkspaceHandle['snapshot']>;
   onTitle(title: string): void;
@@ -43,7 +49,51 @@ export function Workspace({ model, mm, file, base, handle, restore, onTitle }: {
     if (restore) s.set({ ...restore, tabs: restore.tabs.filter((t) => model.view(t)), active: restore.active && model.view(restore.active) ? restore.active : null });
     return s;
   }, [model, restore]);
-  const ws: WorkspaceValue = useMemo(() => ({ model, mm, store }), [model, mm, store]);
+  const seq = useRef(0);
+  useModelRev(model);
+
+  /** Applies a command's (or undo's) outcome: drops what was removed from the selection, the
+   *  tabs and the inspector, and brings forward the view an undo or redo changed. */
+  const applyOutcome = useCallback((o: Outcome, focus: boolean) => {
+    const removed = new Set(o.delta.removed);
+    const s = store.get();
+    let tabs = s.tabs.filter((t) => !removed.has(t));
+    let active = s.active && !removed.has(s.active) ? s.active : tabs[0] ?? null;
+    if (focus && o.delta.focus && model.view(o.delta.focus)) {
+      if (!tabs.includes(o.delta.focus)) tabs = [...tabs, o.delta.focus];
+      active = o.delta.focus;
+    }
+    let subject = s.subject && removed.has(s.subject.id) ? null : s.subject;
+    if (subject && o.delta.upserted.includes(subject.id)) {
+      const id = subject.id;
+      let name = model.concept(id)?.name ?? model.view(id)?.name;
+      if (name === undefined && subject.kind === 'folder') name = model.folderChildren(model.locate(id)?.at(-1) ?? null)?.find((i) => i.id === id)?.name;
+      if (name !== undefined) subject = { ...subject, name };
+    }
+    store.set({
+      tabs,
+      active,
+      selection: active === s.active ? s.selection.filter((id) => !removed.has(id)) : [],
+      subject,
+      renaming: null,
+    });
+    for (const d of o.diagnostics ?? []) base.toast(d);
+  }, [model, store, base]);
+
+  /** Runs a command; refusals become a toast. */
+  const run = useCallback((command: Command): Outcome | null => {
+    try {
+      const o = model.execute(command);
+      applyOutcome(o, false);
+      return o;
+    } catch (e) {
+      base.toast(e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  }, [model, applyOutcome, base]);
+
+  const ws: WorkspaceValue = useMemo(() => ({ model, mm, store, run }), [model, mm, store, run]);
+  const [deleting, setDeleting] = useState<{ ids: string[]; impact: DeleteImpact } | null>(null);
   const { theme } = useTheme();
   const sidebar = usePane({ key: 'strata.sidebar', width: 280, min: 220, max: 480 });
   const inspector = usePane({ key: 'strata.inspector', width: 320, min: 260, max: 520 });
@@ -60,10 +110,10 @@ export function Workspace({ model, mm, file, base, handle, restore, onTitle }: {
   const summary = model.summary;
 
   useEffect(() => {
-    onTitle(view ? `${view.name || 'Unnamed view'} — ${summary.name || file.name}` : summary.name || file.name);
-  }, [view, summary.name, file.name, onTitle]);
+    const title = view ? `${view.name || 'Unnamed view'} — ${summary.name || file.name}` : summary.name || file.name;
+    onTitle(history.dirty ? `• ${title}` : title);
+  }, [view, summary.name, file.name, history.dirty, onTitle]);
 
-  const seq = useRef(0);
   const conceptViews = useCallback((id: string) => (model.concept(id)?.views ?? []).map((v) => ({ id: v.id, name: v.name })), [model]);
 
   /** The diagram objects and connections showing a concept in a view. */
@@ -141,6 +191,46 @@ export function Workspace({ model, mm, file, base, handle, restore, onTitle }: {
       store.set({ treeReveal: { id, seq: ++seq.current } });
     },
     viewsShowing: conceptViews,
+    undo: () => { const o = model.undo(); if (o) applyOutcome(o, true); },
+    redo: () => { const o = model.redo(); if (o) applyOutcome(o, true); },
+    rename: (c) => {
+      // From the tree (it has the focus), the tree's item is renamed there.
+      const inTree = document.activeElement?.closest('.tree') && c.subject;
+      const one = !inTree && c.selection.length === 1 ? c.selection[0] : null;
+      if (one && c.view?.nodes.some((n) => n.id === one)) return store.set({ renaming: { id: one, where: 'canvas' } });
+      if (one) {
+        // Connections are renamed in the inspector.
+        inspector.setPane((p) => ({ ...p, open: true }));
+        return store.set({ renaming: { id: one, where: 'canvas' } });
+      }
+      if (!c.subject) return;
+      sidebar.setPane((p) => ({ ...p, open: true }));
+      store.set({ treeReveal: { id: c.subject.id, seq: ++seq.current }, renaming: { id: c.subject.id, where: 'tree' } });
+    },
+    nudge: (dx, dy) => {
+      const s = store.get();
+      const v = s.active ? model.view(s.active) : null;
+      if (!v) return;
+      const selected = new Set(s.selection);
+      const byId = new Map(v.nodes.map((n) => [n.id, n]));
+      // An object inside a selected one moves with it.
+      const carried = (id: string | null): boolean => !!id && (selected.has(id) || carried(byId.get(id)?.parent ?? null));
+      const items = v.nodes
+        .filter((n) => selected.has(n.id) && !carried(n.parent))
+        .map((n) => ({ id: n.id, x: n.bounds.x + dx, y: n.bounds.y + dy }));
+      if (items.length) run({ type: 'setBounds', items, nudge: true });
+    },
+    removeFromView: (ids) => {
+      if (ids.length) run({ type: 'removeFromView', ids });
+    },
+    deleteFromModel: (ids) => {
+      if (!ids.length) return;
+      try {
+        setDeleting({ ids, impact: model.deleteImpact(ids) });
+      } catch (e) {
+        base.toast(e instanceof Error ? e.message : String(e));
+      }
+    },
   };
 
   const context = (over?: Partial<ActionContext>): ActionContext => {
@@ -158,6 +248,7 @@ export function Workspace({ model, mm, file, base, handle, restore, onTitle }: {
       paper: !!v && s.paper.has(v.id),
       panes: { sidebar: sidebar.pane.open, inspector: inspector.pane.open, problems: problemsOpen },
       sidebarMode: s.sidebarMode,
+      history,
       app: commands,
       ...over,
     };
@@ -241,6 +332,7 @@ export function Workspace({ model, mm, file, base, handle, restore, onTitle }: {
           </button>
           <div className="doc-title">
             <strong className="doc-name" title={file.path ?? file.name}>{summary.name || file.name}</strong>
+            {history.dirty && <span className="dirty-dot" role="img" aria-label="Unsaved changes" title={`Unsaved changes (${hintOf('file.save')} to save)`} />}
             {view && (
               <>
                 <span className="crumb-sep">/</span>
@@ -249,6 +341,15 @@ export function Workspace({ model, mm, file, base, handle, restore, onTitle }: {
             )}
           </div>
           <span className="spacer" />
+          <div className="history-btns" role="group" aria-label="History">
+            <button className="icon-btn" disabled={!history.undo} onClick={commands.undo} aria-label={history.undo ? `Undo ${history.undo}` : 'Undo'} title={history.undo ? `Undo ${history.undo} (${hintOf('edit.undo')})` : 'Nothing to undo'}>
+              <UndoIcon />
+            </button>
+            <button className="icon-btn" disabled={!history.redo} onClick={commands.redo} aria-label={history.redo ? `Redo ${history.redo}` : 'Redo'} title={history.redo ? `Redo ${history.redo} (${hintOf('edit.redo')})` : 'Nothing to redo'}>
+              <RedoIcon />
+            </button>
+          </div>
+          <span className="toolbar-sep" />
           <button className="search-btn" onClick={commands.openGoTo} title={`Go to an element, relationship or view (${hintOf('goto.open')})`}>
             <SearchIcon />
             <span className="search-label">Go to…</span>
@@ -314,9 +415,65 @@ export function Workspace({ model, mm, file, base, handle, restore, onTitle }: {
           )}
         </div>
         {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+        {deleting && (
+          <DeleteDialog
+            impact={deleting.impact}
+            onClose={(ok) => {
+              const { ids, impact } = deleting;
+              setDeleting(null);
+              if (!ok) return;
+              const o = run({ type: 'deleteFromModel', ids });
+              if (o) {
+                const what = impact.items.length === 1 ? `“${impact.items[0].name || 'Unnamed'}”` : `${impact.items.length} items`;
+                base.toast(`Deleted ${what}. ${hintOf('edit.undo')} to undo.`);
+              }
+            }}
+          />
+        )}
         {goto && <GoTo onPick={pick} onClose={() => setGoto(false)} />}
       </div>
     </WorkspaceContext>
+  );
+}
+
+/** "Delete … from the model?", listing what else goes and the views that lose objects. */
+function DeleteDialog({ impact, onClose }: { impact: DeleteImpact; onClose(ok: boolean): void }) {
+  const one = impact.items.length === 1 ? impact.items[0] : null;
+  const title = one ? `Delete “${one.name || 'Unnamed'}” from the model?` : `Delete ${impact.items.length} items from the model?`;
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  return (
+    <Dialog<boolean>
+      title={title}
+      cancel={false}
+      onClose={onClose}
+      buttons={[
+        { label: 'Cancel', value: false },
+        { label: 'Delete', value: true, kind: 'danger', autoFocus: true },
+      ]}
+    >
+      <p>
+        {one ? 'It is' : 'They are'} removed from the model and from every view.
+        {impact.relationships > 0 && ` ${count(impact.relationships, 'relationship')} attached to ${one ? 'it' : 'them'} ${impact.relationships === 1 ? 'goes' : 'go'} too.`}
+      </p>
+      {impact.views.length > 0 ? (
+        <>
+          <p className="confirm-sub">Removed from {count(impact.views.length, 'view')}:</p>
+          <ul className="confirm-list">
+            {impact.views.map((v) => (
+              <li key={v.id}>
+                <DiagramIcon />
+                <span className="confirm-name">{v.name || 'Unnamed view'}</span>
+                <span className="confirm-meta">
+                  {[v.objects && count(v.objects, 'object'), v.connections && count(v.connections, 'connection')].filter(Boolean).join(', ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="confirm-sub">{one ? 'It is' : 'They are'} not shown in any view.</p>
+      )}
+    </Dialog>
   );
 }
 
@@ -335,13 +492,15 @@ function Unsupported({ view }: { view: ViewData }) {
 }
 
 function PickAView({ model, onOpen }: { model: OpenModel; onOpen(id: string): void }) {
+  const rev = useModelRev(model);
   const views = useMemo(() => {
     const out: TreeItem[] = [];
     const walk = (items: TreeItem[]) => items.forEach((i) => (i.kind === 'folder' ? walk(model.folderChildren(i.id) ?? []) : i.kind === 'view' && out.push(i)));
     const d = (model.folderChildren(null) ?? []).find((f) => f.type === 'diagrams');
     if (d) walk(model.folderChildren(d.id) ?? []);
     return out;
-  }, [model]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, rev]);
   return (
     <div className="ws-empty pick">
       <DiagramIcon />

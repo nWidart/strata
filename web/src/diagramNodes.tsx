@@ -2,7 +2,8 @@
 // layer tokens in styles.css). Sizes come from the file. Explicit colours become CSS variables;
 // styles.css shows them exactly in light theme and on Paper, darkened in dark theme (Decision 7).
 import { memo, useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
+import { useCanvasEdit } from './canvasEdit';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { DiagramIcon } from './icons';
 import type { Style, ViewNode } from './model';
@@ -17,6 +18,24 @@ const Ends = () => (
     <Handle type="target" position={Position.Top} isConnectable={false} className="dn-handle" />
   </>
 );
+
+/** Resize handles on a selected object. The canvas snaps the moving edges to its grid and turns
+ *  the finished resize into one command. */
+function Resizer({ id, selected }: { id: string; selected: boolean }) {
+  const edit = useCanvasEdit();
+  if (!edit.editable) return null;
+  return (
+    <NodeResizer
+      isVisible={selected}
+      minWidth={10}
+      minHeight={10}
+      handleClassName="dn-resize-handle"
+      lineClassName="dn-resize-line"
+      onResizeStart={() => edit.resizeStart(id)}
+      onResizeEnd={() => edit.resizeEnd(id)}
+    />
+  );
+}
 
 /** Size and style bits of an SWT FontData string (`1|Arial|8.0|1|WINDOWS|…`). Archi's default
  *  is 9 pt, our 12 px; the family is always the app's own. */
@@ -136,88 +155,105 @@ function Label({ text, style, height, pad, defaults, glyph }: {
   );
 }
 
-const box = (n: ViewNode, extra?: CSSProperties): CSSProperties => ({ width: n.bounds.width, height: n.bounds.height, ...extra });
+/** The object's size: the live one while it is resized, else the stored one. */
+type Size = { width?: number; height?: number };
+const box = (n: ViewNode, size: Size, extra?: CSSProperties): CSSProperties => ({ width: size.width ?? n.bounds.width, height: size.height ?? n.bounds.height, ...extra });
 
 /** An element in box form: layer tint (or its explicit fill), glyph top-right, label at Archi's
  *  default position (top, centred). */
-export const ElementBox = memo(function ElementBox({ data: { node, elementType: t } }: NodeProps<DiagramNode>) {
+export const ElementBox = memo(function ElementBox({ id, selected, width, height, data: { node, elementType: t } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
   return (
-    <div
-      className={`dn am-node aspect-${t!.aspect}`}
-      style={box(node, { '--layer': layerToken(t!), ...c.style } as CSSProperties)}
-      data-type={t!.name}
-      data-layer={t!.layer}
-      {...c.attrs}
-    >
-      <Ends />
-      <ArchimateGlyph type={t!.name} className="am-glyph" />
-      <Label text={node.name} style={node.style} height={node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="right" />
-    </div>
+    <>
+      <Resizer id={id} selected={selected} />
+      <div
+        className={`dn am-node aspect-${t!.aspect}`}
+        style={box(node, { width, height }, { '--layer': layerToken(t!), ...c.style } as CSSProperties)}
+        data-type={t!.name}
+        data-layer={t!.layer}
+        {...c.attrs}
+      >
+        <Ends />
+        <ArchimateGlyph type={t!.name} className="am-glyph" />
+        <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="right" />
+      </div>
+    </>
   );
 });
 
 /** Grouping: a dashed frame with a tab holding the name. */
-export const GroupingFrame = memo(function GroupingFrame({ data: { node, elementType: t } }: NodeProps<DiagramNode>) {
+export const GroupingFrame = memo(function GroupingFrame({ id, selected, width, height, data: { node, elementType: t } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
   return (
-    <div className="dn am-frame am-grouping" style={box(node, { '--layer': layerToken(t!), ...c.style } as CSSProperties)} data-type="Grouping" {...c.attrs}>
-      <Ends />
-      <div className="am-frame-tab" title={node.name}>{node.name}</div>
-      <div className="am-frame-body" />
-    </div>
+    <>
+      <Resizer id={id} selected={selected} />
+      <div className="dn am-frame am-grouping" style={box(node, { width, height }, { '--layer': layerToken(t!), ...c.style } as CSSProperties)} data-type="Grouping" {...c.attrs}>
+        <Ends />
+        <div className="am-frame-tab" title={node.name}>{node.name}</div>
+        <div className="am-frame-body" />
+      </div>
+    </>
   );
 });
 
 /** Group (diagram-only container): a frame with its name in a tab, or inside the frame when its
  *  border type is a plain rectangle. */
-export const GroupFrame = memo(function GroupFrame({ data: { node } }: NodeProps<DiagramNode>) {
+export const GroupFrame = memo(function GroupFrame({ id, selected, width, height, data: { node } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
   const tabbed = (node.style.borderType ?? 0) === 0;
   return (
-    <div className={`dn am-frame am-group${tabbed ? '' : ' plain'}`} style={box(node, c.style)} data-shape="group" {...c.attrs}>
-      <Ends />
-      <div
-        className="am-frame-tab"
-        title={node.name}
-        style={{ textAlign: ALIGN[node.style.textAlignment ?? 1], fontWeight: parseFont(node.style.font)?.bold ? 650 : undefined }}
-      >
-        {node.name}
+    <>
+      <Resizer id={id} selected={selected} />
+      <div className={`dn am-frame am-group${tabbed ? '' : ' plain'}`} style={box(node, { width, height }, c.style)} data-shape="group" {...c.attrs}>
+        <Ends />
+        <div
+          className="am-frame-tab"
+          title={node.name}
+          style={{ textAlign: ALIGN[node.style.textAlignment ?? 1], fontWeight: parseFont(node.style.font)?.bold ? 650 : undefined }}
+        >
+          {node.name}
+        </div>
       </div>
-    </div>
+    </>
   );
 });
 
 /** Note: free text with a folded corner (or a plain box, or no border). */
-export const NoteBox = memo(function NoteBox({ data: { node } }: NodeProps<DiagramNode>) {
+export const NoteBox = memo(function NoteBox({ id, selected, width, height, data: { node } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
   const border = ['fold', 'rect', 'none'][node.style.borderType ?? 0] ?? 'fold';
   return (
-    <div className={`dn dn-note border-${border}`} style={box(node, c.style)} data-shape="note" {...c.attrs}>
-      <Ends />
-      <Label text={node.name} style={node.style} height={node.bounds.height} pad={{ top: 8, bottom: 6, x: 10 }} defaults={{ align: 1 }} />
-    </div>
+    <>
+      <Resizer id={id} selected={selected} />
+      <div className={`dn dn-note border-${border}`} style={box(node, { width, height }, c.style)} data-shape="note" {...c.attrs}>
+        <Ends />
+        <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 8, bottom: 6, x: 10 }} defaults={{ align: 1 }} />
+      </div>
+    </>
   );
 });
 
 /** View reference: a card naming the view it opens. */
-export const ReferenceCard = memo(function ReferenceCard({ data: { node } }: NodeProps<DiagramNode>) {
+export const ReferenceCard = memo(function ReferenceCard({ id, selected, width, height, data: { node } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
   return (
-    <div className="dn dn-ref" style={box(node, c.style)} data-shape="view-reference" {...c.attrs}>
-      <Ends />
-      <span className="dn-ref-icon"><DiagramIcon /></span>
-      <Label text={node.name || 'Missing view'} style={node.style} height={node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="left" />
-    </div>
+    <>
+      <Resizer id={id} selected={selected} />
+      <div className="dn dn-ref" style={box(node, { width, height }, c.style)} data-shape="view-reference" {...c.attrs}>
+        <Ends />
+        <span className="dn-ref-icon"><DiagramIcon /></span>
+        <Label text={node.name || 'Missing view'} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="left" />
+      </div>
+    </>
   );
 });
 
 /** Junction: a disc, solid for "and", hollow for "or". */
-export const JunctionDot = memo(function JunctionDot({ data: { node } }: NodeProps<DiagramNode>) {
+export const JunctionDot = memo(function JunctionDot({ width, height, data: { node } }: NodeProps<DiagramNode>) {
   return (
     <div
       className={`dn dn-junction${node.junction === 'or' ? ' or' : ''}`}
-      style={box(node)}
+      style={box(node, { width, height })}
       role="img"
       aria-label={node.junction === 'or' ? 'Or junction' : 'And junction'}
     >
@@ -229,7 +265,7 @@ export const JunctionDot = memo(function JunctionDot({ data: { node } }: NodePro
 /** Sketch, canvas or unknown objects inside an ArchiMate view: a placeholder, kept on save. */
 export const OtherBox = memo(function OtherBox({ data: { node } }: NodeProps<DiagramNode>) {
   return (
-    <div className="dn dn-other" style={box(node)} title={`${node.type ?? 'Unknown object'}: not drawn yet, kept unchanged on save`}>
+    <div className="dn dn-other" style={box(node, {})} title={`${node.type ?? 'Unknown object'}: not drawn yet, kept unchanged on save`}>
       <Ends />
       <span>{node.name || node.type}</span>
     </div>

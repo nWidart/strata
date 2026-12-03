@@ -272,3 +272,82 @@ export interface Problem {
   view?: string;
   line: number;
 }
+
+// ---- Editing (crates/strata-core/src/{commands,history,editor}.rs) ----
+
+/** New bounds for a diagram object, relative to its parent; a field left out is unchanged. A
+ *  width or height of -1 is Archi's default size. */
+export interface BoundsChange {
+  id: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+}
+
+/** A command (`Session.execute`). Ids of diagram objects and connections stand for the concept
+ *  they show in rename, documentation and properties; a view reference for its view. */
+export type Command =
+  /** `nudge`: an arrow-key move; nudges of the same objects within 500 ms merge in the history. */
+  | { type: 'setBounds'; items: BoundsChange[]; nudge?: boolean }
+  | { type: 'rename'; id: string; name: string }
+  | { type: 'setDocumentation'; id: string; text: string }
+  | { type: 'addProperty'; id: string; index?: number; key: string; value: string }
+  | { type: 'setProperty'; id: string; index: number; key: string; value: string }
+  | { type: 'removeProperty'; id: string; index: number }
+  | { type: 'moveProperty'; id: string; from: number; to: number }
+  | { type: 'removeFromView'; ids: string[] }
+  | { type: 'deleteFromModel'; ids: string[] };
+
+/** What a command, undo or redo touched. */
+export interface Delta {
+  /** Concepts, views, folders, objects and connections added or changed. */
+  upserted: string[];
+  /** Ids no longer in the model. */
+  removed: string[];
+  /** Views to redraw (including views showing a renamed concept). */
+  views: string[];
+  /** The model tree changed. */
+  tree: boolean;
+  /** The view the change was made in: undo and redo bring it forward. */
+  focus?: string;
+}
+
+export interface HistoryState {
+  /** Label of what ⌘Z would undo ("Move 3 elements"). */
+  undo: string | null;
+  redo: string | null;
+  /** Unsaved changes. */
+  dirty: boolean;
+}
+
+export interface Outcome {
+  delta: Delta;
+  history: HistoryState;
+  /** Things the user should know (none in normal operation). */
+  diagnostics?: string[];
+}
+
+export interface ViewImpact {
+  id: string;
+  name: string;
+  objects: number;
+  connections: number;
+}
+
+/** What deleting concepts or views from the model takes with it (`Session.deleteImpact`). */
+export interface DeleteImpact {
+  items: ItemRef[];
+  /** Relationships deleted along with them. */
+  relationships: number;
+  views: ViewImpact[];
+}
+
+/** Bounds used instead of the stored ones while a drag or resize is in progress. */
+export type BoundsOverride = BoundsChange;
+
+/** A connection's route while objects move (`Session.routes`). */
+export interface RouteUpdate {
+  id: string;
+  points: Point[];
+}

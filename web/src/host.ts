@@ -18,8 +18,11 @@ export interface HostEvents {
   open(file: OpenedFile): void;
   /** The open file changed on disk and the user chose to reload it. */
   reload(file: OpenedFile): void;
-  /** A native menu command (`close-model`, `palette`, `goto`). */
+  /** A native menu command (`close-model`, `palette`, `goto`, `save`, `save-as`, `undo`, `redo`). */
   command(id: string): void;
+  /** The window is closing (`close`) or the app quitting (`quit`) with unsaved changes: ask,
+   *  then call `Host.close` (or do nothing to cancel). Desktop only. */
+  closeRequested(kind: 'close' | 'quit'): void;
   /** Something failed; already worded for the user. */
   error(message: string): void;
 }
@@ -37,6 +40,14 @@ export interface Host {
   showing(file: OpenedFile | null): void;
   /** Starts delivering events; returns the unsubscribe. */
   connect(events: HostEvents): () => void;
+  /** Saves the model's bytes. Desktop: atomically to the file's path, or, for Save As or a file
+   *  without one, to a path the user picks. Browser: downloads them under the file's name.
+   *  Returns where it went (the file to show from now on), or null when the user cancelled. */
+  save(file: Pick<OpenedFile, 'name' | 'path'>, bytes: Uint8Array, saveAs: boolean): Promise<Pick<OpenedFile, 'name' | 'path'> | null>;
+  /** The model has (or no longer has) unsaved changes: a dot in the window title. */
+  setDirty(dirty: boolean): void;
+  /** Close the window or quit after the user answered a close request (desktop). */
+  close(kind: 'close' | 'quit'): void;
 }
 
 export const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
@@ -68,6 +79,20 @@ function createBrowserHost(): Host {
     recents: async () => [],
     showing: () => {},
     connect: () => () => {},
+    save: async (file, bytes) => {
+      // The browser cannot write files in place: hand the bytes over as a download.
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/xml' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return { name: file.name, path: null };
+    },
+    setDirty: () => {},
+    close: () => {},
   };
 }
 

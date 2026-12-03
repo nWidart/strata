@@ -1,14 +1,16 @@
-// The read-only inspector: the selected concept (identity, documentation, properties, relations,
-// the views showing it), a group, note or view reference, a multiple selection, or, with nothing
-// selected, the open view itself, so it is never blank.
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+// The inspector: the selected concept (identity, documentation, properties, relations, the views
+// showing it), a group, note or view reference, a multiple selection, or, with nothing selected,
+// the open view itself, so it is never blank. Name, documentation and properties are edited in
+// place: a field commits when it loses focus (or on Enter), Esc puts the old value back.
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { AppCommands, Subject } from './actions';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
-import { CopyIcon, DiagramIcon, FolderIcon, RevealIcon } from './icons';
+import { CloseIcon, CopyIcon, DiagramIcon, FolderIcon, PlusIcon, RevealIcon } from './icons';
 import type { ConceptData, ElementTypeName, ItemRef, Property, RelationshipTypeName, ViewConnection, ViewData, ViewNode } from './model';
 import { itemLabel, ItemIcon } from './ModelTree';
 import { RelationshipGlyph } from './RelationshipGlyph';
 import { useStore } from './store';
+import { TextArea, TextInput } from './TextInput';
 import { useWorkspace } from './workspaceState';
 
 const ACCESS = ['Write', 'Read', 'Access', 'Read/write'];
@@ -30,25 +32,171 @@ function Section({ title, count, children, empty }: { title: string; count?: num
   );
 }
 
-function Properties({ props }: { props: Property[] }) {
+/** Esc in a field: put the stored value back and leave the field (which then commits nothing). */
+function revert(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>, value: string) {
+  e.preventDefault();
+  e.currentTarget.value = value;
+  e.currentTarget.blur();
+}
+
+/** The name, edited in place; `id` is what the core renames (a concept, view, object, …). */
+function NameField({ id, value, focus, label = 'Name', placeholder = 'Unnamed' }: { id: string; value: string; focus?: boolean; label?: string; placeholder?: string }) {
+  const { run } = useWorkspace();
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focus) {
+      ref.current?.focus();
+      ref.current?.select();
+    }
+  }, [focus]);
   return (
-    <Section title="Properties" count={props.length} empty="No properties">
-      <dl className="insp-props">
-        {props.map((p, i) => (
-          <div key={i} className="insp-prop">
-            <dt title={p.key}>{p.key || <em>no key</em>}</dt>
-            <dd title={p.value}>{p.value || <span className="muted">—</span>}</dd>
-          </div>
-        ))}
-      </dl>
+    <TextInput
+      ref={ref}
+      key={value}
+      className="insp-name"
+      defaultValue={value}
+      placeholder={placeholder}
+      aria-label={label}
+      spellCheck={false}
+      onBlur={(e) => { if (e.currentTarget.value !== value) run({ type: 'rename', id, name: e.currentTarget.value }); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        else if (e.key === 'Escape') revert(e, value);
+      }}
+    />
+  );
+}
+
+/** Multi-line text (documentation, a note's text): ⌘Enter or leaving the field commits. */
+function TextField({ value, label, placeholder, onCommit }: { value: string; label: string; placeholder: string; onCommit(text: string): void }) {
+  return (
+    <TextArea
+      key={value}
+      className="insp-text"
+      defaultValue={value}
+      placeholder={placeholder}
+      aria-label={label}
+      rows={3}
+      onBlur={(e) => { if (e.currentTarget.value !== value) onCommit(e.currentTarget.value); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.blur();
+        else if (e.key === 'Escape') revert(e, value);
+      }}
+    />
+  );
+}
+
+function Documentation({ id, text }: { id: string; text: string }) {
+  const { run } = useWorkspace();
+  return (
+    <Section title="Documentation">
+      <TextField value={text} label="Documentation" placeholder="Add documentation" onCommit={(t) => run({ type: 'setDocumentation', id, text: t })} />
     </Section>
   );
 }
 
-function Documentation({ text }: { text: string }) {
+/** Key and value pairs: edited in place, added at the end, removed with ×, reordered by
+ *  dragging the grip or with ⌥↑ / ⌥↓ in a row. */
+function Properties({ id, props }: { id: string; props: Property[] }) {
+  const { run } = useWorkspace();
+  const [draft, setDraft] = useState(false);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const focusRow = (i: number, field: 'key' | 'value' = 'key') => requestAnimationFrame(() => {
+    list.current?.querySelector<HTMLInputElement>(`[data-row="${i}"] .prop-${field}`)?.focus();
+  });
+  const row = (el: HTMLElement) => el.closest<HTMLElement>('.prop-row')!;
+  const values = (r: HTMLElement) => ({
+    key: r.querySelector<HTMLInputElement>('.prop-key')!.value,
+    value: r.querySelector<HTMLInputElement>('.prop-value')!.value,
+  });
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= props.length || from === to) return;
+    if (run({ type: 'moveProperty', id, from, to })) focusRow(to);
+  };
+  const commitRow = (r: HTMLElement, i: number) => {
+    const v = values(r);
+    const p = props[i];
+    if (p && (v.key !== p.key || v.value !== p.value)) run({ type: 'setProperty', id, index: i, ...v });
+  };
+  const commitDraft = (r: HTMLElement) => {
+    const v = values(r);
+    setDraft(false);
+    if (v.key || v.value) run({ type: 'addProperty', id, ...v });
+  };
+  const keys = (i: number | null) => (e: KeyboardEvent<HTMLInputElement>) => {
+    const r = row(e.currentTarget);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (i === null) return setDraft(false);
+      const p = props[i];
+      r.querySelector<HTMLInputElement>('.prop-key')!.value = p.key;
+      r.querySelector<HTMLInputElement>('.prop-value')!.value = p.value;
+      e.currentTarget.blur();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.currentTarget.blur();
+    } else if (i !== null && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      commitRow(r, i);
+      move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
+    }
+  };
+  // A row commits when focus leaves it (not when it moves from key to value).
+  const leaving = (e: React.FocusEvent<HTMLElement>) => !row(e.currentTarget).contains(e.relatedTarget as Node | null);
   return (
-    <Section title="Documentation" count={text ? undefined : 0} empty="No documentation">
-      {text && <p className="insp-doc">{text}</p>}
+    <Section title="Properties" count={props.length || undefined}>
+      <div className="prop-table" ref={list} role="table" aria-label="Properties">
+        {props.map((p, i) => (
+          <div
+            key={`${i}:${p.key}:${p.value}`}
+            className={`prop-row${dragging === i ? ' dragging' : ''}${over === i && dragging !== null && dragging !== i ? (dragging < i ? ' drop-after' : ' drop-before') : ''}`}
+            role="row"
+            data-row={i}
+            onDragOver={(e) => { if (dragging !== null) { e.preventDefault(); setOver(i); } }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragging !== null) move(dragging, i);
+              setDragging(null);
+              setOver(null);
+            }}
+          >
+            <span
+              className="prop-grip"
+              draggable
+              title="Drag to reorder (⌥↑ / ⌥↓)"
+              aria-hidden="true"
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(i));
+                setDragging(i);
+              }}
+              onDragEnd={() => { setDragging(null); setOver(null); }}
+            />
+            <TextInput className="prop-key" role="cell" defaultValue={p.key} placeholder="Key" aria-label={`Key of property ${i + 1}`} spellCheck={false}
+              onBlur={(e) => { if (leaving(e)) commitRow(row(e.currentTarget), i); }} onKeyDown={keys(i)} />
+            <TextInput className="prop-value" role="cell" defaultValue={p.value} placeholder="Value" aria-label={`Value of property ${i + 1}`} spellCheck={false}
+              onBlur={(e) => { if (leaving(e)) commitRow(row(e.currentTarget), i); }} onKeyDown={keys(i)} />
+            <button className="icon-btn prop-remove" aria-label={`Remove property ${p.key || i + 1}`} title="Remove property" onClick={() => run({ type: 'removeProperty', id, index: i })}>
+              <CloseIcon size={12} />
+            </button>
+          </div>
+        ))}
+        {draft && (
+          <div className="prop-row draft" role="row">
+            <span className="prop-grip" aria-hidden="true" />
+            <TextInput className="prop-key" role="cell" autoFocus placeholder="Key" aria-label="Key of the new property" spellCheck={false}
+              onBlur={(e) => { if (leaving(e)) commitDraft(row(e.currentTarget)); }} onKeyDown={keys(null)} />
+            <TextInput className="prop-value" role="cell" placeholder="Value" aria-label="Value of the new property" spellCheck={false}
+              onBlur={(e) => { if (leaving(e)) commitDraft(row(e.currentTarget)); }} onKeyDown={keys(null)} />
+            <span className="prop-remove-space" />
+          </div>
+        )}
+      </div>
+      {!draft && (
+        <button className="btn small prop-add" onClick={() => setDraft(true)}><PlusIcon />Add property</button>
+      )}
     </Section>
   );
 }
@@ -72,17 +220,18 @@ function RefLink({ item, onFocus }: { item: ItemRef | null | undefined; onFocus(
   );
 }
 
-function Header({ icon, kicker, name, children }: { icon: ReactNode; kicker: ReactNode; name: string; children?: ReactNode }) {
+/** Kind, name (editable when `edit` names what to rename) and what follows. */
+function Header({ icon, kicker, name, edit, focus, children }: { icon: ReactNode; kicker: ReactNode; name: string; edit?: string; focus?: boolean; children?: ReactNode }) {
   return (
     <header className="insp-head">
       <div className="insp-kicker">{icon}<span>{kicker}</span></div>
-      <h2 className={name ? undefined : 'unnamed'}>{name || 'Unnamed'}</h2>
+      {edit ? <NameField id={edit} value={name} focus={focus} /> : <h2 className={name ? undefined : 'unnamed'}>{name || 'Unnamed'}</h2>}
       {children}
     </header>
   );
 }
 
-function ConceptPanel({ c, app, onFocus, view }: { c: ConceptData; app: AppCommands; onFocus(r: ItemRef): void; view: ViewData | null }) {
+function ConceptPanel({ c, app, onFocus, view, focusName }: { c: ConceptData; app: AppCommands; onFocus(r: ItemRef): void; view: ViewData | null; focusName?: boolean }) {
   const { mm } = useWorkspace();
   const t = mm.elements.find((e) => e.name === c.type);
   const r = mm.relationships.find((e) => e.name === c.type);
@@ -95,7 +244,7 @@ function ConceptPanel({ c, app, onFocus, view }: { c: ConceptData; app: AppComma
     : <span className="insp-glyph rel"><RelationshipGlyph type={c.type as RelationshipTypeName} size={18} accessType={c.accessType} directed={c.directed} /></span>;
   return (
     <>
-      <Header icon={icon} kicker={<>{t?.label ?? `${r?.label ?? c.type} relationship`}{layer && <span className="insp-layer"> · {layer.label}</span>}</>} name={c.name}>
+      <Header icon={icon} kicker={<>{t?.label ?? `${r?.label ?? c.type} relationship`}{layer && <span className="insp-layer"> · {layer.label}</span>}</>} name={c.name} edit={c.id} focus={focusName}>
         {c.folders.length > 0 && (
           <div className="insp-path" title="Folder">
             <FolderIcon size={12} />
@@ -120,8 +269,8 @@ function ConceptPanel({ c, app, onFocus, view }: { c: ConceptData; app: AppComma
           <div className="insp-ends"><div><span className="insp-label">Junction</span><span>{c.junction === 'or' ? 'Or' : 'And'}</span></div></div>
         </section>
       )}
-      <Documentation text={c.documentation} />
-      <Properties props={c.properties} />
+      <Documentation id={c.id} text={c.documentation} />
+      <Properties id={c.id} props={c.properties} />
       <Section title="Relations" count={c.relations.length} empty="No relations">
         {[['Outgoing', out], ['Incoming', inc]].map(([label, list]) => (list as ConceptData['relations']).length > 0 && (
           <div key={label as string} className="insp-rel-group">
@@ -160,11 +309,12 @@ function ConceptPanel({ c, app, onFocus, view }: { c: ConceptData; app: AppComma
   );
 }
 
-function ObjectPanel({ node, conn, view, app }: { node?: ViewNode; conn?: ViewConnection; view: ViewData; app: AppCommands }) {
+function ObjectPanel({ node, conn, view, app, focusName }: { node?: ViewNode; conn?: ViewConnection; view: ViewData; app: AppCommands; focusName?: boolean }) {
+  const { run } = useWorkspace();
   if (conn) {
     return (
       <>
-        <Header icon={<span className="insp-glyph rel"><RelationshipGlyph type="AssociationRelationship" size={18} /></span>} kicker="Connection" name={conn.name}>
+        <Header icon={<span className="insp-glyph rel"><RelationshipGlyph type="AssociationRelationship" size={18} /></span>} kicker="Connection" name={conn.name} edit={conn.id} focus={focusName}>
           <IdRow id={conn.id} app={app} />
         </Header>
         <p className="insp-note">A plain line in “{view.name}”: it shows no relationship.</p>
@@ -175,11 +325,20 @@ function ObjectPanel({ node, conn, view, app }: { node?: ViewNode; conn?: ViewCo
   const kicker = { group: 'Group', note: 'Note', reference: 'View reference', other: node.type ?? 'Object', element: 'Element' }[node.kind];
   return (
     <>
-      <Header icon={<span className="insp-glyph neutral">{node.kind === 'reference' ? <DiagramIcon /> : <FolderIcon size={16} />}</span>} kicker={kicker} name={node.kind === 'note' ? '' : node.name}>
+      <Header
+        icon={<span className="insp-glyph neutral">{node.kind === 'reference' ? <DiagramIcon /> : <FolderIcon size={16} />}</span>}
+        kicker={kicker}
+        name={node.kind === 'note' ? '' : node.name}
+        edit={node.kind === 'group' || node.kind === 'reference' ? node.id : undefined}
+      >
         <IdRow id={node.id} app={app} />
       </Header>
-      {node.kind === 'note' && <Section title="Text" empty="Empty note">{node.name && <p className="insp-doc">{node.name}</p>}</Section>}
-      {node.kind === 'group' && <Documentation text={node.documentation ?? ''} />}
+      {node.kind === 'note' && (
+        <Section title="Text">
+          <TextField value={node.name} label="Note text" placeholder="Empty note" onCommit={(t) => run({ type: 'rename', id: node.id, name: t })} />
+        </Section>
+      )}
+      {node.kind === 'group' && <Documentation id={node.id} text={node.documentation ?? ''} />}
       {node.kind === 'reference' && node.viewRef && (
         <section className="insp-section">
           <button className="btn small" onClick={() => app.openView(node.viewRef!)}><DiagramIcon />Open “{node.name}”</button>
@@ -208,11 +367,12 @@ function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
         icon={<span className="insp-glyph neutral"><DiagramIcon /></span>}
         kicker={unsupported ? `${view.kind === 'sketch' ? 'Sketch' : 'Canvas'} view` : `View${view.viewpoint ? ` · ${viewpointLabel(view.viewpoint)} viewpoint` : ''}`}
         name={view.name}
+        edit={view.id}
       >
         <IdRow id={view.id} app={app} />
       </Header>
-      <Documentation text={view.documentation} />
-      <Properties props={view.properties} />
+      <Documentation id={view.id} text={view.documentation} />
+      <Properties id={view.id} props={view.properties} />
       {!unsupported && (
         <Section title="Contents">
           <dl className="insp-props stats">
@@ -231,7 +391,13 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
   const selection = useStore(store, (s) => s.selection);
   const subject = useStore(store, (s) => s.subject);
   const active = useStore(store, (s) => s.active);
+  const renaming = useStore(store, (s) => s.renaming);
   const view = active ? model.view(active) : null;
+  // A connection is renamed here (it has no box to edit on the canvas).
+  const focusName = renaming?.where === 'canvas' && !!view?.connections.some((c) => c.id === renaming.id);
+  useEffect(() => {
+    if (focusName) store.set({ renaming: null });
+  }, [focusName, store]);
 
   const focus = (r: ItemRef) => onFocus({ id: r.id, kind: r.kind, name: r.name }, true);
 
@@ -250,11 +416,11 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
     const conn = one ? view!.connections.find((c) => c.id === one) : undefined;
     const conceptId = node?.concept ?? conn?.relationship ?? (!one && subject && (subject.kind === 'element' || subject.kind === 'relationship') ? subject.id : undefined);
     const concept = conceptId ? model.concept(conceptId) : null;
-    if (concept) body = <ConceptPanel c={concept} app={app} onFocus={focus} view={view} />;
-    else if ((node || conn) && view) body = <ObjectPanel node={node} conn={conn} view={view} app={app} />;
+    if (concept) body = <ConceptPanel c={concept} app={app} onFocus={focus} view={view} focusName={focusName} />;
+    else if ((node || conn) && view) body = <ObjectPanel node={node} conn={conn} view={view} app={app} focusName={focusName} />;
     else if (!one && subject?.kind === 'folder') {
       body = (
-        <Header icon={<span className="insp-glyph neutral"><FolderIcon size={16} /></span>} kicker="Folder" name={subject.name}>
+        <Header icon={<span className="insp-glyph neutral"><FolderIcon size={16} /></span>} kicker="Folder" name={subject.name} edit={subject.id}>
           <IdRow id={subject.id} app={app} />
         </Header>
       );

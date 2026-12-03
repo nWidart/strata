@@ -1,11 +1,14 @@
 // The app shell: the start screen, an open model (Workspace) or the notation sheet (#/notation).
-// It owns the open model, the command palette and the global keyboard shortcuts, which dispatch
-// through the action registry to whichever screen is showing.
+// It owns the open model and its file, saving, the unsaved-changes prompts, the command palette
+// and the global keyboard shortcuts, which dispatch through the action registry to whichever
+// screen is showing.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { actionForKey, isTyping, type ActionContext, type AppCommands } from './actions';
 import { CommandPalette } from './CommandPalette';
 import { metamodel, openModel, type OpenModel } from './core';
+import { UnsavedDialog, type UnsavedChoice } from './Dialog';
 import type { Host, OpenedFile } from './host';
+import type { HistoryState } from './model';
 import { NotationSheet } from './NotationSheet';
 import sampleUrl from '../../fixtures/archi/Archisurance.archimate?url';
 import { StartScreen } from './StartScreen';
@@ -19,6 +22,8 @@ interface Doc {
   model: OpenModel;
   restore?: ReturnType<WorkspaceHandle['snapshot']>;
 }
+
+const NO_HISTORY: HistoryState = { undo: null, redo: null, dirty: false };
 
 const subscribeHash = (f: () => void) => {
   addEventListener('hashchange', f);
@@ -39,12 +44,32 @@ export function App({ host }: { host: Host }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
+  const [unsaved, setUnsaved] = useState<((c: UnsavedChoice) => void) | null>(null);
   const [toast, showToast] = useToast();
   const { theme } = useTheme();
   const handle = useRef<WorkspaceHandle | null>(null);
   const docRef = useRef(doc);
   docRef.current = doc;
   const mm = useMemo(() => metamodel(), []);
+
+  // The undo history's state, for the toolbar, the window title and the prompts.
+  const [undoState, setUndoState] = useState<HistoryState>(NO_HISTORY);
+  useEffect(() => {
+    if (!doc) return setUndoState(NO_HISTORY);
+    const update = () => setUndoState(doc.model.history());
+    update();
+    return doc.model.subscribe(update);
+  }, [doc]);
+  const historyRef = useRef(undoState);
+  historyRef.current = undoState;
+  useEffect(() => host.setDirty(undoState.dirty), [host, undoState.dirty]);
+  // The browser asks before a reload or close loses unsaved changes.
+  useEffect(() => {
+    if (!undoState.dirty || host.kind !== 'browser') return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [undoState.dirty, host]);
 
   /** Opens a file's bytes as the model; `keep` restores the tabs (a reload of the same file). */
   const open = useCallback(async (file: Promise<OpenedFile | null>, keep = false) => {
@@ -70,35 +95,87 @@ export function App({ host }: { host: Host }) {
     }
   }, [host, showToast]);
 
-  const closeModel = useCallback(() => {
+  /** Saves the open model (Save As asks where on the desktop; the browser downloads). */
+  const save = useCallback(async (saveAs: boolean): Promise<boolean> => {
+    const d = docRef.current;
+    if (!d) return false;
+    // A field being edited commits on blur: blur it first so its change is in what we save.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    try {
+      const where = await host.save(d.file, d.model.save(), saveAs);
+      if (!where) return false;
+      d.model.markSaved();
+      if (where.path !== d.file.path || where.name !== d.file.name) {
+        setDoc((cur) => (cur && cur.id === d.id ? { ...cur, file: { ...cur.file, ...where } } : cur));
+      }
+      if (host.kind === 'browser') showToast(`Downloaded ${where.name}`);
+      return true;
+    } catch (e) {
+      showToast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+  }, [host, showToast]);
+
+  /** Before the model is closed or replaced: true to go ahead (saved, or discarded). */
+  const confirmLeave = useCallback(async (): Promise<boolean> => {
+    if (!docRef.current || !historyRef.current.dirty) return true;
+    const choice = await new Promise<UnsavedChoice>((resolve) => setUnsaved(() => resolve));
+    setUnsaved(null);
+    if (choice === 'cancel') return false;
+    if (choice === 'save') return save(false);
+    return true;
+  }, [save]);
+
+  const closeModel = useCallback(async () => {
+    if (!(await confirmLeave())) return;
     docRef.current?.model.close();
     handle.current = null;
     setDoc(null);
     host.showing(null);
-  }, [host]);
+  }, [host, confirmLeave]);
+
+  /** Opens another file, after asking about unsaved changes. */
+  const replace = useCallback(async (file: () => Promise<OpenedFile | null>) => {
+    if (await confirmLeave()) await open(file());
+  }, [confirmLeave, open]);
+
+  /** Undo and redo from the native menu: in a text field they are the field's own. */
+  const textOrModel = useCallback((what: 'undo' | 'redo') => {
+    if (isTyping(document.activeElement)) document.execCommand(what);
+    else handle.current?.context().app[what]();
+  }, []);
 
   useEffect(() => host.connect({
-    open: (f) => void open(Promise.resolve(f)),
+    open: (f) => void replace(() => Promise.resolve(f)),
+    // The host asked already ("Reload it and lose your unsaved changes?").
     reload: (f) => void open(Promise.resolve(f), true),
     command: (id) => {
-      if (id === 'close-model') closeModel();
+      if (id === 'close-model') void closeModel();
       else if (id === 'palette') setPalette(true);
       else if (id === 'goto') handle.current?.context().app.openGoTo();
+      else if (id === 'save' || id === 'save-as') void save(id === 'save-as');
+      else if (id === 'undo' || id === 'redo') textOrModel(id);
+    },
+    closeRequested: (kind) => {
+      void confirmLeave().then((go) => { if (go) host.close(kind); });
     },
     error: showToast,
-  }), [host, open, closeModel, showToast]);
+  }), [host, open, replace, closeModel, save, confirmLeave, textOrModel, showToast]);
 
   const base = useMemo(() => ({
-    openFile: () => void open(host.pickFile()),
-    openSample: () => void open(sampleFile()),
-    closeModel,
+    openFile: () => void replace(() => host.pickFile()),
+    openSample: () => void replace(sampleFile),
+    closeModel: () => void closeModel(),
     openPalette: () => setPalette(true),
     showNotationSheet: () => { location.hash = '#/notation'; },
     setTheme: setThemeSetting,
     copy: (text: string, what: string) => {
       navigator.clipboard.writeText(text).then(() => showToast(`${what} copied`), () => showToast(`Could not copy the ${what.toLowerCase()}`));
     },
-  }), [open, host, closeModel, showToast]);
+    save: () => void save(false),
+    saveAs: () => void save(true),
+    toast: showToast,
+  }), [replace, host, closeModel, save, showToast]);
 
   /** The context on the start screen and the notation sheet: no model. */
   const startContext = useCallback((): ActionContext => {
@@ -107,10 +184,11 @@ export function App({ host }: { host: Host }) {
       ...base, openGoTo: none, toggleSidebar: none, toggleInspector: none, toggleProblems: none, setSidebarMode: none,
       openView: none, closeTab: none, closeOtherTabs: none, cycleTab: none, togglePaper: none, fit: none, zoomTo: none, zoomBy: none,
       selectAll: none, clearSelection: none, revealInView: none, revealInTree: none, viewsShowing: () => [],
+      undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteFromModel: none,
     };
     return {
       hasModel: false, view: null, selection: [], node: null, subject: null, tabs: [], tab: null, theme, paper: false,
-      panes: { sidebar: false, inspector: false, problems: false }, sidebarMode: 'views', app,
+      panes: { sidebar: false, inspector: false, problems: false }, sidebarMode: 'views', history: NO_HISTORY, app,
     };
   }, [base, theme]);
 
@@ -161,6 +239,7 @@ export function App({ host }: { host: Host }) {
           mm={mm}
           file={doc.file}
           base={base}
+          history={undoState}
           handle={handle}
           restore={doc.restore}
           onTitle={setTitle}
@@ -177,6 +256,7 @@ export function App({ host }: { host: Host }) {
         />
       )}
       {palette && <CommandPalette context={context()} onClose={() => setPalette(false)} />}
+      {unsaved && doc && <UnsavedDialog name={doc.model.summary.name || doc.file.name} onClose={unsaved} />}
       {toast && <div className="toast app-toast" role="status">{toast}</div>}
     </>
   );

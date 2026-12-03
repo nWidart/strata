@@ -85,3 +85,11 @@ export function labelReport(page: Page) {
     return { midWord, cut };
   });
 }
+
+/** The inspector's title: its name field (editable items) or heading (a multiple selection). */
+export async function expectInspectorTitle(page: Page, text: string) {
+  const head = page.locator('.inspector .insp-head');
+  await expect
+    .poll(() => head.evaluate((h) => (h.querySelector<HTMLInputElement>('.insp-name')?.value ?? h.querySelector('h2')?.textContent ?? null)))
+    .toBe(text);
+}

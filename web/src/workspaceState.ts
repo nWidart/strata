@@ -1,8 +1,8 @@
 // What the workspace panes share: open tabs, the selection, the focused item and pane modes.
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { Subject } from './actions';
 import type { OpenModel } from './core';
-import type { Metamodel } from './model';
+import type { Command, Metamodel, Outcome } from './model';
 import { createStore, type Store } from './store';
 
 export interface WorkspaceState {
@@ -22,12 +22,16 @@ export interface WorkspaceState {
   treeReveal: { id: string; seq: number } | null;
   /** Ask the canvas to bring these objects into view. */
   canvasReveal: { ids: string[]; seq: number } | null;
+  /** An inline rename in progress: of a diagram object on the canvas or an item in the tree. */
+  renaming: { id: string; where: 'canvas' | 'tree' } | null;
 }
 
 export interface Workspace {
   model: OpenModel;
   mm: Metamodel;
   store: Store<WorkspaceState>;
+  /** Runs a command and applies its outcome; null (and a toast) when it is refused. */
+  run(command: Command): Outcome | null;
 }
 
 export function createWorkspaceStore(): Store<WorkspaceState> {
@@ -41,6 +45,7 @@ export function createWorkspaceStore(): Store<WorkspaceState> {
     paper: new Set(),
     treeReveal: null,
     canvasReveal: null,
+    renaming: null,
   });
 }
 
@@ -50,4 +55,9 @@ export function useWorkspace(): Workspace {
   const w = useContext(WorkspaceContext);
   if (!w) throw new Error('outside a workspace');
   return w;
+}
+
+/** Re-renders when the model changes (a command, undo or redo); returns its revision. */
+export function useModelRev(model: OpenModel): number {
+  return useSyncExternalStore(model.subscribe, model.rev);
 }

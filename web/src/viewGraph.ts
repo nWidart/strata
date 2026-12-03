@@ -77,7 +77,8 @@ export function viewGraph(view: ViewData, mm: Metamodel): { nodes: CanvasNode[];
       ...(n.parent ? { parentId: n.parent } : {}),
       data: { node: n, elementType: t },
       zIndex: n.depth,
-      draggable: false,
+      // Sketch and canvas objects inside an ArchiMate view are kept, not edited.
+      draggable: n.kind !== 'other',
       connectable: false,
       ariaLabel: n.name || t?.label || n.kind,
     };
