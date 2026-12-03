@@ -20,6 +20,8 @@ corpus for `strata-core`. Copied byte-for-byte; never edit them (the tests compa
 | `testFindReplace.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testFindReplace.archimate` |
 | `testmodel1.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testmodel1.archimate` |
 | `archimate.ecore` | `com.archimatetool.model/model/archimate.ecore` (the metamodel; `scripts/gen-schema` builds `crates/strata-core/src/schema/generated.rs` from it) |
+| `relationships.xml` | `com.archimatetool.model/model/relationships.xml` (the allowed relationships; `scripts/gen-rules` builds `crates/strata-core/src/rules/generated.rs` from it) |
+| `relationships-keys.xml` | `com.archimatetool.model/model/relationships-keys.xml` (the letters `relationships.xml` uses) |
 | `modelimporter-test.archimate` | `tests/com.archimatetool.modelimporter.tests/testdata/test.archimate` |
 | `reports-test.archimate` | `tests/com.archimatetool.reports.tests/testdata/test.archimate` |
 
@@ -31,6 +33,14 @@ Notes on the odd ones:
 - `compatibility_test3` has unknown `xsi:type`s (`archimate:Bogus1`, ...).
 - `model_zipped` is the archive format (a ZIP with `model.xml` and `images/`); strata refuses it
   until archive support lands.
+- `testDeleteHandler` holds two relationships ArchiMate 3.2 does not allow (an Access from an
+  Artifact to a Contract, a Specialization between different types); `strata check` reports
+  them, as Archi's validator does.
+- `relationships.xml` at this commit allows exactly what it allows in Archi 5.5.0 (tag
+  `release_5.5.0`, the Archi installed here): the two differ only in line endings (CRLF at this
+  commit, after Archi's "Normalize line endings" commit `6d236081`; LF and no final newline in
+  5.5.0). `ArchimateModelUtils` did change after 5.5.0: Grouping and Location may aggregate or
+  compose a junction whatever its other relationships (issue #1229). strata follows master.
 
 `archimatetool/ArchiModels` (ArchiMetal and others) was checked and is not vendored: the
 repository is archived, has no licence, and its models are ArchiMate 2.1 era.
