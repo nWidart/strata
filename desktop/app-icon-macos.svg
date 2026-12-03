@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- icon.icns: on the macOS icon grid (an 824 px body, a 100 px margin), so strata sits level
+       with other apps in the Dock. app-icon.svg (full bleed) makes the Windows and Linux icons.
+       Regenerate: npx tauri icon app-icon-macos.svg -o /tmp/i && cp /tmp/i/icon.icns src-tauri/icons/ -->
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="#1e293b" stroke="#334155" stroke-width="10"/>
+  <rect x="246" y="262" width="442" height="132" rx="44" fill="#60a5fa"/>
+  <rect x="334" y="446" width="442" height="132" rx="44" fill="#f8fafc"/>
+  <rect x="246" y="630" width="530" height="132" rx="44" fill="#f8fafc" opacity="0.55"/>
+</svg>
