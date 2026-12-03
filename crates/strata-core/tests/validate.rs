@@ -177,3 +177,106 @@ fn lines_follow_edits_and_fixes_clear_problems() {
     e.undo();
     assert_eq!(e.model().validate().errors, before.errors);
 }
+
+/// The report is kept across commands that cannot change it, and recomputed after one that may:
+/// its lines and messages stay what a fresh validation says.
+#[test]
+fn the_report_is_kept_only_while_it_cannot_change() {
+    use strata_core::commands::BoundsChange;
+    let mut e = Editor::load(PROBLEMS.to_vec()).unwrap();
+    let fresh = |e: &Editor| {
+        let r = e.model().validate();
+        r.problems
+            .iter()
+            .map(|p| (p.kind, p.id.clone(), p.line, p.message.clone()))
+            .collect::<Vec<_>>()
+    };
+    let cached = |e: &mut Editor| {
+        let r = e.problems();
+        r.problems
+            .iter()
+            .map(|p| (p.kind, p.id.clone(), p.line, p.message.clone()))
+            .collect::<Vec<_>>()
+    };
+    let element = e.model().elements[0].node;
+    let element = e.model().id(element).unwrap().into_owned();
+    let object = e.model().objects[0].node;
+    let object = e.model().id(object).unwrap().into_owned();
+    let nudge = Command::SetBounds {
+        items: vec![BoundsChange {
+            id: object.clone(),
+            x: Some(500),
+            y: Some(7),
+            width: None,
+            height: None,
+        }],
+        nudge: true,
+    };
+    let steps: Vec<(Command, bool)> = vec![
+        (nudge, false),
+        (
+            Command::Rename {
+                id: element.clone(),
+                name: "Renamed".into(),
+            },
+            true,
+        ),
+        (
+            Command::SetDocumentation {
+                id: element.clone(),
+                text: "one line".into(),
+            },
+            true, // a new <documentation> element: lines below it move
+        ),
+        (
+            Command::SetDocumentation {
+                id: element.clone(),
+                text: "another line".into(),
+            },
+            false,
+        ),
+        (
+            Command::SetDocumentation {
+                id: element.clone(),
+                text: "two\nlines".into(),
+            },
+            true,
+        ),
+        (
+            Command::DeleteFromModel {
+                ids: vec![element.clone()],
+            },
+            true,
+        ),
+    ];
+    assert_eq!(cached(&mut e), fresh(&e));
+    for (command, revalidate) in steps {
+        let o = e.execute(&command, 0.0).unwrap();
+        assert_eq!(o.revalidate, revalidate, "{command:?}");
+        assert_eq!(cached(&mut e), fresh(&e), "{command:?}");
+    }
+    for _ in 0..6 {
+        e.undo().unwrap();
+        assert_eq!(cached(&mut e), fresh(&e));
+    }
+}
+
+/// The count of duplicated ids is kept current as nodes come and go (summary counts it on
+/// every structural change, so it is not recounted).
+#[test]
+fn duplicated_ids_are_counted_as_nodes_come_and_go() {
+    let mut e = Editor::load(PROBLEMS.to_vec()).unwrap();
+    assert_eq!(e.model().stats().duplicate_ids, 1);
+    e.execute(
+        &Command::DeleteFromModel {
+            ids: vec!["twin".into()],
+        },
+        0.0,
+    )
+    .unwrap();
+    let fresh = Model::load(e.save()).unwrap();
+    assert_eq!(e.model().stats().duplicate_ids, fresh.stats().duplicate_ids);
+    assert_eq!(e.model().index_fingerprint(), fresh.index_fingerprint());
+    e.undo().unwrap();
+    assert_eq!(e.model().stats().duplicate_ids, 1);
+}

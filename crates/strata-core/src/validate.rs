@@ -417,3 +417,64 @@ fn folder_label(ty: &str) -> &'static str {
         _ => "expected",
     }
 }
+
+/// Attributes the validator never reads, wherever they are: appearance and relationship
+/// details that cannot make a model invalid or change a message.
+const UNCHECKED_ATTRS: &[&str] = &[
+    "fillColor",
+    "lineColor",
+    "fontColor",
+    "font",
+    "alpha",
+    "lineAlpha",
+    "lineWidth",
+    "textAlignment",
+    "textPosition",
+    "gradient",
+    "iconColor",
+    "imagePosition",
+    "accessType",
+    "strength",
+    "directed",
+];
+
+/// Whether applied primitives (each with its inverse, as [`crate::commands::delta`] takes them)
+/// may change what [`Model::validate`] reports. Moving and resizing (attributes of `bounds`),
+/// bendpoints, properties, appearance and documentation that keeps its line count cannot: they
+/// change no reference, type, folder or name, and no line number. Anything else may.
+pub fn may_change_report(m: &Model, pairs: &[(crate::xml::Edit, crate::xml::Edit)]) -> bool {
+    use crate::xml::Edit;
+    let doc = m.doc();
+    let newlines = |s: &str| s.bytes().filter(|&b| b == b'\n').count();
+    let attr_ok = |node: NodeId, attr: Option<crate::xml::Attr>| {
+        if matches!(doc.name(node), "bounds" | "bendpoint" | "property") {
+            return attr.is_none_or(|a| newlines(doc.str(a.full)) == 0);
+        }
+        attr.is_some_and(|a| {
+            UNCHECKED_ATTRS.contains(&doc.attr_name(&a)) && newlines(doc.str(a.full)) == 0
+        })
+    };
+    let neutral = |e: Edit, other: Edit| match e {
+        Edit::SetAttr { node, attr, .. } | Edit::AddAttr { node, attr, .. } => {
+            attr_ok(node, Some(attr))
+        }
+        // The removed attribute is the one its inverse adds back.
+        Edit::RemoveAttr { node, .. } => match other {
+            Edit::AddAttr { attr, .. } => attr_ok(node, Some(attr)),
+            _ => attr_ok(node, None),
+        },
+        Edit::SetText { node, span } => {
+            let Edit::SetText {
+                span: other_span, ..
+            } = other
+            else {
+                return false;
+            };
+            doc.parent(node)
+                .is_some_and(|p| matches!(doc.name(p), "documentation" | "purpose"))
+                && newlines(doc.str(span)) == newlines(doc.str(other_span))
+        }
+        Edit::InsertChild { .. } | Edit::RemoveChild { .. } => false,
+    };
+    !pairs.iter().all(|&(a, b)| neutral(a, b) && neutral(b, a))
+}

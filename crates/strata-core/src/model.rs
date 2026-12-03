@@ -316,6 +316,8 @@ pub struct Model {
     pub dangling: Vec<(NodeId, RefKind, String)>,
     /// `bendpoint`, `property` and `documentation` elements.
     counts: [usize; 3],
+    /// Nodes whose id an earlier node in `ids` already has (kept current, so counting is O(1)).
+    duplicated: usize,
 }
 
 /// Attributes the index reads: an edit to any other attribute leaves the index alone.
@@ -438,6 +440,7 @@ impl Model {
             refs: Vec::new(),
             dangling: Vec::new(),
             counts: [0; 3],
+            duplicated: 0,
         };
         m.build_ids();
         m.build_index();
@@ -451,6 +454,7 @@ impl Model {
             .filter_map(|n| doc.attr_raw(n, "id").map(|id| (id, n)))
             .collect();
         ids.sort_unstable();
+        self.duplicated = ids.windows(2).filter(|w| w[0].0 == w[1].0).count();
         self.ids = ids.into_iter().map(|(_, n)| n).collect();
     }
 
@@ -673,10 +677,16 @@ impl Model {
         let at = self.ids.partition_point(|n| key(n) < (id.as_str(), node));
         if add {
             self.ids.insert(at, node);
+            if old.is_some() {
+                self.duplicated += 1;
+            }
         } else if self.ids.get(at) == Some(&node) {
             self.ids.remove(at);
         }
         let new = lookup(&self.doc, &self.ids, &id);
+        if !add && new.is_some() {
+            self.duplicated -= 1;
+        }
         if old == new {
             return;
         }
@@ -957,6 +967,7 @@ impl Model {
                 .map(|(f, k, m)| format!("dangling {} -{k:?}-> {m}", id(*f))),
         );
         out.extend(self.ids.iter().map(|&n| format!("id {}", id(n))));
+        out.push(format!("{} duplicated ids", self.duplicated));
         out.push(format!("counts {:?}", self.counts));
         out.sort();
         out
@@ -1013,11 +1024,7 @@ impl Model {
             profiles: self.profiles.len(),
             unknown: self.unknown.len(),
             dangling: self.dangling.len(),
-            duplicate_ids: self
-                .duplicates()
-                .iter()
-                .map(|(_, nodes)| nodes.len() - 1)
-                .sum(),
+            duplicate_ids: self.duplicated,
         }
     }
 

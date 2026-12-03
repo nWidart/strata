@@ -86,9 +86,10 @@ impl Session {
     }
 
     /// The validator's report (`Report`): invalid relationships, broken references and
-    /// connections, misplaced concepts, empty views.
-    pub fn problems(&self) -> String {
-        json(&self.model().validate())
+    /// connections, misplaced concepts, empty views. Kept between edits that cannot change it
+    /// (an outcome's `revalidate` says whether one may have).
+    pub fn problems(&mut self) -> String {
+        json(self.editor.problems())
     }
 
     /// What a connection from the diagram object or connection `part` may reach in `view`

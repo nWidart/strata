@@ -1,5 +1,9 @@
 //! An open model with its undo history: what the app edits. Every command, undo and redo
 //! returns an [`Outcome`]: what changed ([`Delta`]), the history's state and any notes.
+//!
+//! The validator's report is kept between edits: a command that cannot change it (moving,
+//! resizing, nudging, properties, appearance; see [`crate::validate::may_change_report`]) keeps
+//! it, so the app revalidates only when something it checks changed.
 
 use serde::Serialize;
 
@@ -7,6 +11,8 @@ use crate::commands::{self, Command, CommandError, Created, Delta};
 use crate::history::{History, HistoryState};
 use crate::ids::IdGen;
 use crate::model::{LoadError, Model};
+use crate::validate::{Report, may_change_report};
+use crate::xml::Edit;
 
 /// The result of a command, undo or redo (`Outcome` in `web/src/model.ts`).
 #[derive(Debug, Clone, Serialize)]
@@ -19,6 +25,8 @@ pub struct Outcome {
     /// What the command created (never set on undo or redo).
     #[serde(skip_serializing_if = "Created::is_empty")]
     pub created: Created,
+    /// The validator's report may have changed: ask for [`Editor::problems`] again.
+    pub revalidate: bool,
 }
 
 #[derive(Debug)]
@@ -26,6 +34,8 @@ pub struct Editor {
     model: Model,
     history: History,
     ids: IdGen,
+    /// The validator's report, while still current.
+    report: Option<Report>,
 }
 
 impl Editor {
@@ -38,6 +48,7 @@ impl Editor {
             model,
             history: History::new(),
             ids: IdGen::from_entropy(),
+            report: None,
         }
     }
 
@@ -61,6 +72,7 @@ impl Editor {
             .zip(change.inverse.iter().copied())
             .collect();
         let delta = commands::delta(&self.model, &pairs);
+        let revalidate = self.invalidate(&pairs);
         let diagnostics = change.diagnostics.clone();
         let created = change.created.clone();
         if command_ends_merge(command) {
@@ -72,7 +84,23 @@ impl Editor {
             history: self.history.state(),
             diagnostics,
             created,
+            revalidate,
         })
+    }
+
+    /// Drops the cached report when the applied primitives may change it; returns whether.
+    fn invalidate(&mut self, pairs: &[(Edit, Edit)]) -> bool {
+        let changed = may_change_report(&self.model, pairs);
+        if changed {
+            self.report = None;
+        }
+        changed
+    }
+
+    /// The validator's report on the model as it is now, computed only when an edit may have
+    /// changed it since it was last asked for.
+    pub fn problems(&mut self) -> &Report {
+        self.report.get_or_insert_with(|| self.model.validate())
     }
 
     /// Undoes the last command; `None` when there is nothing to undo.
@@ -93,7 +121,7 @@ impl Editor {
         Some(self.outcome(&entry.pairs()))
     }
 
-    fn outcome(&mut self, pairs: &[(crate::xml::Edit, crate::xml::Edit)]) -> Outcome {
+    fn outcome(&mut self, pairs: &[(Edit, Edit)]) -> Outcome {
         // An undo or redo ends a run of nudges.
         self.history.seal();
         Outcome {
@@ -101,6 +129,7 @@ impl Editor {
             history: self.history.state(),
             diagnostics: Vec::new(),
             created: Created::default(),
+            revalidate: self.invalidate(pairs),
         }
     }
 
