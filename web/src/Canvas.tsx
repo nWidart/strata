@@ -448,10 +448,12 @@ function RenameOverlay({ node, surface }: { node: ViewNode; surface: MutableRefO
   }, [node.id, surface, store]);
   if (!rect) return null;
   const note = node.kind === 'note';
-  const width = Math.max(rect.width, note ? 220 : 180);
+  // On the label line at the top of the object, as wide as the object (within limits), so a
+  // container's contents stay visible.
+  const width = note ? Math.max(rect.width, 220) : Math.min(Math.max(rect.width + 8, 180), 320);
   const style = note
     ? { left: rect.x, top: rect.y, width, minHeight: Math.max(rect.height, 80) }
-    : { left: rect.x + rect.width / 2 - width / 2, top: rect.y + Math.min(rect.height / 2, 24) - 16, width };
+    : { left: rect.x + rect.width / 2 - width / 2, top: rect.y - 4, width };
   const done = () => {
     store.set({ renaming: null });
     surface.current?.querySelector<HTMLElement>('.react-flow')?.focus();

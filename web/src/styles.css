@@ -803,7 +803,8 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
   box-sizing: border-box; font: 500 12.5px/18px var(--sans); color: var(--text-primary); background: var(--surface-elevated);
   border: 1px solid var(--accent); border-radius: 5px; padding: 3px 6px; outline: none; box-shadow: 0 0 0 3px var(--accent-ring);
 }
-.canvas-rename { position: absolute; z-index: 40; text-align: center; font-size: 13px; padding: 6px 8px; box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow-pop); }
+.canvas-rename { position: absolute; z-index: 40; text-align: center; font-size: 12.5px; height: 28px; padding: 4px 8px; box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow-pop); }
+.canvas-rename.note { height: auto; }
 .canvas-rename.note { text-align: left; resize: none; font-weight: 400; line-height: 1.45; }
 .tree-rename { flex: 1; min-width: 0; height: 22px; padding: 1px 5px; margin-right: 6px; }
 
