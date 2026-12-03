@@ -70,7 +70,7 @@ Archi facts marked *(verified)* were checked against `archimatetool/archi` maste
 
 ### Stretch (M5, only if on schedule)
 
-- Archive format: open and save the ZIP with `images/` copied byte-for-byte; images are not rendered. If this slips, the app refuses archive files with a clear message.
+- Archive format: open and save the ZIP with `images/` copied byte-for-byte; images are not rendered. If this slips, the app refuses archive files with a clear message. *(Done in M5.)*
 
 ### Out of the PoC
 
@@ -354,6 +354,23 @@ Sizes are relative (S/M/L), not dates.
 **M5 — Polish and demo (M)**
 - Dark-theme pass, empty states, keyboard audit, desktop bundle, archive stretch, the demo script.
 - *Accepted when:* the demo script runs end to end on the macOS desktop build and in the browser.
+- *(Status after M5: the demo script runs end to end in the browser as `web/e2e/demo.spec.ts`,
+  which also checks that the saved file differs from Archisurance only on the 5 touched lines and
+  14 added ones, reopens, and passes `strata check`; `docs/DEMO.md` is the click-through on the
+  desktop app, which builds as an unsigned `strata.app` (11.7 MiB) and `.dmg` (3.9 MiB), and in CI
+  (`desktop-bundles.yml`) for macOS, Windows and Linux. The desktop run of the script is manual and
+  was not done by the agent. Archive stretch done: `archive.rs` reads and writes Archi's ZIP
+  format (verified against `ArchiveManager`/`IArchiveManager` at the vendored commit: a ZIP with a
+  `model.xml` entry is an archive; `images/` entries are the images; saving writes `model.xml`
+  then the referenced images, deflated with data descriptors, or plain XML when no image is
+  referenced; in a folder holding `.git` Archi uses plain XML with an `images` folder, which strata
+  does not imitate: an archive stays an archive). Images are copied byte for byte; one dependency
+  added, `miniz_oxide` 0.9.1, for deflate. Validation is kept off the command path (the core keeps
+  the report across edits that cannot change it, the app revalidates 300 ms after edits pause):
+  on the 20 MB model, commands take 0.1–0.4 ms median in the browser's core (2.1 ms worst) and
+  the next frame follows at once; validation takes ~100–130 ms when it runs. Also: dark theme pass,
+  edge states, keyboard audit with a shortcuts panel (⌘/), About, window titles, natural undo
+  labels, the macOS icon on Apple's grid.)*
 
 ### Test strategy
 

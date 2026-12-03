@@ -5,15 +5,18 @@ A desktop-first ArchiMate 3.2 modelling app that reads and writes [Archi](https:
 by a Rust core (compiled to wasm), so saving an untouched model is byte-identical and a `git diff`
 shows only what you changed.
 
-Status: milestone M4, create and validate: open a model (or the bundled Archisurance sample), browse its
-views and concepts, move and resize objects on the grid, rename, edit documentation and properties,
-remove from a view or delete from the model, undo and redo, and save (atomically on the desktop, as a
-download in the browser). Create elements (the dock, `E` and fuzzy search, a double-click, a drag from
-the model tree), notes and groups, and relationships offering only what ArchiMate 3.2 allows; the
-problems panel and `strata check` report what is wrong with a model. Archi opens what strata saves and
-re-saves it unchanged. See [POC-PLAN.md](POC-PLAN.md) for the plan.
+Status: milestone M5, polish and demo: the PoC is complete. Open a model (plain XML, or Archi's
+archive format with images) or the bundled Archisurance sample, browse its views and concepts, move
+and resize objects on the grid, rename, edit documentation and properties, remove from a view or
+delete from the model, undo and redo, and save (atomically on the desktop, as a download in the
+browser). Create elements (the dock, `E` and fuzzy search, a double-click, a drag from the model
+tree), notes and groups, and relationships offering only what ArchiMate 3.2 allows; the problems
+panel and `strata check` report what is wrong with a model. Light and dark themes, a keyboard
+shortcut for everything (⌘/ lists them), and a macOS app. Archi opens what strata saves and
+re-saves it unchanged. See [POC-PLAN.md](POC-PLAN.md) for the plan and [docs/DEMO.md](docs/DEMO.md)
+for a 15-minute click-through.
 
-![Archisurance's Business Process View in strata](docs/viewer-inspector-light.png)
+![Archisurance's Layered View in strata](docs/overview-light.png)
 
 ## Run
 
@@ -28,7 +31,12 @@ Desktop app (also needs the [Tauri prerequisites](https://v2.tauri.app/start/pre
 ```sh
 cd web && npm install && cd ../desktop && npm install
 npm run dev
+CI=true npm run build   # strata.app and a .dmg in src-tauri/target/release/bundle (unsigned);
+                        # CI=true skips the Finder window that lays out the .dmg
 ```
+
+The `Desktop bundles` workflow builds the macOS, Windows and Linux bundles on GitHub (by hand or on
+pushes to main), unsigned; its header lists the secrets that signing will need.
 
 ## How it works
 
@@ -94,17 +102,28 @@ it), and a relationship through a junction allowed between the concepts on both 
 asks the core what a connection may reach (`Session.connectOptions`) and dims the rest; the command
 refuses anything else with the reason.
 
+**Archives** (`archive.rs`): Archi saves a model with images as a ZIP holding `model.xml` and
+`images/…` (`ArchiveManager`). strata reads it with its own small ZIP reader (and `miniz_oxide`
+for deflate), edits `model.xml` like any model, and saves as Archi would: `model.xml` first,
+deflated, then the images the model still shows, copied byte for byte (their compressed entries
+too); when no image is left, plain XML. An unchanged archive saves byte-identical. Images are not
+drawn yet: objects showing one get a placeholder.
+
 **Validation** (`validate.rs`, the problems panel and `strata check`) reports relationships the rules
 refuse, references to missing ids, ids used twice, relationships without an end, connections whose
 ends do not show their relationship's ends or that their target's `targetConnections` misses,
 concepts outside the folder Archi expects (Archi's `ModelChecker` refuses those models) and empty
-views, each with its line in the file as it would be saved.
+views, each with its line in the file as it would be saved. Validating a 20 MB model takes about
+100 ms, so it is kept off the command path: the core keeps the report across edits that cannot
+change it (moves, resizes, nudges, properties), and the app revalidates once edits pause. Commands
+take under 0.5 ms in the core on that model (`strata bench`).
 
 ```sh
 cargo run -p strata-cli -- check fixtures/problems.archimate           # exit 1: every planted problem
 cargo run -p strata-cli -- check fixtures/archi/Archisurance.archimate --json
 cargo run -p strata-cli -- roundtrip fixtures/archi/Archisurance.archimate --time
 cargo run -p strata-cli -- stats fixtures/archi/Archisurance.archimate
+cargo run --release -p strata-cli -- bench /tmp/big.archimate            # each command's cost, and validation
 cargo run --release -p strata-cli -- gen --elements 24000 --views 240 --out /tmp/big.archimate  # ~20 MB
 cargo run --release -p strata-cli -- gen --elements 500 --views 1 --density 1.7 --out /tmp/dense.archimate  # one view: 500 objects, 811 connections
 ```
@@ -123,7 +142,15 @@ Browser tests use the installed Google Chrome (or `PW_CHANNEL=chromium` after
 (start screen, three Archisurance views and the inspector in both themes, and Paper),
 `docs/edit-*.png` (the inspector while editing, a rename on the canvas, the delete confirmation) and
 the M4 ones: `docs/create-*.png` (the dock's types, the element picker, an empty view),
-`docs/connect-*.png` (a connection being dragged, the relationship popover) and `docs/problems-*.png`.
+`docs/connect-*.png` (a connection being dragged, the relationship popover), `docs/problems-*.png`,
+and the M5 ones: `docs/overview-*.png` (the hero shots) and `docs/polish-*.png` (the shortcuts
+panel, About, picking a view, ⌘P with no match, a sketch view, an archive's images, and the start
+screen refusing malformed XML and an Archi 1.x model).
+
+`web/e2e/demo.spec.ts` runs the demo script (POC-PLAN.md §2) end to end and checks the saved
+file's diff line by line and with `strata check` (it runs the CLI through `cargo`).
+`STRATA_PERF_MODEL=/tmp/big.archimate npm run test:e2e -- perf` times commands in the browser on a
+large model.
 
 `scripts/gen-schema` regenerates `crates/strata-core/src/schema/generated.rs` from
 `fixtures/archi/archimate.ecore`, and `scripts/gen-rules` regenerates
