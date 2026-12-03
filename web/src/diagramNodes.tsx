@@ -19,6 +19,12 @@ const Ends = () => (
   </>
 );
 
+/** Node components draw from their data, size and selection only: xyflow also passes the
+ *  absolute position and drag state, which change every frame of a drag and are not drawn here,
+ *  so they do not re-render a moving object (or 500 of them). */
+const same = (a: NodeProps<DiagramNode>, b: NodeProps<DiagramNode>) =>
+  a.data === b.data && a.selected === b.selected && a.width === b.width && a.height === b.height && a.id === b.id;
+
 /** Resize handles on a selected object. The canvas snaps the moving edges to its grid and turns
  *  the finished resize into one command. */
 function Resizer({ id, selected }: { id: string; selected: boolean }) {
@@ -179,7 +185,7 @@ export const ElementBox = memo(function ElementBox({ id, selected, width, height
       </div>
     </>
   );
-});
+}, same);
 
 /** Grouping: a dashed frame with a tab holding the name. */
 export const GroupingFrame = memo(function GroupingFrame({ id, selected, width, height, data: { node, elementType: t } }: NodeProps<DiagramNode>) {
@@ -194,7 +200,7 @@ export const GroupingFrame = memo(function GroupingFrame({ id, selected, width, 
       </div>
     </>
   );
-});
+}, same);
 
 /** Group (diagram-only container): a frame with its name in a tab, or inside the frame when its
  *  border type is a plain rectangle. */
@@ -216,7 +222,7 @@ export const GroupFrame = memo(function GroupFrame({ id, selected, width, height
       </div>
     </>
   );
-});
+}, same);
 
 /** Note: free text with a folded corner (or a plain box, or no border). */
 export const NoteBox = memo(function NoteBox({ id, selected, width, height, data: { node } }: NodeProps<DiagramNode>) {
@@ -231,7 +237,7 @@ export const NoteBox = memo(function NoteBox({ id, selected, width, height, data
       </div>
     </>
   );
-});
+}, same);
 
 /** View reference: a card naming the view it opens. */
 export const ReferenceCard = memo(function ReferenceCard({ id, selected, width, height, data: { node } }: NodeProps<DiagramNode>) {
@@ -246,7 +252,7 @@ export const ReferenceCard = memo(function ReferenceCard({ id, selected, width, 
       </div>
     </>
   );
-});
+}, same);
 
 /** Junction: a disc, solid for "and", hollow for "or". */
 export const JunctionDot = memo(function JunctionDot({ width, height, data: { node } }: NodeProps<DiagramNode>) {
@@ -260,7 +266,7 @@ export const JunctionDot = memo(function JunctionDot({ width, height, data: { no
       <Ends />
     </div>
   );
-});
+}, same);
 
 /** Sketch, canvas or unknown objects inside an ArchiMate view: a placeholder, kept on save. */
 export const OtherBox = memo(function OtherBox({ data: { node } }: NodeProps<DiagramNode>) {
@@ -270,7 +276,7 @@ export const OtherBox = memo(function OtherBox({ data: { node } }: NodeProps<Dia
       <span>{node.name || node.type}</span>
     </div>
   );
-});
+}, same);
 
 /** The invisible end of a connection that ends on another connection. */
 export const Anchor = memo(function Anchor(_: NodeProps<AnchorNode>) {

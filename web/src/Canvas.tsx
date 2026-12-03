@@ -44,6 +44,17 @@ const viewports = new Map<string, Viewport>();
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** The next items, reusing a current item (same id, same content) instead of its new copy. */
+function reconcile<T extends { id: string; selected?: boolean }>(current: T[], next: T[], selected: Set<string>, content: (item: T) => unknown): T[] {
+  const old = new Map(current.map((c) => [c.id, c]));
+  return next.map((n) => {
+    const sel = selected.has(n.id);
+    const o = old.get(n.id);
+    if (o && !!o.selected === sel && JSON.stringify(content(o)) === JSON.stringify(content(n))) return o;
+    return sel ? { ...n, selected: true } : n;
+  });
+}
+
 export function Canvas(props: { view: ViewData; api: MutableRefObject<CanvasApi | null>; context: ActionContext; onMenu(t: CanvasTarget): void; onOpenView(id: string): void }) {
   return (
     <ReactFlowProvider key={props.view.id}>
@@ -95,14 +106,16 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     setEdges(next);
   }, []);
 
-  // The view changed (an edit, undo or redo): draw it again, keeping the selection.
+  // The view changed (an edit, undo or redo): draw it again, keeping the selection. Objects and
+  // connections that did not change keep their identity, so only the changed ones re-render (a
+  // drop on a 500-object view redraws a handful, not all).
   const shown = useRef(graph);
   useEffect(() => {
     if (shown.current === graph) return;
     shown.current = graph;
     const sel = new Set(store.get().selection);
-    putNodes(graph.nodes.map((n) => (sel.has(n.id) ? { ...n, selected: true } : n)));
-    putEdges(graph.edges.map((e) => (sel.has(e.id) ? { ...e, selected: true } : e)));
+    putNodes(reconcile(nodesRef.current, graph.nodes, sel, (n) => ('node' in n.data ? n.data.node : n.position)));
+    putEdges(reconcile(edgesRef.current, graph.edges, sel, (e) => e.data?.conn));
   }, [graph, store, putNodes, putEdges]);
 
   // The store's selection is the truth: tree clicks and "Select all" change it too.
