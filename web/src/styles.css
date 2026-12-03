@@ -691,12 +691,13 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
 .dn-text.pos-bottom { justify-content: flex-end; }
 .dn-label {
   display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; pointer-events: auto;
-  font: 500 12px/15px var(--sans); color: var(--text-primary); overflow-wrap: break-word; hyphens: auto;
+  font: 500 12px/15px var(--sans); color: var(--text-primary);
+  /* Break between words only, as Archi does; a word too wide shrinks the font instead. */
+  overflow-wrap: normal; word-break: normal; hyphens: manual;
 }
-/* The flow inside the clamp; floats keep the first line clear of the glyph (Archi insets the
-   text by the icon's width, getIconOffset; here only the first line gives way). */
 .dn-flow { display: block; }
-.dn-gutter { float: right; width: 17px; height: 13px; }
+.dn-gutter { float: right; width: 19px; height: max(1lh, 15px); }
+/* The left gutter keeps centred text centred: as tall as the right one. */
 .dn-gutter.left { float: left; }
 .dn[data-font] .dn-label { color: color-mix(in oklab, var(--font) var(--explicit-ink-mix), var(--text-primary)); }
 .dn.am-node[data-fill], .dn[data-fill] {

@@ -1,4 +1,4 @@
-import { canvasEdges, canvasNodes, expect, mod, open, openFixture, openSample, openView, test } from './helpers';
+import { canvasEdges, canvasNodes, expect, labelReport, mod, open, openFixture, openSample, openView, test } from './helpers';
 
 /** Objects and visible connections per Archisurance view (crates/strata-core/tests/queries.rs:
  *  249 objects and 199 connections in all; none is hidden by nesting). */
@@ -81,6 +81,32 @@ test('every Archisurance view draws all its objects and connections', async ({ p
     await expect(page.locator('.inspector .insp-head h2')).toHaveText(name);
   }
   await expect(page.locator('.tab')).toHaveCount(17);
+});
+
+test('labels wrap between words only and are cut only when nothing else fits', async ({ page }) => {
+  test.slow();
+  await openSample(page);
+  const cut = new Set<string>();
+  for (const [name] of ARCHISURANCE) {
+    await openView(page, name);
+    await expect(canvasNodes(page).first()).toBeVisible();
+    const r = await labelReport(page);
+    expect(r.midWord, `${name}: labels broken inside a word`).toEqual([]);
+    r.cut.forEach((c) => cut.add(c));
+    // xyflow's attribution is not shown (MIT; hideAttribution).
+    await expect(page.locator('.react-flow__attribution')).toHaveCount(0);
+  }
+  // Only the five 20 px interface boxes of the Actor Cooperation view cannot hold their names.
+  expect([...cut].sort()).toEqual(['GIM', 'e-mail', 'mail', 'phone']);
+  // Narrow boxes keep whole words: "Archisurance" in the Layered View moves below the glyph
+  // and is not cut.
+  await openView(page, 'Layered View');
+  const archisurance = page.locator('.react-flow__node .dn-label', { hasText: /^Archisurance$/ });
+  await expect(archisurance).toBeVisible();
+  await expect(archisurance).not.toHaveAttribute('title');
+  // The check itself sees a mid-word break when one is forced.
+  await page.addStyleTag({ content: '.dn-label { overflow-wrap: anywhere !important; font-size: 30px !important; }' });
+  expect((await labelReport(page)).midWord.length).toBeGreaterThan(0);
 });
 
 test('views draw nesting, explicit colours, groups, notes, references and line styles', async ({ page }) => {

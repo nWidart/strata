@@ -188,7 +188,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
         minZoom={0.1}
         maxZoom={4}
         colorMode={paper ? 'light' : theme}
-        proOptions={{ hideAttribution: false }}
+        proOptions={{ hideAttribution: true }}
       >
         <Background gap={24} />
       </ReactFlow>

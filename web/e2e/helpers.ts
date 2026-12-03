@@ -53,3 +53,35 @@ export const canvasEdges = (page: Page) => page.locator('.canvas-surface .react-
 
 export const isMac = process.platform === 'darwin';
 export const mod = isMac ? 'Meta' : 'Control';
+
+/** Labels on the canvas that wrap inside a word, and labels cut with an ellipsis. A line break
+ *  is found where a character's box starts lower than the previous one's; it is inside a word
+ *  when neither side is a space or a hyphen/slash, where a line may legally break. */
+export function labelReport(page: Page) {
+  return page.evaluate(() => {
+    const midWord: string[] = [];
+    const cut: string[] = [];
+    for (const label of document.querySelectorAll<HTMLElement>('.canvas-surface .dn-label')) {
+      const text = [...label.querySelector('.dn-flow')!.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+      if (label.title) cut.push(label.title);
+      if (!text?.textContent) continue;
+      const s = text.textContent;
+      const range = document.createRange();
+      let prevTop: number | null = null;
+      let prev = -1;
+      for (let i = 0; i < s.length; i++) {
+        range.setStart(text, i);
+        range.setEnd(text, i + 1);
+        const r = range.getClientRects()[0];
+        if (!r || r.width === 0 || /\s/.test(s[i])) continue;
+        if (prevTop !== null && r.top > prevTop + 2) {
+          const before = s.slice(prev, i);
+          if (!/[\s\-/–]/.test(before)) midWord.push(`${s.slice(0, i)}|${s.slice(i)}`);
+        }
+        prevTop = r.top;
+        prev = i;
+      }
+    }
+    return { midWord, cut };
+  });
+}

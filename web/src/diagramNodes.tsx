@@ -52,38 +52,68 @@ function colourProps(style: Style): { style: CSSProperties; attrs: Record<string
 const ALIGN: Record<number, CSSProperties['textAlign']> = { 1: 'left', 2: 'center', 4: 'right' };
 const POSITION: Record<number, string> = { 0: 'top', 1: 'middle', 2: 'bottom' };
 
-/** A label clipped to the lines that fit, with an ellipsis and the full text as a tooltip when
- *  it overflows. */
-/** Below this width a glyph's gutter would leave too little room: the label starts under it. */
-const NARROW = 100;
+/** Labels shrink to fit before they are cut, down to this size (or the file's, if smaller). */
+const FLOOR = 9;
 
-function Label({ text, style, height, width, pad, defaults, glyph }: {
+/**
+ * A label as Archi lays it out: wrapped at word boundaries only, from the top of the box (or the
+ * middle or bottom) over its whole height. The first line gives way to the corner glyph; later
+ * lines use the full width. When a word is wider than the box, or the text taller, the font
+ * shrinks (to FLOOR) before anything is cut; only then the last line ends in an ellipsis and the
+ * full text becomes the tooltip.
+ */
+function Label({ text, style, height, pad, defaults, glyph }: {
   text: string;
   style: Style;
   height: number;
-  width: number;
   pad: { top: number; bottom: number; x: number };
   defaults?: { align?: number; position?: number };
-  /** A glyph sits in the top-right corner: keep the first line clear of it. */
-  glyph?: boolean;
+  /** A glyph sits in this top corner: keep the first line clear of it. */
+  glyph?: 'right' | 'left';
 }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const flow = useRef<HTMLSpanElement>(null);
   const position = POSITION[style.textPosition ?? defaults?.position ?? 0] ?? 'top';
   const align = style.textAlignment ?? defaults?.align ?? 2;
-  const under = glyph && position === 'top' && width < NARROW;
-  const gutters = glyph && position === 'top' && !under;
-  if (under) pad = { ...pad, top: 19 };
+  const gutters = glyph && position === 'top';
   const font = parseFont(style.font);
-  const size = font?.size ?? 12;
-  const line = Math.round(size * LINE);
-  const lines = Math.max(1, Math.floor((height - pad.top - pad.bottom) / line));
+  const base = font?.size ?? 12;
+  const avail = height - pad.top - pad.bottom;
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const over = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
-    if (over) el.title = text;
+    const el = ref.current, f = flow.current;
+    if (!el || !f) return;
+    const apply = (size: number, clamp: number | 'none') => {
+      el.style.fontSize = `${size}px`;
+      el.style.lineHeight = `${Math.round(size * LINE)}px`;
+      el.style.webkitLineClamp = String(clamp);
+    };
+    const floor = Math.min(base, FLOOR);
+    let size = base;
+    apply(size, 'none');
+    const width = el.clientWidth;
+    // A word wider than the box: scale to fit it.
+    if (f.scrollWidth > width + 0.5) {
+      size = Math.max(floor, Math.floor(size * (width / f.scrollWidth) * 4) / 4);
+      apply(size, 'none');
+    }
+    // Taller than the whole lines that fit: step down.
+    const overflows = () => {
+      const line = Math.round(size * LINE);
+      const lines = Math.max(1, Math.floor(avail / line));
+      return { lines, cut: f.offsetHeight > lines * line + 0.5 || f.scrollWidth > width + 0.5 };
+    };
+    let fit = overflows();
+    for (let i = 0; i < 12 && size > floor && fit.cut; i++) {
+      size = Math.max(floor, size - 0.5);
+      apply(size, 'none');
+      fit = overflows();
+    }
+    const { lines, cut } = fit;
+    apply(size, lines);
+    el.dataset.size = String(size);
+    if (cut) el.title = text;
     else el.removeAttribute('title');
-  }, [text, lines, size]);
+  }, [text, base, avail]);
   if (!text) return null;
   return (
     <div className={`dn-text pos-${position}`} style={{ padding: `${pad.top}px ${pad.x}px ${pad.bottom}px` }}>
@@ -92,16 +122,13 @@ function Label({ text, style, height, width, pad, defaults, glyph }: {
         className="dn-label"
         style={{
           textAlign: ALIGN[align] ?? 'center',
-          WebkitLineClamp: lines,
-          fontSize: font ? size : undefined,
-          lineHeight: font ? `${line}px` : undefined,
           fontWeight: font?.bold ? 650 : undefined,
           fontStyle: font?.italic ? 'italic' : undefined,
         }}
       >
-        <span className="dn-flow" lang="en">
-          {gutters && <i className="dn-gutter" />}
-          {gutters && align === 2 && <i className="dn-gutter left" />}
+        <span ref={flow} className="dn-flow" lang="en">
+          {gutters && (glyph === 'right' || align === 2) && <i className="dn-gutter" />}
+          {gutters && (glyph === 'left' || align === 2) && <i className="dn-gutter left" />}
           {text}
         </span>
       </span>
@@ -125,7 +152,7 @@ export const ElementBox = memo(function ElementBox({ data: { node, elementType: 
     >
       <Ends />
       <ArchimateGlyph type={t!.name} className="am-glyph" />
-      <Label text={node.name} style={node.style} height={node.bounds.height} width={node.bounds.width} pad={{ top: 5, bottom: 3, x: 4 }} glyph />
+      <Label text={node.name} style={node.style} height={node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="right" />
     </div>
   );
 });
@@ -168,7 +195,7 @@ export const NoteBox = memo(function NoteBox({ data: { node } }: NodeProps<Diagr
   return (
     <div className={`dn dn-note border-${border}`} style={box(node, c.style)} data-shape="note" {...c.attrs}>
       <Ends />
-      <Label text={node.name} style={node.style} height={node.bounds.height} width={node.bounds.width} pad={{ top: 8, bottom: 6, x: 10 }} defaults={{ align: 1 }} />
+      <Label text={node.name} style={node.style} height={node.bounds.height} pad={{ top: 8, bottom: 6, x: 10 }} defaults={{ align: 1 }} />
     </div>
   );
 });
@@ -180,7 +207,7 @@ export const ReferenceCard = memo(function ReferenceCard({ data: { node } }: Nod
     <div className="dn dn-ref" style={box(node, c.style)} data-shape="view-reference" {...c.attrs}>
       <Ends />
       <span className="dn-ref-icon"><DiagramIcon /></span>
-      <Label text={node.name || 'Missing view'} style={node.style} height={node.bounds.height} width={node.bounds.width} pad={{ top: 5, bottom: 3, x: 4 }} glyph />
+      <Label text={node.name || 'Missing view'} style={node.style} height={node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="left" />
     </div>
   );
 });
