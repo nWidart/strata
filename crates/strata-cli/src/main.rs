@@ -69,7 +69,7 @@ Command-line tools for Archi .archimate models (ArchiMate 3.2).
 Commands:
   roundtrip <file> [--time]  load and save in memory; fail if the bytes differ
   stats <file>               count folders, concepts, views and diagram content
-  gen --elements N [--views V] [--seed S] --out <file>
+  gen --elements N [--views V] [--density D] [--seed S] --out <file>
                              write a synthetic model for performance tests
 
   -V, --version  print the version
@@ -218,6 +218,7 @@ fn gen_command<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<String, St
         elements: 0,
         views: 10,
         seed: 1,
+        density: 1.0,
     };
     let mut out = None;
     while let Some(a) = args.next() {
@@ -233,6 +234,14 @@ fn gen_command<'a>(mut args: impl Iterator<Item = &'a str>) -> Result<String, St
             "--elements" => o.elements = number(value()?)?,
             "--views" => o.views = number(value()?)?,
             "--seed" => o.seed = number(value()?)? as u64,
+            "--density" => {
+                let v = value()?;
+                o.density = v
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|d| (0.0..=8.0).contains(d))
+                    .ok_or_else(|| format!("`--density` needs a number from 0 to 8, got `{v}`"))?
+            }
             "--out" => out = Some(value()?),
             _ => return Err(format!("unexpected argument `{a}`\n\n{USAGE}")),
         }

@@ -36,6 +36,9 @@ pub struct Options {
     pub elements: usize,
     pub views: usize,
     pub seed: u64,
+    /// Relationships per element (1.0 by default). Above 1, elements relate to several earlier
+    /// elements of their view, for dense views in the canvas performance test.
+    pub density: f64,
 }
 
 struct El {
@@ -111,18 +114,28 @@ pub fn generate(o: &Options) -> (String, Counts) {
     // between two elements of the same type.
     let mut rels = Vec::new();
     for i in views..els.len() {
-        let j = i - views * (1 + rng.below((i / views).min(8)));
-        let ty = if els[i].ty == els[j].ty {
-            ["CompositionRelationship", "AggregationRelationship"][rng.below(2)]
-        } else {
-            "AssociationRelationship"
-        };
-        rels.push(Rel {
-            id: rng.id(),
-            ty,
-            source: i,
-            target: j,
-        });
+        // floor((k + 1) d) - floor(k d) relationships for the k-th element: d on average.
+        let k = (i - views) as f64;
+        let n = ((k + 1.0) * o.density).floor() - (k * o.density).floor();
+        let mut used = Vec::new();
+        for _ in 0..n as usize {
+            let j = i - views * (1 + rng.below((i / views).min(8)));
+            if used.contains(&j) {
+                continue;
+            }
+            used.push(j);
+            let ty = if els[i].ty == els[j].ty {
+                ["CompositionRelationship", "AggregationRelationship"][rng.below(2)]
+            } else {
+                "AssociationRelationship"
+            };
+            rels.push(Rel {
+                id: rng.id(),
+                ty,
+                source: i,
+                target: j,
+            });
+        }
     }
     let mut c = Counts {
         elements: els.len(),
@@ -325,6 +338,7 @@ mod tests {
             elements: 2000,
             views: 7,
             seed: 42,
+            density: 1.0,
         };
         let (xml, c) = generate(&o);
         assert_eq!(generate(&o).0, xml, "deterministic");
@@ -356,5 +370,21 @@ mod tests {
         assert_eq!(c.connections, c.relationships);
         assert_eq!(s.properties, 400);
         assert!(m.save() == xml.as_bytes());
+    }
+
+    #[test]
+    fn density_gives_a_dense_single_view() {
+        let o = Options {
+            elements: 500,
+            views: 1,
+            seed: 1,
+            density: 1.7,
+        };
+        let (xml, c) = generate(&o);
+        assert_eq!(c.diagram_objects, 500);
+        assert!((780..=860).contains(&c.connections), "{}", c.connections);
+        let m = Model::load(xml.into_bytes()).unwrap();
+        assert_eq!(m.stats().connections, c.connections);
+        assert_eq!(m.stats().dangling, 0);
     }
 }
