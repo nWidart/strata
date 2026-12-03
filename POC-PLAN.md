@@ -115,7 +115,7 @@ scripts/             build-wasm.sh, check-version.sh, gen-schema, fetch-archi.sh
 - **Save** walks the tree and concatenates spans. Untouched bytes are copied verbatim, so byte identity for an unmodified file holds by construction, not by imitating EMF.
 - **Unknown content** is just nodes and attributes the semantic layer does not interpret. It is never dropped or reordered.
 - **Edits** go through six primitives: `SetAttr`, `AddAttr`, `RemoveAttr`, `InsertChild`, `RemoveChild`, `SetText`.
-- **New fragments** copy a sibling's indentation (as umlaut's `insert_point` does) and follow `schema.rs` ordering, so Archi's next save does not reflow them. A mismatch here is cosmetic, not data loss.
+- **New fragments** copy a sibling's indentation (as umlaut's `insert_point` does) and follow `schema.rs` ordering, so Archi's next save does not reflow them. A mismatch here is cosmetic, not data loss. *(verified in M3: EMF writes attributes in `getEAllStructuralFeatures` order and child elements with Archi's `kind="element"` features moved last in `BasicExtendedMetaData.getAllElements` order, so a view's `documentation` follows its children and a model's `purpose` its properties; defaults are not written (`x="0"`, `width="-1"`, empty strings); attributes escape `& < "` and tab/LF/CR as `&#x9;`/`&#xA;`/`&#xD;` but not `>`, text escapes `& < "`, CR as `&#xD;` and `>` only after `]]`. Every Archi-written fixture follows the generated tables, and Archi re-saves strata's edits byte for byte.)*
 - **Structural details the commands must maintain:**
   - `targetConnections` on the target diagram object is a space-separated id list.
   - Nested `bounds` are relative to the parent.
@@ -355,7 +355,7 @@ Sizes are relative (S/M/L), not dates.
   - edit locality (a line diff touches only the expected lines);
   - do/undo identity over random command sequences;
   - id and reference integrity after every command.
-- **Archi oracle, mirroring `tests/oracle.rs`:** Archi's CLI has `--loadModel` and `--saveModel` *(verified)*. The test saves through Archi and compares bytes. It skips without Archi unless `STRATA_REQUIRE_ORACLE` is set, as `UMLAUT_REQUIRE_ORACLE` works. CI runs it on Linux; whether Archi's CLI needs xvfb is to be confirmed.
+- **Archi oracle, mirroring `tests/oracle.rs`:** Archi's CLI has `--loadModel` and `--saveModel` *(verified)*. *(Run in M3 against Archi 5.5: `Archi -application com.archimatetool.commandline.app -consoleLog -nosplash --abortOnException --loadModel X --saveModel Y`. It exits 0 even when loading fails, so the test checks for `[Core] Saved model`. It is not headless on macOS: a failed load or launch opens an error dialog, so the test is opt-in, and concurrent runs corrupt Archi's configuration area.)* The test saves through Archi and compares bytes. It skips without Archi unless `STRATA_REQUIRE_ORACLE` is set, as `UMLAUT_REQUIRE_ORACLE` works. CI runs it on Linux; whether Archi's CLI needs xvfb is to be confirmed.
 - **Rules:** port the cases in Archi's `RelationshipsMatrixTests`.
 - **Playwright, mirroring `web/e2e/helpers.ts`:** a `window.__strata` hook, the page-error fixture, and specs per feature (open, tree, canvas, connect, inspector, palette, save, desktop host).
 - **Screenshots:** the notation sheet and three Archisurance views, both themes, Linux CI only (fonts are bundled, so rendering is stable there).
