@@ -395,7 +395,7 @@ fn connect_creates_the_relationship_and_its_connection() {
     let o = run(&mut e, connect(VIEW, &ao, &ro, "AssignmentRelationship"));
     assert_eq!(
         o.history.undo.as_deref(),
-        Some("Create Assignment from “Broker” to “Intermediary”")
+        Some("Create Assignment relationship from “Broker” to “Intermediary”")
     );
     let (c, rel) = (&o.created.connections[0], &o.created.concepts[0]);
     let (removed, added) = delta_lines(&before, &text(&e));
@@ -657,7 +657,7 @@ fn connecting_to_a_new_element_is_one_undo_step() {
             .undo
             .as_deref()
             .unwrap()
-            .starts_with("Create Realization from")
+            .starts_with("Create Realization relationship from")
     );
     let (_, added) = delta_lines(&before, &text(&e));
     assert_archi_form(&added);
@@ -961,4 +961,74 @@ fn connect_options_list_what_each_part_may_reach() {
     assert_eq!(from_conn.targets["3750"], rules::Masks::default());
     assert!(m.connect_options(VIEW, &n.created.objects[0]).is_none());
     assert!(m.connect_options("nope", ao).is_none());
+}
+
+/// Undo labels name unnamed items by what they are, so they read naturally ("Create Assignment
+/// relationship", "Move Business Actor") instead of naming nothing.
+#[test]
+fn undo_labels_read_naturally_for_unnamed_items() {
+    let mut e = seeded(ARCHISURANCE);
+    let a = run(
+        &mut e,
+        create("BusinessActor", None, Some(place(VIEW, None, 24, 600))),
+    );
+    let r = run(
+        &mut e,
+        create(
+            "BusinessRole",
+            Some("Agent"),
+            Some(place(VIEW, None, 240, 600)),
+        ),
+    );
+    let (ao, ae) = (a.created.objects[0].clone(), a.created.concepts[0].clone());
+    let ro = r.created.objects[0].clone();
+    let label = |o: strata_core::Outcome| o.history.undo.unwrap();
+    // An element named after its type is named; cleared, it is unnamed.
+    assert_eq!(
+        label(run(
+            &mut e,
+            Command::Rename {
+                id: ae.clone(),
+                name: String::new()
+            }
+        )),
+        "Clear the name of “Business Actor”"
+    );
+    assert_eq!(
+        label(run(
+            &mut e,
+            set_bounds(vec![bounds(&ao, Some(36), None, None, None)])
+        )),
+        "Move Business Actor"
+    );
+    let c = run(&mut e, connect(VIEW, &ao, &ro, "AssignmentRelationship"));
+    let rel = c.created.concepts[0].clone();
+    assert_eq!(
+        label(c),
+        "Create Assignment relationship from a Business Actor to “Agent”"
+    );
+    assert_eq!(
+        label(run(
+            &mut e,
+            Command::SetDocumentation {
+                id: rel.clone(),
+                text: "Why".into()
+            }
+        )),
+        "Edit the documentation of Assignment relationship"
+    );
+    assert_eq!(
+        label(run(
+            &mut e,
+            Command::Rename {
+                id: ae.clone(),
+                name: "Broker".into()
+            }
+        )),
+        "Name Business Actor “Broker”"
+    );
+    assert_eq!(
+        label(run(&mut e, Command::DeleteFromModel { ids: vec![rel] })),
+        "Delete Assignment relationship"
+    );
 }

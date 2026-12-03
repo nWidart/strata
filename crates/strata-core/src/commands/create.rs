@@ -12,7 +12,7 @@
 
 use serde::Deserialize;
 
-use super::{CommandError, Tx, display_name, node_of, refuse};
+use super::{CommandError, Tx, display_name, label_name, node_of, refuse};
 use crate::metamodel::{self, ElementType, FolderType, element_type};
 use crate::model::{ObjectKind, RefKind, ViewKind};
 use crate::query::ItemKind;
@@ -341,7 +341,7 @@ pub fn add_to_view(
         }
         _ => return refuse(format!("{what} cannot be shown in a view")),
     }
-    tx.label(format!("Add {what} to view"));
+    tx.label(format!("Add {} to view", label_name(tx.m, node, false)));
     Ok(())
 }
 
@@ -478,10 +478,10 @@ pub fn connect(
     let rel = insert_concept(tx, relations, &xml)?;
     add_connection(tx, sp, tp, rel)?;
     tx.label(format!(
-        "Create {} from {} to {}",
+        "Create {} relationship from {} to {}",
         rt.label,
-        display_name(tx.m, sc),
-        display_name(tx.m, tc)
+        label_name(tx.m, sc, true),
+        label_name(tx.m, tc, true)
     ));
     Ok(())
 }

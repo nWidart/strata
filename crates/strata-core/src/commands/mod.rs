@@ -505,6 +505,50 @@ pub(crate) fn display_name(m: &Model, node: NodeId) -> String {
     }
 }
 
+/// How an undo label names an item: its name in quotes, or, unnamed, what it is ("Business
+/// Actor", "Assignment relationship", "note"), so labels read "Create Assignment relationship"
+/// or "Move Business Actor" rather than naming nothing. With `article`, an unnamed item gets
+/// "a" or "an" ("from “Broker” to a Business Actor").
+pub(crate) fn label_name(m: &Model, node: NodeId, article: bool) -> String {
+    let subject = subject_of(m, node);
+    let name = m.name_of(subject);
+    if !name.is_empty() {
+        return format!("“{name}”");
+    }
+    let doc = m.doc();
+    let what: String = if let Some(t) = m.element(subject).map(|e| e.ty) {
+        if t.name == "Junction" {
+            "junction".into()
+        } else {
+            t.label.to_string()
+        }
+    } else if let Some(r) = m.relationship(subject) {
+        format!("{} relationship", r.ty.label)
+    } else if m.view_kind(subject).is_some() {
+        "view".into()
+    } else {
+        match doc.name(subject) {
+            "child" => match m.type_name(subject) {
+                Some("Note") => "note".into(),
+                Some("Group") => "group".into(),
+                Some("DiagramModelReference") => "view reference".into(),
+                _ => "object".into(),
+            },
+            "sourceConnection" => "connection".into(),
+            "folder" => "folder".into(),
+            _ => "item".into(),
+        }
+    };
+    if !article {
+        return what;
+    }
+    let an = what
+        .chars()
+        .next()
+        .is_some_and(|c| "AEIOUaeiou".contains(c));
+    format!("{} {what}", if an { "an" } else { "a" })
+}
+
 pub(crate) fn plural(n: usize, one: &str, many: &str) -> String {
     if n == 1 {
         format!("1 {one}")

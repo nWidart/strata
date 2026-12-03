@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use super::views::{removal_set, remove_parts};
-use super::{CommandError, Tx, display_name, node_of, plural, refuse, subject_of};
+use super::{CommandError, Tx, display_name, label_name, node_of, plural, refuse, subject_of};
 use crate::model::{Model, RefKind};
 use crate::query::{ItemKind, ItemRef};
 use crate::schema;
@@ -18,6 +18,8 @@ use crate::xml::NodeId;
 pub fn rename(tx: &mut Tx, id: &str, name: &str) -> Result<(), CommandError> {
     let node = subject_of(tx.m, node_of(tx.m, id)?);
     let old = display_name(tx.m, node);
+    let named = !tx.m.name_of(node).is_empty();
+    let what = label_name(tx.m, node, false);
     let class = schema::class_of(tx.doc(), node);
     if class.is_some_and(|c| c.child("content").is_some()) {
         tx.put_text_child(node, "content", name)?;
@@ -34,9 +36,11 @@ pub fn rename(tx: &mut Tx, id: &str, name: &str) -> Result<(), CommandError> {
         .collect();
     tx.put_attr(node, "name", Some(&one_line))?;
     tx.label(if one_line.is_empty() {
-        format!("Clear the name of {old}")
+        format!("Clear the name of {what}")
+    } else if named {
+        format!("Rename {what} to “{one_line}”")
     } else {
-        format!("Rename {old} to “{one_line}”")
+        format!("Name {what} “{one_line}”")
     });
     Ok(())
 }
@@ -55,7 +59,14 @@ pub fn set_documentation(tx: &mut Tx, id: &str, text: &str) -> Result<(), Comman
         return refuse(format!("{what} has no documentation"));
     }
     tx.put_text_child(node, tag, text)?;
-    tx.label(format!("Edit the documentation of {what}"));
+    tx.label(if node == tx.doc().root() {
+        "Edit the model’s purpose".to_string()
+    } else {
+        format!(
+            "Edit the documentation of {}",
+            label_name(tx.m, node, false)
+        )
+    });
     Ok(())
 }
 
@@ -120,7 +131,7 @@ pub fn delete_from_model(tx: &mut Tx, ids: &[String]) -> Result<(), CommandError
         return Ok(());
     }
     let label = match nodes.as_slice() {
-        [one] => format!("Delete {}", display_name(tx.m, *one)),
+        [one] => format!("Delete {}", label_name(tx.m, *one, false)),
         many => format!("Delete {}", plural(many.len(), "item", "items")),
     };
     let deleted = cascade(tx.m, &nodes);

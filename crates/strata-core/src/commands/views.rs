@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{BoundsChange, CommandError, Tx, display_name, node_of, plural, refuse};
+use super::{BoundsChange, CommandError, Tx, label_name, node_of, plural, refuse};
 use crate::model::RefKind;
 use crate::schema;
 use crate::xml::NodeId;
@@ -50,7 +50,7 @@ pub fn set_bounds(tx: &mut Tx, items: &[BoundsChange], nudge: bool) -> Result<()
     }
     let verb = if resized { "Resize" } else { "Move" };
     let label = match nodes.as_slice() {
-        [one] => format!("{verb} {}", display_name(tx.m, *one)),
+        [one] => format!("{verb} {}", label_name(tx.m, *one, false)),
         many => format!("{verb} {}", plural(many.len(), "element", "elements")),
     };
     tx.label(label);
@@ -154,7 +154,7 @@ pub fn remove_from_view(tx: &mut Tx, ids: &[String]) -> Result<(), CommandError>
         return Ok(());
     }
     let label = match nodes.as_slice() {
-        [one] => format!("Remove {} from view", display_name(tx.m, *one)),
+        [one] => format!("Remove {} from view", label_name(tx.m, *one, false)),
         many => format!(
             "Remove {} from view",
             plural(many.len(), "element", "elements")
