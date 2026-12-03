@@ -53,6 +53,11 @@ const FIXTURES: &[(&str, &[u8], bool)] = &[
         include_bytes!("../../../fixtures/archi/testmodel1.archimate"),
         true,
     ),
+    (
+        "azure-aks",
+        include_bytes!("../../../fixtures/azure-aks.archimate"),
+        true,
+    ),
 ];
 
 fn fixture(name: &str) -> &'static [u8] {

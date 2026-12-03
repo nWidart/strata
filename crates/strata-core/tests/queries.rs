@@ -1,5 +1,5 @@
 //! The read-only queries the viewer makes (tree, view, concept, search, problems), over
-//! Archisurance and fixtures/viewer-cases.archimate.
+//! Archisurance, fixtures/viewer-cases.archimate and fixtures/azure-aks.archimate.
 
 use strata_core::Model;
 use strata_core::geometry::Point;
@@ -388,6 +388,7 @@ fn search_ranks_names_and_respects_the_limit() {
 #[test]
 fn problems_report_dangling_references_and_duplicate_ids() {
     assert!(archisurance().problems().is_empty());
+    assert!(load("fixtures/azure-aks.archimate").problems().is_empty());
     let p = cases().problems();
     assert_eq!(p.len(), 1);
     assert_eq!(p[0].kind, ProblemKind::DanglingReference);

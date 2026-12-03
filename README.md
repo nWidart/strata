@@ -39,6 +39,7 @@ crates/strata-wasm   wasm-bindgen bindings: a stateful Session (bytes in and out
 crates/strata-cli    `strata`: command-line tools (roundtrip, stats, gen)
 fixtures/archi/      Archi's test models (MIT), the round-trip corpus
 fixtures/            viewer-cases.archimate: what Archisurance lacks (connection to connection, …)
+                     azure-aks.archimate: a cloud sample, a shop on AKS with Service Bus and Event Hubs
 web/                 React app: start screen, model tree, tabs, xyflow canvas, inspector
 desktop/             Tauri 2 app wrapping web/: opens and watches files, recent files, menus
 ```

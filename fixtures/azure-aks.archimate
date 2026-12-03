@@ -1,0 +1,969 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Online shop on Azure Kubernetes Service" id="azure-aks" version="5.0.0">
+  <folder name="Strategy" id="f-strategy" type="strategy">
+    <element xsi:type="archimate:Capability" name="Online ordering" id="cap-ordering"/>
+    <element xsi:type="archimate:Capability" name="Order fulfilment" id="cap-fulfil"/>
+    <element xsi:type="archimate:Capability" name="Customer insight" id="cap-insight"/>
+  </folder>
+  <folder name="Business" id="f-business" type="business">
+    <element xsi:type="archimate:BusinessActor" name="Customer" id="act-customer"/>
+    <element xsi:type="archimate:BusinessActor" name="Warehouse team" id="act-warehouse"/>
+    <element xsi:type="archimate:BusinessRole" name="Shopper" id="role-shopper"/>
+    <element xsi:type="archimate:BusinessService" name="Online shop" id="bsvc-shop">
+      <documentation>Browse the catalog, fill a basket and pay.</documentation>
+    </element>
+    <element xsi:type="archimate:BusinessService" name="Order tracking" id="bsvc-tracking"/>
+    <element xsi:type="archimate:BusinessProcess" name="Place order" id="bp-place"/>
+    <element xsi:type="archimate:BusinessProcess" name="Fulfil order" id="bp-fulfil">
+      <property key="sla" value="Ships within 24 hours"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Order placed" id="bev-placed"/>
+    <element xsi:type="archimate:BusinessObject" name="Order" id="bo-order"/>
+  </folder>
+  <folder name="Application" id="f-application" type="application">
+    <element xsi:type="archimate:ApplicationComponent" name="Storefront" id="ac-storefront">
+      <documentation>Single-page web app served by an nginx container.</documentation>
+      <property key="language" value="TypeScript"/>
+      <property key="team" value="Web"/>
+    </element>
+    <element xsi:type="archimate:ApplicationComponent" name="Catalog service" id="ac-catalog">
+      <property key="language" value="Go"/>
+      <property key="team" value="Catalog"/>
+    </element>
+    <element xsi:type="archimate:ApplicationComponent" name="Basket service" id="ac-basket">
+      <property key="language" value="C#"/>
+      <property key="team" value="Checkout"/>
+    </element>
+    <element xsi:type="archimate:ApplicationComponent" name="Order service" id="ac-order">
+      <documentation>Accepts orders, stores them in Azure SQL and publishes them to Service Bus.</documentation>
+      <property key="language" value="C#"/>
+      <property key="team" value="Checkout"/>
+    </element>
+    <element xsi:type="archimate:ApplicationComponent" name="Payment service" id="ac-payment">
+      <property key="language" value="Java"/>
+      <property key="team" value="Checkout"/>
+    </element>
+    <element xsi:type="archimate:ApplicationComponent" name="Fulfilment worker" id="ac-fulfil">
+      <documentation>Reads the orders queue; KEDA scales it on queue length.</documentation>
+      <property key="language" value="C#"/>
+      <property key="team" value="Fulfilment"/>
+    </element>
+    <element xsi:type="archimate:ApplicationComponent" name="Notification function" id="ac-notify">
+      <documentation>Azure Function on the order-events topic; sends the confirmation email.</documentation>
+    </element>
+    <element xsi:type="archimate:ApplicationComponent" name="Clickstream analytics" id="ac-analytics"/>
+    <element xsi:type="archimate:ApplicationInterface" name="Web UI" id="ai-web"/>
+    <element xsi:type="archimate:ApplicationInterface" name="Shop API (REST)" id="ai-api">
+      <property key="path" value="/api/v1"/>
+    </element>
+    <element xsi:type="archimate:ApplicationService" name="Browse catalog" id="as-catalog"/>
+    <element xsi:type="archimate:ApplicationService" name="Checkout" id="as-checkout"/>
+    <element xsi:type="archimate:ApplicationService" name="Order status" id="as-status"/>
+    <element xsi:type="archimate:ApplicationProcess" name="Submit order" id="ap-submit"/>
+    <element xsi:type="archimate:ApplicationProcess" name="Reserve stock and ship" id="ap-ship"/>
+    <element xsi:type="archimate:ApplicationProcess" name="Send confirmation" id="ap-notify"/>
+    <element xsi:type="archimate:ApplicationEvent" name="OrderPlaced" id="aev-placed"/>
+    <element xsi:type="archimate:DataObject" name="Product" id="do-product"/>
+    <element xsi:type="archimate:DataObject" name="Basket" id="do-basket"/>
+    <element xsi:type="archimate:DataObject" name="Order" id="do-order"/>
+    <element xsi:type="archimate:DataObject" name="Order message" id="do-ordermsg">
+      <documentation>JSON message on the orders queue and the order-events topic.</documentation>
+    </element>
+    <element xsi:type="archimate:DataObject" name="Clickstream event" id="do-click"/>
+    <element xsi:type="archimate:ApplicationComponent" name="Shop monolith" id="ac-monolith"/>
+  </folder>
+  <folder name="Technology &amp; Physical" id="f-technology" type="technology">
+    <folder name="Network" id="f-network">
+      <element xsi:type="archimate:CommunicationNetwork" name="Hub VNet" id="net-hub">
+        <property key="azure.resourceType" value="Microsoft.Network/virtualNetworks"/>
+        <property key="addressSpace" value="10.0.0.0/16"/>
+      </element>
+      <element xsi:type="archimate:CommunicationNetwork" name="AKS spoke VNet" id="net-spoke">
+        <property key="azure.resourceType" value="Microsoft.Network/virtualNetworks"/>
+        <property key="addressSpace" value="10.1.0.0/16"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Azure Front Door" id="n-frontdoor">
+        <documentation>Global entry point: TLS, caching and WAF.</documentation>
+        <property key="azure.resourceType" value="Microsoft.Cdn/profiles"/>
+        <property key="azure.sku" value="Premium_AzureFrontDoor"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Application Gateway (WAF v2)" id="n-appgw">
+        <property key="azure.resourceType" value="Microsoft.Network/applicationGateways"/>
+        <property key="azure.sku" value="WAF_v2"/>
+      </element>
+      <element xsi:type="archimate:TechnologyService" name="HTTPS ingress" id="ts-ingress"/>
+    </folder>
+    <folder name="Compute" id="f-compute">
+      <element xsi:type="archimate:Node" name="AKS cluster" id="n-aks">
+        <documentation>Private cluster, Azure CNI Overlay, three availability zones.</documentation>
+        <property key="azure.resourceType" value="Microsoft.ContainerService/managedClusters"/>
+        <property key="azure.sku" value="Standard"/>
+        <property key="kubernetesVersion" value="1.30"/>
+      </element>
+      <element xsi:type="archimate:Node" name="System node pool" id="n-sysp">
+        <property key="vmSize" value="Standard_D4ds_v5"/>
+        <property key="nodes" value="3"/>
+      </element>
+      <element xsi:type="archimate:Node" name="User node pool" id="n-userp">
+        <property key="vmSize" value="Standard_D8ds_v5"/>
+        <property key="nodes" value="3-12 (autoscaled)"/>
+      </element>
+      <element xsi:type="archimate:SystemSoftware" name="Kubernetes 1.30" id="ss-k8s"/>
+      <element xsi:type="archimate:SystemSoftware" name="Application Gateway Ingress Controller" id="ss-agic"/>
+      <element xsi:type="archimate:SystemSoftware" name="KEDA" id="ss-keda">
+        <documentation>Scales the fulfilment worker on the length of the orders queue.</documentation>
+      </element>
+      <element xsi:type="archimate:SystemSoftware" name="Secrets Store CSI driver" id="ss-csi"/>
+      <element xsi:type="archimate:Node" name="Azure Container Registry" id="n-acr">
+        <property key="azure.resourceType" value="Microsoft.ContainerRegistry/registries"/>
+        <property key="azure.sku" value="Premium"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Azure Functions" id="n-func">
+        <property key="azure.resourceType" value="Microsoft.Web/sites"/>
+        <property key="azure.sku" value="Flex Consumption"/>
+      </element>
+      <element xsi:type="archimate:TechnologyService" name="Container hosting" id="ts-containers"/>
+      <element xsi:type="archimate:Artifact" name="storefront:3.2.0" id="art-img-storefront"/>
+      <element xsi:type="archimate:Artifact" name="catalog-api:1.8.2" id="art-img-catalog"/>
+      <element xsi:type="archimate:Artifact" name="basket-api:2.1.0" id="art-img-basket"/>
+      <element xsi:type="archimate:Artifact" name="order-api:4.0.1" id="art-img-order"/>
+      <element xsi:type="archimate:Artifact" name="payment-api:1.3.5" id="art-img-payment"/>
+      <element xsi:type="archimate:Artifact" name="fulfilment-worker:2.6.0" id="art-img-fulfil"/>
+      <element xsi:type="archimate:Artifact" name="shop Helm chart" id="art-helm"/>
+      <element xsi:type="archimate:Artifact" name="notify function package" id="art-func"/>
+    </folder>
+    <folder name="Messaging" id="f-messaging">
+      <element xsi:type="archimate:Node" name="Azure Service Bus" id="n-sb">
+        <documentation>Queue: orders. Topic: order-events, with a subscription per consumer.</documentation>
+        <property key="azure.resourceType" value="Microsoft.ServiceBus/namespaces"/>
+        <property key="azure.sku" value="Premium"/>
+        <property key="messagingUnits" value="1"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Azure Event Hubs" id="n-eh">
+        <documentation>Event hub: clickstream, 8 partitions.</documentation>
+        <property key="azure.resourceType" value="Microsoft.EventHub/namespaces"/>
+        <property key="azure.sku" value="Standard"/>
+        <property key="throughputUnits" value="2 (auto-inflate to 10)"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Azure Stream Analytics" id="n-asa">
+        <property key="azure.resourceType" value="Microsoft.StreamAnalytics/streamingjobs"/>
+      </element>
+      <element xsi:type="archimate:Artifact" name="clickstream query" id="art-asa"/>
+      <element xsi:type="archimate:TechnologyService" name="Message queuing" id="ts-queue"/>
+      <element xsi:type="archimate:TechnologyService" name="Event streaming" id="ts-stream"/>
+    </folder>
+    <folder name="Data" id="f-data">
+      <element xsi:type="archimate:Node" name="Azure Cosmos DB" id="n-cosmos">
+        <property key="azure.resourceType" value="Microsoft.DocumentDB/databaseAccounts"/>
+        <property key="api" value="NoSQL"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Azure SQL Database" id="n-sql">
+        <property key="azure.resourceType" value="Microsoft.Sql/servers/databases"/>
+        <property key="azure.sku" value="Business Critical"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Azure Cache for Redis" id="n-redis">
+        <property key="azure.resourceType" value="Microsoft.Cache/redis"/>
+        <property key="azure.sku" value="Premium P1"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Data Lake Storage Gen2" id="n-adls">
+        <property key="azure.resourceType" value="Microsoft.Storage/storageAccounts"/>
+        <property key="azure.sku" value="Standard_ZRS"/>
+      </element>
+      <element xsi:type="archimate:TechnologyService" name="Document storage" id="ts-docdb"/>
+      <element xsi:type="archimate:TechnologyService" name="Relational storage" id="ts-sqldb"/>
+      <element xsi:type="archimate:TechnologyService" name="Session cache" id="ts-cache"/>
+    </folder>
+    <folder name="Security and operations" id="f-security-and-operations">
+      <element xsi:type="archimate:Node" name="Azure Key Vault" id="n-kv">
+        <property key="azure.resourceType" value="Microsoft.KeyVault/vaults"/>
+        <property key="azure.sku" value="Premium"/>
+      </element>
+      <element xsi:type="archimate:Node" name="Microsoft Entra ID" id="n-entra"/>
+      <element xsi:type="archimate:Node" name="Azure Monitor" id="n-monitor">
+        <documentation>Log Analytics workspace, managed Prometheus and Grafana.</documentation>
+      </element>
+      <element xsi:type="archimate:TechnologyService" name="Secret management" id="ts-secrets"/>
+      <element xsi:type="archimate:TechnologyService" name="Workload identity" id="ts-identity"/>
+      <element xsi:type="archimate:TechnologyService" name="Logs and metrics" id="ts-observe"/>
+    </folder>
+    <folder name="Baseline" id="f-baseline">
+      <element xsi:type="archimate:Node" name="VM scale set" id="n-vms">
+        <documentation>Today's hosting: two IIS VMs behind a load balancer.</documentation>
+      </element>
+    </folder>
+  </folder>
+  <folder name="Motivation" id="f-motivation" type="motivation">
+    <element xsi:type="archimate:Driver" name="Seasonal traffic peaks" id="drv-peaks">
+      <documentation>Black Friday traffic is 12 times the daily average.</documentation>
+    </element>
+    <element xsi:type="archimate:Driver" name="Faster feature delivery" id="drv-time"/>
+    <element xsi:type="archimate:Goal" name="Scale checkout on demand" id="goal-scale"/>
+    <element xsi:type="archimate:Goal" name="Decouple ordering from fulfilment" id="goal-decouple"/>
+    <element xsi:type="archimate:Goal" name="Release services independently" id="goal-release"/>
+    <element xsi:type="archimate:Principle" name="Prefer managed Azure services" id="prin-managed"/>
+    <element xsi:type="archimate:Requirement" name="99.95% availability for checkout" id="req-avail"/>
+    <element xsi:type="archimate:Requirement" name="Process orders asynchronously" id="req-async"/>
+    <element xsi:type="archimate:Requirement" name="No secrets in code or images" id="req-secrets"/>
+    <element xsi:type="archimate:Constraint" name="Customer data stays in the EU" id="con-eu"/>
+  </folder>
+  <folder name="Implementation &amp; Migration" id="f-implementation_migration" type="implementation_migration">
+    <element xsi:type="archimate:WorkPackage" name="Build the landing zone" id="wp-landing"/>
+    <element xsi:type="archimate:WorkPackage" name="Move checkout to AKS" id="wp-migrate"/>
+    <element xsi:type="archimate:WorkPackage" name="Introduce order messaging" id="wp-events"/>
+    <element xsi:type="archimate:Deliverable" name="Hub-spoke network and policies" id="del-landing"/>
+    <element xsi:type="archimate:Deliverable" name="Production AKS cluster" id="del-cluster"/>
+    <element xsi:type="archimate:Deliverable" name="Service Bus and Event Hubs namespaces" id="del-messaging"/>
+    <element xsi:type="archimate:Plateau" name="Baseline: monolith on VMs" id="pl-base"/>
+    <element xsi:type="archimate:Plateau" name="Target: services on AKS" id="pl-target"/>
+    <element xsi:type="archimate:Gap" name="VMs to AKS with messaging" id="gap"/>
+    <element xsi:type="archimate:ImplementationEvent" name="Checkout go-live" id="ie-golive">
+      <property key="date" value="2027-03-01"/>
+    </element>
+  </folder>
+  <folder name="Other" id="f-other" type="other">
+    <element xsi:type="archimate:Location" name="Azure West Europe" id="loc-weu">
+      <property key="region" value="westeurope"/>
+    </element>
+    <element xsi:type="archimate:Junction" id="j-orders"/>
+    <element xsi:type="archimate:Junction" id="j-golive"/>
+  </folder>
+  <folder name="Relations" id="f-relations" type="relations">
+    <element xsi:type="archimate:InfluenceRelationship" id="r-drv-peaks-goal-scale" source="drv-peaks" target="goal-scale" strength="++"/>
+    <element xsi:type="archimate:InfluenceRelationship" id="r-drv-peaks-goal-decouple" source="drv-peaks" target="goal-decouple" strength="+"/>
+    <element xsi:type="archimate:InfluenceRelationship" id="r-drv-time-goal-release" source="drv-time" target="goal-release" strength="+"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-req-avail-goal-scale" source="req-avail" target="goal-scale"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-req-async-goal-decouple" source="req-async" target="goal-decouple"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-prin-managed-goal-release" source="prin-managed" target="goal-release"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-req-secrets-prin-managed" source="req-secrets" target="prin-managed"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-cap-ordering-goal-scale" source="cap-ordering" target="goal-scale"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-cap-fulfil-goal-decouple" source="cap-fulfil" target="goal-decouple"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-con-eu-loc-weu" source="con-eu" target="loc-weu"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-bp-place-cap-ordering" source="bp-place" target="cap-ordering"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-bp-fulfil-cap-fulfil" source="bp-fulfil" target="cap-fulfil"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-ac-analytics-cap-insight" source="ac-analytics" target="cap-insight"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-aks-req-avail" source="n-aks" target="req-avail"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-sb-req-async" source="n-sb" target="req-async"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-kv-req-secrets" source="n-kv" target="req-secrets"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-act-customer-role-shopper" source="act-customer" target="role-shopper"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-bsvc-shop-role-shopper" source="bsvc-shop" target="role-shopper"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-bsvc-tracking-role-shopper" source="bsvc-tracking" target="role-shopper"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-role-shopper-bp-place" source="role-shopper" target="bp-place"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-bp-place-bsvc-shop" source="bp-place" target="bsvc-shop"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-bp-fulfil-bsvc-tracking" source="bp-fulfil" target="bsvc-tracking"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-bp-place-bev-placed" source="bp-place" target="bev-placed"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-bev-placed-bp-fulfil" source="bev-placed" target="bp-fulfil"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-act-warehouse-bp-fulfil" source="act-warehouse" target="bp-fulfil"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-bp-place-bo-order" source="bp-place" target="bo-order"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-bp-fulfil-bo-order" source="bp-fulfil" target="bo-order" accessType="3"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-do-order-bo-order" source="do-order" target="bo-order"/>
+    <element xsi:type="archimate:CompositionRelationship" id="r-ac-storefront-ai-web" source="ac-storefront" target="ai-web"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ai-web-role-shopper" source="ai-web" target="role-shopper"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-ac-catalog-ai-api" source="ac-catalog" target="ai-api"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-ac-basket-ai-api" source="ac-basket" target="ai-api"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-ac-order-ai-api" source="ac-order" target="ai-api"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ai-api-ac-storefront" source="ai-api" target="ac-storefront"/>
+    <element xsi:type="archimate:ServingRelationship" name="basket contents" id="r-ac-basket-ac-order" source="ac-basket" target="ac-order"/>
+    <element xsi:type="archimate:ServingRelationship" name="card payment" id="r-ac-payment-ac-order" source="ac-payment" target="ac-order"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ac-catalog-as-catalog" source="ac-catalog" target="as-catalog"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ac-order-as-checkout" source="ac-order" target="as-checkout"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ac-order-as-status" source="ac-order" target="as-status"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-as-catalog-bp-place" source="as-catalog" target="bp-place"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-as-checkout-bp-place" source="as-checkout" target="bp-place"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-as-status-bp-fulfil" source="as-status" target="bp-fulfil"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac-catalog-do-product" source="ac-catalog" target="do-product" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac-basket-do-basket" source="ac-basket" target="do-basket" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac-order-do-order" source="ac-order" target="do-order"/>
+    <element xsi:type="archimate:AccessRelationship" name="publish" id="r-ac-order-do-ordermsg" source="ac-order" target="do-ordermsg"/>
+    <element xsi:type="archimate:AccessRelationship" name="consume" id="r-ac-fulfil-do-ordermsg" source="ac-fulfil" target="do-ordermsg" accessType="1"/>
+    <element xsi:type="archimate:AccessRelationship" name="consume" id="r-ac-notify-do-ordermsg" source="ac-notify" target="do-ordermsg" accessType="1"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac-storefront-do-click" source="ac-storefront" target="do-click"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ac-analytics-do-click" source="ac-analytics" target="do-click" accessType="1"/>
+    <element xsi:type="archimate:FlowRelationship" name="orders queue" id="r-ac-order-ac-fulfil" source="ac-order" target="ac-fulfil"/>
+    <element xsi:type="archimate:FlowRelationship" name="order-events topic" id="r-ac-order-ac-notify" source="ac-order" target="ac-notify"/>
+    <element xsi:type="archimate:FlowRelationship" name="clickstream" id="r-ac-storefront-ac-analytics" source="ac-storefront" target="ac-analytics"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-ac-order-ap-submit" source="ac-order" target="ap-submit"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-ac-fulfil-ap-ship" source="ac-fulfil" target="ap-ship"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-ac-notify-ap-notify" source="ac-notify" target="ap-notify"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-ap-submit-as-checkout" source="ap-submit" target="as-checkout"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-ap-submit-aev-placed" source="ap-submit" target="aev-placed"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-aev-placed-j-orders" source="aev-placed" target="j-orders"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-j-orders-ap-ship" source="j-orders" target="ap-ship"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-j-orders-ap-notify" source="j-orders" target="ap-notify"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ap-submit-do-ordermsg" source="ap-submit" target="do-ordermsg"/>
+    <element xsi:type="archimate:AccessRelationship" id="r-ap-ship-do-order" source="ap-ship" target="do-order" accessType="3"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-aks" source="loc-weu" target="n-aks"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-sb" source="loc-weu" target="n-sb"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-eh" source="loc-weu" target="n-eh"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-asa" source="loc-weu" target="n-asa"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-adls" source="loc-weu" target="n-adls"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-cosmos" source="loc-weu" target="n-cosmos"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-sql" source="loc-weu" target="n-sql"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-redis" source="loc-weu" target="n-redis"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-kv" source="loc-weu" target="n-kv"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-acr" source="loc-weu" target="n-acr"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-func" source="loc-weu" target="n-func"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-monitor" source="loc-weu" target="n-monitor"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-n-appgw" source="loc-weu" target="n-appgw"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-net-hub" source="loc-weu" target="net-hub"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-loc-weu-net-spoke" source="loc-weu" target="net-spoke"/>
+    <element xsi:type="archimate:CompositionRelationship" id="r-n-aks-n-sysp" source="n-aks" target="n-sysp"/>
+    <element xsi:type="archimate:CompositionRelationship" id="r-n-aks-n-userp" source="n-aks" target="n-userp"/>
+    <element xsi:type="archimate:CompositionRelationship" id="r-n-aks-ss-k8s" source="n-aks" target="ss-k8s"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-sysp-ss-agic" source="n-sysp" target="ss-agic"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-sysp-ss-keda" source="n-sysp" target="ss-keda"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-sysp-ss-csi" source="n-sysp" target="ss-csi"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-userp-art-img-storefront" source="n-userp" target="art-img-storefront"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-art-img-storefront-ac-storefront" source="art-img-storefront" target="ac-storefront"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-art-helm-art-img-storefront" source="art-helm" target="art-img-storefront"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-userp-art-img-catalog" source="n-userp" target="art-img-catalog"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-art-img-catalog-ac-catalog" source="art-img-catalog" target="ac-catalog"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-art-helm-art-img-catalog" source="art-helm" target="art-img-catalog"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-userp-art-img-basket" source="n-userp" target="art-img-basket"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-art-img-basket-ac-basket" source="art-img-basket" target="ac-basket"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-art-helm-art-img-basket" source="art-helm" target="art-img-basket"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-userp-art-img-order" source="n-userp" target="art-img-order"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-art-img-order-ac-order" source="art-img-order" target="ac-order"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-art-helm-art-img-order" source="art-helm" target="art-img-order"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-userp-art-img-payment" source="n-userp" target="art-img-payment"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-art-img-payment-ac-payment" source="art-img-payment" target="ac-payment"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-art-helm-art-img-payment" source="art-helm" target="art-img-payment"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-userp-art-img-fulfil" source="n-userp" target="art-img-fulfil"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-art-img-fulfil-ac-fulfil" source="art-img-fulfil" target="ac-fulfil"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-art-helm-art-img-fulfil" source="art-helm" target="art-img-fulfil"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-userp-art-helm" source="n-userp" target="art-helm"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-func-art-func" source="n-func" target="art-func"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-art-func-ac-notify" source="art-func" target="ac-notify"/>
+    <element xsi:type="archimate:AssignmentRelationship" id="r-n-asa-art-asa" source="n-asa" target="art-asa"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-art-asa-ac-analytics" source="art-asa" target="ac-analytics"/>
+    <element xsi:type="archimate:AssociationRelationship" name="peering" id="r-net-hub-net-spoke" source="net-hub" target="net-spoke"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-net-spoke-n-aks" source="net-spoke" target="n-aks"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-net-spoke-n-appgw" source="net-spoke" target="n-appgw"/>
+    <element xsi:type="archimate:AssociationRelationship" name="private endpoint" id="r-net-spoke-n-sb" source="net-spoke" target="n-sb"/>
+    <element xsi:type="archimate:AssociationRelationship" name="private endpoint" id="r-net-spoke-n-eh" source="net-spoke" target="n-eh"/>
+    <element xsi:type="archimate:AssociationRelationship" name="private endpoint" id="r-net-spoke-n-cosmos" source="net-spoke" target="n-cosmos"/>
+    <element xsi:type="archimate:AssociationRelationship" name="private endpoint" id="r-net-spoke-n-sql" source="net-spoke" target="n-sql"/>
+    <element xsi:type="archimate:AssociationRelationship" name="private endpoint" id="r-net-spoke-n-redis" source="net-spoke" target="n-redis"/>
+    <element xsi:type="archimate:AssociationRelationship" name="private endpoint" id="r-net-spoke-n-kv" source="net-spoke" target="n-kv"/>
+    <element xsi:type="archimate:AssociationRelationship" name="private endpoint" id="r-net-spoke-n-acr" source="net-spoke" target="n-acr"/>
+    <element xsi:type="archimate:FlowRelationship" name="HTTPS" id="r-n-frontdoor-n-appgw" source="n-frontdoor" target="n-appgw"/>
+    <element xsi:type="archimate:AssociationRelationship" name="configures" id="r-ss-agic-n-appgw" source="ss-agic" target="n-appgw"/>
+    <element xsi:type="archimate:AssociationRelationship" name="scales on queue length" id="r-ss-keda-n-sb" source="ss-keda" target="n-sb"/>
+    <element xsi:type="archimate:ServingRelationship" name="image pull" id="r-n-acr-n-aks" source="n-acr" target="n-aks"/>
+    <element xsi:type="archimate:FlowRelationship" name="clickstream" id="r-n-eh-n-asa" source="n-eh" target="n-asa"/>
+    <element xsi:type="archimate:FlowRelationship" name="aggregates" id="r-n-asa-n-adls" source="n-asa" target="n-adls"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-appgw-ts-ingress" source="n-appgw" target="ts-ingress"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-aks-ts-containers" source="n-aks" target="ts-containers"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-sb-ts-queue" source="n-sb" target="ts-queue"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-eh-ts-stream" source="n-eh" target="ts-stream"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-cosmos-ts-docdb" source="n-cosmos" target="ts-docdb"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-sql-ts-sqldb" source="n-sql" target="ts-sqldb"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-redis-ts-cache" source="n-redis" target="ts-cache"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-kv-ts-secrets" source="n-kv" target="ts-secrets"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-entra-ts-identity" source="n-entra" target="ts-identity"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-n-monitor-ts-observe" source="n-monitor" target="ts-observe"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-ingress-ac-storefront" source="ts-ingress" target="ac-storefront"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-containers-ac-storefront" source="ts-containers" target="ac-storefront"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-containers-ac-catalog" source="ts-containers" target="ac-catalog"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-containers-ac-basket" source="ts-containers" target="ac-basket"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-containers-ac-order" source="ts-containers" target="ac-order"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-containers-ac-payment" source="ts-containers" target="ac-payment"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-containers-ac-fulfil" source="ts-containers" target="ac-fulfil"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-queue-ac-order" source="ts-queue" target="ac-order"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-queue-ac-fulfil" source="ts-queue" target="ac-fulfil"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-queue-ac-notify" source="ts-queue" target="ac-notify"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-stream-ac-storefront" source="ts-stream" target="ac-storefront"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-stream-ac-analytics" source="ts-stream" target="ac-analytics"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-docdb-ac-catalog" source="ts-docdb" target="ac-catalog"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-docdb-ac-basket" source="ts-docdb" target="ac-basket"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-sqldb-ac-order" source="ts-sqldb" target="ac-order"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-sqldb-ac-payment" source="ts-sqldb" target="ac-payment"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-cache-ac-basket" source="ts-cache" target="ac-basket"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-secrets-n-aks" source="ts-secrets" target="n-aks"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-identity-n-aks" source="ts-identity" target="n-aks"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-observe-n-aks" source="ts-observe" target="n-aks"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-ts-observe-n-func" source="ts-observe" target="n-func"/>
+    <element xsi:type="archimate:ServingRelationship" id="r-n-vms-ac-monolith" source="n-vms" target="ac-monolith"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-wp-landing-del-landing" source="wp-landing" target="del-landing"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-wp-migrate-del-cluster" source="wp-migrate" target="del-cluster"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-wp-events-del-messaging" source="wp-events" target="del-messaging"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-wp-landing-wp-migrate" source="wp-landing" target="wp-migrate"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-wp-landing-wp-events" source="wp-landing" target="wp-events"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-wp-migrate-j-golive" source="wp-migrate" target="j-golive"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-wp-events-j-golive" source="wp-events" target="j-golive"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-j-golive-ie-golive" source="j-golive" target="ie-golive"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-del-landing-net-hub" source="del-landing" target="net-hub"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-del-landing-net-spoke" source="del-landing" target="net-spoke"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-del-cluster-n-aks" source="del-cluster" target="n-aks"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-del-messaging-n-sb" source="del-messaging" target="n-sb"/>
+    <element xsi:type="archimate:RealizationRelationship" id="r-del-messaging-n-eh" source="del-messaging" target="n-eh"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-pl-base-ac-monolith" source="pl-base" target="ac-monolith"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-pl-base-n-vms" source="pl-base" target="n-vms"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-pl-target-n-aks" source="pl-target" target="n-aks"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-pl-target-n-sb" source="pl-target" target="n-sb"/>
+    <element xsi:type="archimate:AggregationRelationship" id="r-pl-target-n-eh" source="pl-target" target="n-eh"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="r-pl-base-pl-target" source="pl-base" target="pl-target"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-gap-pl-base" source="gap" target="pl-base"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-gap-pl-target" source="gap" target="pl-target"/>
+    <element xsi:type="archimate:AssociationRelationship" id="r-ie-golive-pl-target" source="ie-golive" target="pl-target"/>
+  </folder>
+  <folder name="Views" id="f-diagrams" type="diagrams">
+    <folder name="Deployment" id="f-views-deployment">
+      <element xsi:type="archimate:ArchimateDiagramModel" name="AKS deployment" id="v-deploy" viewpoint="technology">
+        <documentation>Nested: region, spoke network, cluster, node pools, then what runs on each pool.</documentation>
+        <child xsi:type="archimate:DiagramObject" id="d5-n-frontdoor" archimateElement="n-frontdoor">
+          <bounds x="448" y="24" width="220" height="60"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c5-n-frontdoor-n-appgw" source="d5-n-frontdoor" target="d5-n-appgw" archimateRelationship="r-n-frontdoor-n-appgw"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d5-n-entra" archimateElement="n-entra">
+          <bounds x="934" y="24" width="170" height="60"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d5-loc-weu" archimateElement="loc-weu">
+          <bounds x="24" y="124" width="1104" height="644"/>
+          <child xsi:type="archimate:DiagramObject" id="d5-net-hub" archimateElement="net-hub">
+            <bounds x="24" y="36" width="220" height="60"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c5-net-hub-net-spoke" source="d5-net-hub" target="d5-net-spoke" archimateRelationship="r-net-hub-net-spoke"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-net-spoke" targetConnections="c5-net-hub-net-spoke" archimateElement="net-spoke">
+            <bounds x="24" y="130" width="650" height="490"/>
+            <child xsi:type="archimate:DiagramObject" id="d5-n-appgw" targetConnections="c5-n-frontdoor-n-appgw c5-ss-agic-n-appgw" archimateElement="n-appgw">
+              <bounds x="400" y="36" width="220" height="60"/>
+            </child>
+            <child xsi:type="archimate:DiagramObject" id="d5-n-aks" targetConnections="c5-n-acr-n-aks" archimateElement="n-aks">
+              <bounds x="24" y="130" width="602" height="336"/>
+              <child xsi:type="archimate:DiagramObject" id="d5-n-userp" archimateElement="n-userp">
+                <bounds x="16" y="36" width="286" height="280"/>
+                <child xsi:type="archimate:DiagramObject" id="d5-art-img-storefront" archimateElement="art-img-storefront">
+                  <bounds x="12" y="36" width="126" height="45"/>
+                </child>
+                <child xsi:type="archimate:DiagramObject" id="d5-art-img-catalog" archimateElement="art-img-catalog">
+                  <bounds x="148" y="36" width="126" height="45"/>
+                </child>
+                <child xsi:type="archimate:DiagramObject" id="d5-art-img-basket" archimateElement="art-img-basket">
+                  <bounds x="12" y="92" width="126" height="45"/>
+                </child>
+                <child xsi:type="archimate:DiagramObject" id="d5-art-img-order" archimateElement="art-img-order">
+                  <bounds x="148" y="92" width="126" height="45"/>
+                </child>
+                <child xsi:type="archimate:DiagramObject" id="d5-art-img-payment" archimateElement="art-img-payment">
+                  <bounds x="12" y="148" width="126" height="45"/>
+                </child>
+                <child xsi:type="archimate:DiagramObject" id="d5-art-img-fulfil" archimateElement="art-img-fulfil">
+                  <bounds x="148" y="148" width="126" height="45"/>
+                </child>
+                <child xsi:type="archimate:DiagramObject" id="d5-art-helm" archimateElement="art-helm">
+                  <bounds x="12" y="212" width="262" height="45"/>
+                </child>
+              </child>
+              <child xsi:type="archimate:DiagramObject" id="d5-n-sysp" archimateElement="n-sysp">
+                <bounds x="318" y="36" width="268" height="206"/>
+                <child xsi:type="archimate:DiagramObject" id="d5-ss-agic" archimateElement="ss-agic">
+                  <bounds x="12" y="36" width="242" height="45"/>
+                  <sourceConnection xsi:type="archimate:Connection" id="c5-ss-agic-n-appgw" source="d5-ss-agic" target="d5-n-appgw" archimateRelationship="r-ss-agic-n-appgw"/>
+                </child>
+                <child xsi:type="archimate:DiagramObject" id="d5-ss-keda" archimateElement="ss-keda">
+                  <bounds x="12" y="90" width="242" height="45"/>
+                  <sourceConnection xsi:type="archimate:Connection" id="c5-ss-keda-n-sb" source="d5-ss-keda" target="d5-n-sb" archimateRelationship="r-ss-keda-n-sb"/>
+                </child>
+                <child xsi:type="archimate:DiagramObject" id="d5-ss-csi" archimateElement="ss-csi">
+                  <bounds x="12" y="144" width="242" height="45"/>
+                </child>
+              </child>
+              <child xsi:type="archimate:DiagramObject" id="d5-ss-k8s" archimateElement="ss-k8s">
+                <bounds x="318" y="258" width="268" height="55"/>
+              </child>
+            </child>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-acr" archimateElement="n-acr">
+            <bounds x="710" y="36" width="170" height="60"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c5-n-acr-n-aks" source="d5-n-acr" target="d5-n-aks" archimateRelationship="r-n-acr-n-aks"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-func" archimateElement="n-func">
+            <bounds x="910" y="36" width="170" height="60"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-sb" targetConnections="c5-ss-keda-n-sb" archimateElement="n-sb">
+            <bounds x="710" y="132" width="170" height="60"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-eh" archimateElement="n-eh">
+            <bounds x="910" y="132" width="170" height="60"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c5-n-eh-n-asa" source="d5-n-eh" target="d5-n-asa" archimateRelationship="r-n-eh-n-asa"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-cosmos" archimateElement="n-cosmos">
+            <bounds x="710" y="228" width="170" height="60"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-asa" targetConnections="c5-n-eh-n-asa" archimateElement="n-asa">
+            <bounds x="910" y="228" width="170" height="60"/>
+            <sourceConnection xsi:type="archimate:Connection" id="c5-n-asa-n-adls" source="d5-n-asa" target="d5-n-adls" archimateRelationship="r-n-asa-n-adls"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-sql" archimateElement="n-sql">
+            <bounds x="710" y="324" width="170" height="60"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-adls" targetConnections="c5-n-asa-n-adls" archimateElement="n-adls">
+            <bounds x="910" y="324" width="170" height="60"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-redis" archimateElement="n-redis">
+            <bounds x="710" y="420" width="170" height="60"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-monitor" archimateElement="n-monitor">
+            <bounds x="910" y="420" width="170" height="60"/>
+          </child>
+          <child xsi:type="archimate:DiagramObject" id="d5-n-kv" archimateElement="n-kv">
+            <bounds x="710" y="516" width="170" height="60"/>
+          </child>
+        </child>
+      </element>
+      <element xsi:type="archimate:ArchimateDiagramModel" name="Messaging and events" id="v-messaging" viewpoint="technology_usage">
+        <documentation>Service Bus carries orders between services; Event Hubs carries the clickstream to analytics.</documentation>
+        <child xsi:type="archimate:DiagramObject" id="d6-ac-order" targetConnections="c6-ts-queue-ac-order" archimateElement="ac-order">
+          <bounds x="24" y="24" width="120" height="55"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-ac-fulfil" targetConnections="c6-ts-queue-ac-fulfil" archimateElement="ac-fulfil">
+          <bounds x="224" y="24" width="140" height="55"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-ac-notify" targetConnections="c6-art-func-ac-notify c6-ts-queue-ac-notify" archimateElement="ac-notify">
+          <bounds x="424" y="24" width="150" height="55"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-ac-storefront" targetConnections="c6-ts-stream-ac-storefront" archimateElement="ac-storefront">
+          <bounds x="644" y="24" width="140" height="55"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-ac-analytics" targetConnections="c6-art-asa-ac-analytics c6-ts-stream-ac-analytics" archimateElement="ac-analytics">
+          <bounds x="844" y="24" width="150" height="55"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-ts-queue" targetConnections="c6-n-sb-ts-queue" archimateElement="ts-queue">
+          <bounds x="224" y="164" width="140" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-ts-queue-ac-order" source="d6-ts-queue" target="d6-ac-order" archimateRelationship="r-ts-queue-ac-order"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-ts-queue-ac-fulfil" source="d6-ts-queue" target="d6-ac-fulfil" archimateRelationship="r-ts-queue-ac-fulfil"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-ts-queue-ac-notify" source="d6-ts-queue" target="d6-ac-notify" archimateRelationship="r-ts-queue-ac-notify"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-art-func" targetConnections="c6-n-func-art-func" archimateElement="art-func">
+          <bounds x="424" y="164" width="150" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-art-func-ac-notify" source="d6-art-func" target="d6-ac-notify" archimateRelationship="r-art-func-ac-notify"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-ts-stream" targetConnections="c6-n-eh-ts-stream" archimateElement="ts-stream">
+          <bounds x="644" y="164" width="140" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-ts-stream-ac-storefront" source="d6-ts-stream" target="d6-ac-storefront" archimateRelationship="r-ts-stream-ac-storefront"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-ts-stream-ac-analytics" source="d6-ts-stream" target="d6-ac-analytics" archimateRelationship="r-ts-stream-ac-analytics"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-art-asa" targetConnections="c6-n-asa-art-asa" archimateElement="art-asa">
+          <bounds x="844" y="164" width="150" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-art-asa-ac-analytics" source="d6-art-asa" target="d6-ac-analytics" archimateRelationship="r-art-asa-ac-analytics"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-n-sb" targetConnections="c6-ss-keda-n-sb" archimateElement="n-sb">
+          <bounds x="124" y="304" width="170" height="60"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-n-sb-ts-queue" source="d6-n-sb" target="d6-ts-queue" archimateRelationship="r-n-sb-ts-queue"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-ss-keda" archimateElement="ss-keda">
+          <bounds x="334" y="304" width="120" height="60"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-ss-keda-n-sb" source="d6-ss-keda" target="d6-n-sb" archimateRelationship="r-ss-keda-n-sb"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-n-func" archimateElement="n-func">
+          <bounds x="494" y="304" width="140" height="60"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-n-func-art-func" source="d6-n-func" target="d6-art-func" archimateRelationship="r-n-func-art-func"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-n-eh" archimateElement="n-eh">
+          <bounds x="674" y="304" width="140" height="60"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-n-eh-n-asa" source="d6-n-eh" target="d6-n-asa" archimateRelationship="r-n-eh-n-asa"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-n-eh-ts-stream" source="d6-n-eh" target="d6-ts-stream" archimateRelationship="r-n-eh-ts-stream"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-n-asa" targetConnections="c6-n-eh-n-asa" archimateElement="n-asa">
+          <bounds x="844" y="304" width="150" height="60"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-n-asa-art-asa" source="d6-n-asa" target="d6-art-asa" archimateRelationship="r-n-asa-art-asa"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c6-n-asa-n-adls" source="d6-n-asa" target="d6-n-adls" archimateRelationship="r-n-asa-n-adls"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d6-n-adls" targetConnections="c6-n-asa-n-adls" archimateElement="n-adls">
+          <bounds x="844" y="434" width="150" height="60"/>
+        </child>
+        <child xsi:type="archimate:Note" id="d6-16" textAlignment="1">
+          <bounds x="24" y="424" width="420" height="70"/>
+          <content>Queue &quot;orders&quot;: one consumer, sessions off, dead-lettering on.
+Topic &quot;order-events&quot;: one subscription per consumer.</content>
+        </child>
+      </element>
+    </folder>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Motivation and strategy" id="v-motivation" viewpoint="goal_realization">
+      <documentation>Why the shop moves to AKS, and the constraints it has to meet.</documentation>
+      <child xsi:type="archimate:DiagramObject" id="d1-drv-peaks" archimateElement="drv-peaks">
+        <bounds x="114" y="24" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-drv-peaks-goal-scale" source="d1-drv-peaks" target="d1-goal-scale" archimateRelationship="r-drv-peaks-goal-scale"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-drv-peaks-goal-decouple" source="d1-drv-peaks" target="d1-goal-decouple" archimateRelationship="r-drv-peaks-goal-decouple"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-drv-time" archimateElement="drv-time">
+        <bounds x="474" y="24" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-drv-time-goal-release" source="d1-drv-time" target="d1-goal-release" archimateRelationship="r-drv-time-goal-release"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-goal-scale" targetConnections="c1-drv-peaks-goal-scale c1-req-avail-goal-scale c1-cap-ordering-goal-scale" archimateElement="goal-scale">
+        <bounds x="24" y="144" width="170" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-goal-decouple" targetConnections="c1-drv-peaks-goal-decouple c1-req-async-goal-decouple c1-cap-fulfil-goal-decouple" archimateElement="goal-decouple">
+        <bounds x="234" y="144" width="170" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-goal-release" targetConnections="c1-drv-time-goal-release c1-prin-managed-goal-release" archimateElement="goal-release">
+        <bounds x="444" y="144" width="170" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-req-avail" archimateElement="req-avail">
+        <bounds x="24" y="264" width="170" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-req-avail-goal-scale" source="d1-req-avail" target="d1-goal-scale" archimateRelationship="r-req-avail-goal-scale"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-req-async" archimateElement="req-async">
+        <bounds x="234" y="264" width="170" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-req-async-goal-decouple" source="d1-req-async" target="d1-goal-decouple" archimateRelationship="r-req-async-goal-decouple"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-prin-managed" targetConnections="c1-req-secrets-prin-managed" archimateElement="prin-managed">
+        <bounds x="444" y="264" width="170" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-prin-managed-goal-release" source="d1-prin-managed" target="d1-goal-release" archimateRelationship="r-prin-managed-goal-release"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-req-secrets" archimateElement="req-secrets">
+        <bounds x="444" y="384" width="170" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-req-secrets-prin-managed" source="d1-req-secrets" target="d1-prin-managed" archimateRelationship="r-req-secrets-prin-managed"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-con-eu" archimateElement="con-eu">
+        <bounds x="654" y="264" width="170" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-con-eu-loc-weu" source="d1-con-eu" target="d1-loc-weu" archimateRelationship="r-con-eu-loc-weu"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-cap-ordering" archimateElement="cap-ordering">
+        <bounds x="24" y="384" width="170" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-cap-ordering-goal-scale" source="d1-cap-ordering" target="d1-goal-scale" archimateRelationship="r-cap-ordering-goal-scale"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-cap-fulfil" archimateElement="cap-fulfil">
+        <bounds x="234" y="384" width="170" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c1-cap-fulfil-goal-decouple" source="d1-cap-fulfil" target="d1-goal-decouple" archimateRelationship="r-cap-fulfil-goal-decouple"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-cap-insight" archimateElement="cap-insight">
+        <bounds x="654" y="144" width="170" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d1-loc-weu" targetConnections="c1-con-eu-loc-weu" archimateElement="loc-weu">
+        <bounds x="654" y="384" width="170" height="55"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Business context" id="v-business" viewpoint="business_process_cooperation">
+      <child xsi:type="archimate:DiagramObject" id="d2-act-customer" archimateElement="act-customer">
+        <bounds x="24" y="24" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-act-customer-role-shopper" source="d2-act-customer" target="d2-role-shopper" archimateRelationship="r-act-customer-role-shopper"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-role-shopper" targetConnections="c2-act-customer-role-shopper c2-bsvc-shop-role-shopper c2-ai-web-role-shopper" archimateElement="role-shopper">
+        <bounds x="204" y="24" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-role-shopper-bp-place" source="d2-role-shopper" target="d2-bp-place" archimateRelationship="r-role-shopper-bp-place"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-bsvc-shop" targetConnections="c2-bp-place-bsvc-shop" archimateElement="bsvc-shop">
+        <bounds x="384" y="24" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-bsvc-shop-role-shopper" source="d2-bsvc-shop" target="d2-role-shopper" archimateRelationship="r-bsvc-shop-role-shopper"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-bsvc-tracking" targetConnections="c2-bp-fulfil-bsvc-tracking" archimateElement="bsvc-tracking">
+        <bounds x="564" y="24" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-bp-place" targetConnections="c2-role-shopper-bp-place c2-as-catalog-bp-place c2-as-checkout-bp-place" archimateElement="bp-place">
+        <bounds x="204" y="164" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-bp-place-bsvc-shop" source="d2-bp-place" target="d2-bsvc-shop" archimateRelationship="r-bp-place-bsvc-shop"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-bp-place-bev-placed" source="d2-bp-place" target="d2-bev-placed" archimateRelationship="r-bp-place-bev-placed"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-bp-place-bo-order" source="d2-bp-place" target="d2-bo-order" archimateRelationship="r-bp-place-bo-order"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-bev-placed" targetConnections="c2-bp-place-bev-placed" archimateElement="bev-placed">
+        <bounds x="384" y="164" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-bev-placed-bp-fulfil" source="d2-bev-placed" target="d2-bp-fulfil" archimateRelationship="r-bev-placed-bp-fulfil"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-bp-fulfil" targetConnections="c2-bev-placed-bp-fulfil c2-act-warehouse-bp-fulfil c2-as-status-bp-fulfil" archimateElement="bp-fulfil">
+        <bounds x="564" y="164" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-bp-fulfil-bsvc-tracking" source="d2-bp-fulfil" target="d2-bsvc-tracking" archimateRelationship="r-bp-fulfil-bsvc-tracking"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-bp-fulfil-bo-order" source="d2-bp-fulfil" target="d2-bo-order" archimateRelationship="r-bp-fulfil-bo-order"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-act-warehouse" archimateElement="act-warehouse">
+        <bounds x="744" y="164" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-act-warehouse-bp-fulfil" source="d2-act-warehouse" target="d2-bp-fulfil" archimateRelationship="r-act-warehouse-bp-fulfil"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-bo-order" targetConnections="c2-bp-place-bo-order c2-bp-fulfil-bo-order c2-do-order-bo-order" archimateElement="bo-order">
+        <bounds x="384" y="304" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-ai-web" archimateElement="ai-web">
+        <bounds x="24" y="304" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-ai-web-role-shopper" source="d2-ai-web" target="d2-role-shopper" archimateRelationship="r-ai-web-role-shopper"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-as-catalog" archimateElement="as-catalog">
+        <bounds x="114" y="444" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-as-catalog-bp-place" source="d2-as-catalog" target="d2-bp-place" archimateRelationship="r-as-catalog-bp-place"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-as-checkout" archimateElement="as-checkout">
+        <bounds x="294" y="444" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-as-checkout-bp-place" source="d2-as-checkout" target="d2-bp-place" archimateRelationship="r-as-checkout-bp-place"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-as-status" archimateElement="as-status">
+        <bounds x="564" y="444" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-as-status-bp-fulfil" source="d2-as-status" target="d2-bp-fulfil" archimateRelationship="r-as-status-bp-fulfil"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d2-do-order" archimateElement="do-order">
+        <bounds x="744" y="304" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c2-do-order-bo-order" source="d2-do-order" target="d2-bo-order" archimateRelationship="r-do-order-bo-order"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Application cooperation" id="v-app" viewpoint="application_cooperation">
+      <documentation>The services, the APIs between them and the data each one owns.</documentation>
+      <child xsi:type="archimate:DiagramObject" id="d3-ai-web" targetConnections="c3-ac-storefront-ai-web" archimateElement="ai-web">
+        <bounds x="24" y="24" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ac-storefront" targetConnections="c3-ai-api-ac-storefront" archimateElement="ac-storefront">
+        <bounds x="204" y="24" width="140" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-storefront-ai-web" source="d3-ac-storefront" target="d3-ai-web" archimateRelationship="r-ac-storefront-ai-web"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-storefront-do-click" source="d3-ac-storefront" target="d3-do-click" archimateRelationship="r-ac-storefront-do-click"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-storefront-ac-analytics" source="d3-ac-storefront" target="d3-ac-analytics" archimateRelationship="r-ac-storefront-ac-analytics"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-do-click" targetConnections="c3-ac-storefront-do-click c3-ac-analytics-do-click" archimateElement="do-click">
+        <bounds x="444" y="164" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ac-analytics" targetConnections="c3-ac-storefront-ac-analytics" archimateElement="ac-analytics">
+        <bounds x="744" y="24" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-analytics-do-click" source="d3-ac-analytics" target="d3-do-click" archimateRelationship="r-ac-analytics-do-click"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ai-api" targetConnections="c3-ac-catalog-ai-api c3-ac-basket-ai-api c3-ac-order-ai-api" archimateElement="ai-api">
+        <bounds x="204" y="164" width="140" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ai-api-ac-storefront" source="d3-ai-api" target="d3-ac-storefront" archimateRelationship="r-ai-api-ac-storefront"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ac-payment" archimateElement="ac-payment">
+        <bounds x="744" y="164" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-payment-ac-order" source="d3-ac-payment" target="d3-ac-order" archimateRelationship="r-ac-payment-ac-order"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ac-catalog" archimateElement="ac-catalog">
+        <bounds x="24" y="304" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-catalog-ai-api" source="d3-ac-catalog" target="d3-ai-api" archimateRelationship="r-ac-catalog-ai-api"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-catalog-do-product" source="d3-ac-catalog" target="d3-do-product" archimateRelationship="r-ac-catalog-do-product"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ac-basket" archimateElement="ac-basket">
+        <bounds x="204" y="304" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-basket-ai-api" source="d3-ac-basket" target="d3-ai-api" archimateRelationship="r-ac-basket-ai-api"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-basket-ac-order" source="d3-ac-basket" target="d3-ac-order" archimateRelationship="r-ac-basket-ac-order"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-basket-do-basket" source="d3-ac-basket" target="d3-do-basket" archimateRelationship="r-ac-basket-do-basket"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ac-order" targetConnections="c3-ac-basket-ac-order c3-ac-payment-ac-order" archimateElement="ac-order">
+        <bounds x="384" y="304" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-order-ai-api" source="d3-ac-order" target="d3-ai-api" archimateRelationship="r-ac-order-ai-api"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-order-do-order" source="d3-ac-order" target="d3-do-order" archimateRelationship="r-ac-order-do-order"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-order-do-ordermsg" source="d3-ac-order" target="d3-do-ordermsg" archimateRelationship="r-ac-order-do-ordermsg"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-order-ac-fulfil" source="d3-ac-order" target="d3-ac-fulfil" archimateRelationship="r-ac-order-ac-fulfil"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-order-ac-notify" source="d3-ac-order" target="d3-ac-notify" archimateRelationship="r-ac-order-ac-notify"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ac-fulfil" targetConnections="c3-ac-order-ac-fulfil" archimateElement="ac-fulfil">
+        <bounds x="744" y="304" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-fulfil-do-ordermsg" source="d3-ac-fulfil" target="d3-do-ordermsg" archimateRelationship="r-ac-fulfil-do-ordermsg"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-do-product" targetConnections="c3-ac-catalog-do-product" archimateElement="do-product">
+        <bounds x="24" y="444" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-do-basket" targetConnections="c3-ac-basket-do-basket" archimateElement="do-basket">
+        <bounds x="204" y="444" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-do-order" targetConnections="c3-ac-order-do-order" archimateElement="do-order">
+        <bounds x="384" y="444" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-do-ordermsg" targetConnections="c3-ac-order-do-ordermsg c3-ac-fulfil-do-ordermsg c3-ac-notify-do-ordermsg" archimateElement="do-ordermsg">
+        <bounds x="564" y="584" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d3-ac-notify" targetConnections="c3-ac-order-ac-notify" archimateElement="ac-notify">
+        <bounds x="744" y="444" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c3-ac-notify-do-ordermsg" source="d3-ac-notify" target="d3-do-ordermsg" archimateRelationship="r-ac-notify-do-ordermsg"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Order flow" id="v-orderflow">
+      <documentation>An order is stored, published once and consumed by two subscribers.</documentation>
+      <child xsi:type="archimate:DiagramObject" id="d4-ac-order" archimateElement="ac-order">
+        <bounds x="24" y="24" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-ac-order-ap-submit" source="d4-ac-order" target="d4-ap-submit" archimateRelationship="r-ac-order-ap-submit"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-ac-fulfil" archimateElement="ac-fulfil">
+        <bounds x="544" y="24" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-ac-fulfil-ap-ship" source="d4-ac-fulfil" target="d4-ap-ship" archimateRelationship="r-ac-fulfil-ap-ship"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-ac-notify" archimateElement="ac-notify">
+        <bounds x="724" y="24" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-ac-notify-ap-notify" source="d4-ac-notify" target="d4-ap-notify" archimateRelationship="r-ac-notify-ap-notify"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-ap-submit" targetConnections="c4-ac-order-ap-submit" archimateElement="ap-submit">
+        <bounds x="24" y="164" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-ap-submit-as-checkout" source="d4-ap-submit" target="d4-as-checkout" archimateRelationship="r-ap-submit-as-checkout"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-ap-submit-aev-placed" source="d4-ap-submit" target="d4-aev-placed" archimateRelationship="r-ap-submit-aev-placed"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-ap-submit-do-ordermsg" source="d4-ap-submit" target="d4-do-ordermsg" archimateRelationship="r-ap-submit-do-ordermsg"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-aev-placed" targetConnections="c4-ap-submit-aev-placed" archimateElement="aev-placed">
+        <bounds x="224" y="164" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-aev-placed-j-orders" source="d4-aev-placed" target="d4-j-orders" archimateRelationship="r-aev-placed-j-orders"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-j-orders" targetConnections="c4-aev-placed-j-orders" archimateElement="j-orders">
+        <bounds x="412" y="184" width="15" height="15"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-j-orders-ap-ship" source="d4-j-orders" target="d4-ap-ship" archimateRelationship="r-j-orders-ap-ship"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-j-orders-ap-notify" source="d4-j-orders" target="d4-ap-notify" archimateRelationship="r-j-orders-ap-notify"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-ap-ship" targetConnections="c4-ac-fulfil-ap-ship c4-j-orders-ap-ship" archimateElement="ap-ship">
+        <bounds x="544" y="124" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c4-ap-ship-do-order" source="d4-ap-ship" target="d4-do-order" archimateRelationship="r-ap-ship-do-order"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-ap-notify" targetConnections="c4-ac-notify-ap-notify c4-j-orders-ap-notify" archimateElement="ap-notify">
+        <bounds x="724" y="224" width="150" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-as-checkout" targetConnections="c4-ap-submit-as-checkout" archimateElement="as-checkout">
+        <bounds x="24" y="304" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-do-ordermsg" targetConnections="c4-ap-submit-do-ordermsg" archimateElement="do-ordermsg">
+        <bounds x="224" y="304" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d4-do-order" targetConnections="c4-ap-ship-do-order" archimateElement="do-order">
+        <bounds x="544" y="304" width="120" height="55"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Layered overview" id="v-layered" viewpoint="layered">
+      <child xsi:type="archimate:Group" id="d7-1" name="Business" textAlignment="1" fillColor="#fffcd7">
+        <bounds x="12" y="12" width="760" height="108"/>
+        <child xsi:type="archimate:DiagramObject" id="d7-role-shopper" targetConnections="c7-bsvc-shop-role-shopper" archimateElement="role-shopper">
+          <bounds x="12" y="40" width="120" height="55"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-bsvc-shop" targetConnections="c7-bp-place-bsvc-shop" archimateElement="bsvc-shop">
+          <bounds x="192" y="40" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-bsvc-shop-role-shopper" source="d7-bsvc-shop" target="d7-role-shopper" archimateRelationship="r-bsvc-shop-role-shopper"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-bp-place" targetConnections="c7-as-catalog-bp-place c7-as-checkout-bp-place" archimateElement="bp-place">
+          <bounds x="372" y="40" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-bp-place-bsvc-shop" source="d7-bp-place" target="d7-bsvc-shop" archimateRelationship="r-bp-place-bsvc-shop"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-bp-fulfil" targetConnections="c7-as-status-bp-fulfil" archimateElement="bp-fulfil">
+          <bounds x="552" y="40" width="120" height="55"/>
+        </child>
+      </child>
+      <child xsi:type="archimate:Group" id="d7-6" name="Application" textAlignment="1" fillColor="#e6f7ff">
+        <bounds x="12" y="136" width="760" height="206"/>
+        <child xsi:type="archimate:DiagramObject" id="d7-as-catalog" targetConnections="c7-ac-catalog-as-catalog" archimateElement="as-catalog">
+          <bounds x="192" y="40" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-as-catalog-bp-place" source="d7-as-catalog" target="d7-bp-place" archimateRelationship="r-as-catalog-bp-place"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-as-checkout" targetConnections="c7-ac-order-as-checkout" archimateElement="as-checkout">
+          <bounds x="372" y="40" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-as-checkout-bp-place" source="d7-as-checkout" target="d7-bp-place" archimateRelationship="r-as-checkout-bp-place"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-as-status" targetConnections="c7-ac-order-as-status" archimateElement="as-status">
+          <bounds x="552" y="40" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-as-status-bp-fulfil" source="d7-as-status" target="d7-bp-fulfil" archimateRelationship="r-as-status-bp-fulfil"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-ac-storefront" targetConnections="c7-ts-ingress-ac-storefront c7-ts-containers-ac-storefront" archimateElement="ac-storefront">
+          <bounds x="12" y="134" width="120" height="55"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-ac-catalog" targetConnections="c7-ts-containers-ac-catalog" archimateElement="ac-catalog">
+          <bounds x="192" y="134" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ac-catalog-as-catalog" source="d7-ac-catalog" target="d7-as-catalog" archimateRelationship="r-ac-catalog-as-catalog"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-ac-order" targetConnections="c7-ts-containers-ac-order c7-ts-queue-ac-order" archimateElement="ac-order">
+          <bounds x="372" y="134" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ac-order-as-checkout" source="d7-ac-order" target="d7-as-checkout" archimateRelationship="r-ac-order-as-checkout"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ac-order-as-status" source="d7-ac-order" target="d7-as-status" archimateRelationship="r-ac-order-as-status"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-ac-fulfil" targetConnections="c7-ts-containers-ac-fulfil c7-ts-queue-ac-fulfil" archimateElement="ac-fulfil">
+          <bounds x="552" y="134" width="120" height="55"/>
+        </child>
+      </child>
+      <child xsi:type="archimate:Group" id="d7-14" name="Technology" textAlignment="1" fillColor="#e5f5e0">
+        <bounds x="12" y="358" width="760" height="206"/>
+        <child xsi:type="archimate:DiagramObject" id="d7-ts-ingress" targetConnections="c7-n-appgw-ts-ingress" archimateElement="ts-ingress">
+          <bounds x="12" y="40" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ts-ingress-ac-storefront" source="d7-ts-ingress" target="d7-ac-storefront" archimateRelationship="r-ts-ingress-ac-storefront"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-ts-containers" targetConnections="c7-n-aks-ts-containers" archimateElement="ts-containers">
+          <bounds x="282" y="40" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ts-containers-ac-storefront" source="d7-ts-containers" target="d7-ac-storefront" archimateRelationship="r-ts-containers-ac-storefront"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ts-containers-ac-catalog" source="d7-ts-containers" target="d7-ac-catalog" archimateRelationship="r-ts-containers-ac-catalog"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ts-containers-ac-order" source="d7-ts-containers" target="d7-ac-order" archimateRelationship="r-ts-containers-ac-order"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ts-containers-ac-fulfil" source="d7-ts-containers" target="d7-ac-fulfil" archimateRelationship="r-ts-containers-ac-fulfil"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-ts-queue" targetConnections="c7-n-sb-ts-queue" archimateElement="ts-queue">
+          <bounds x="552" y="40" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ts-queue-ac-order" source="d7-ts-queue" target="d7-ac-order" archimateRelationship="r-ts-queue-ac-order"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-ts-queue-ac-fulfil" source="d7-ts-queue" target="d7-ac-fulfil" archimateRelationship="r-ts-queue-ac-fulfil"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-n-appgw" archimateElement="n-appgw">
+          <bounds x="12" y="134" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-n-appgw-ts-ingress" source="d7-n-appgw" target="d7-ts-ingress" archimateRelationship="r-n-appgw-ts-ingress"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-n-aks" archimateElement="n-aks">
+          <bounds x="282" y="134" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-n-aks-ts-containers" source="d7-n-aks" target="d7-ts-containers" archimateRelationship="r-n-aks-ts-containers"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="d7-n-sb" archimateElement="n-sb">
+          <bounds x="552" y="134" width="120" height="55"/>
+          <sourceConnection xsi:type="archimate:Connection" id="c7-n-sb-ts-queue" source="d7-n-sb" target="d7-ts-queue" archimateRelationship="r-n-sb-ts-queue"/>
+        </child>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Migration" id="v-migration" viewpoint="implementation_migration">
+      <child xsi:type="archimate:DiagramObject" id="d8-wp-landing" archimateElement="wp-landing">
+        <bounds x="24" y="84" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-wp-landing-del-landing" source="d8-wp-landing" target="d8-del-landing" archimateRelationship="r-wp-landing-del-landing"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-wp-landing-wp-migrate" source="d8-wp-landing" target="d8-wp-migrate" archimateRelationship="r-wp-landing-wp-migrate"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-wp-landing-wp-events" source="d8-wp-landing" target="d8-wp-events" archimateRelationship="r-wp-landing-wp-events"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-wp-events" targetConnections="c8-wp-landing-wp-events" archimateElement="wp-events">
+        <bounds x="244" y="24" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-wp-events-del-messaging" source="d8-wp-events" target="d8-del-messaging" archimateRelationship="r-wp-events-del-messaging"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-wp-events-j-golive" source="d8-wp-events" target="d8-j-golive" archimateRelationship="r-wp-events-j-golive"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-wp-migrate" targetConnections="c8-wp-landing-wp-migrate" archimateElement="wp-migrate">
+        <bounds x="244" y="144" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-wp-migrate-del-cluster" source="d8-wp-migrate" target="d8-del-cluster" archimateRelationship="r-wp-migrate-del-cluster"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-wp-migrate-j-golive" source="d8-wp-migrate" target="d8-j-golive" archimateRelationship="r-wp-migrate-j-golive"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-j-golive" targetConnections="c8-wp-migrate-j-golive c8-wp-events-j-golive" archimateElement="j-golive">
+        <bounds x="452" y="104" width="15" height="15"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-j-golive-ie-golive" source="d8-j-golive" target="d8-ie-golive" archimateRelationship="r-j-golive-ie-golive"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-ie-golive" targetConnections="c8-j-golive-ie-golive" archimateElement="ie-golive">
+        <bounds x="524" y="84" width="150" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-del-landing" targetConnections="c8-wp-landing-del-landing" archimateElement="del-landing">
+        <bounds x="24" y="264" width="190" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-del-landing-net-hub" source="d8-del-landing" target="d8-net-hub" archimateRelationship="r-del-landing-net-hub"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-del-landing-net-spoke" source="d8-del-landing" target="d8-net-spoke" archimateRelationship="r-del-landing-net-spoke"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-del-cluster" targetConnections="c8-wp-migrate-del-cluster" archimateElement="del-cluster">
+        <bounds x="244" y="264" width="150" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-del-cluster-n-aks" source="d8-del-cluster" target="d8-n-aks" archimateRelationship="r-del-cluster-n-aks"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-del-messaging" targetConnections="c8-wp-events-del-messaging" archimateElement="del-messaging">
+        <bounds x="464" y="264" width="230" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-del-messaging-n-sb" source="d8-del-messaging" target="d8-n-sb" archimateRelationship="r-del-messaging-n-sb"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-del-messaging-n-eh" source="d8-del-messaging" target="d8-n-eh" archimateRelationship="r-del-messaging-n-eh"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-net-hub" targetConnections="c8-del-landing-net-hub" archimateElement="net-hub">
+        <bounds x="24" y="384" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-net-hub-net-spoke" source="d8-net-hub" target="d8-net-spoke" archimateRelationship="r-net-hub-net-spoke"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-net-spoke" targetConnections="c8-net-hub-net-spoke c8-del-landing-net-spoke" archimateElement="net-spoke">
+        <bounds x="154" y="384" width="130" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-n-aks" targetConnections="c8-del-cluster-n-aks c8-pl-target-n-aks" archimateElement="n-aks">
+        <bounds x="314" y="384" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-n-sb" targetConnections="c8-del-messaging-n-sb c8-pl-target-n-sb" archimateElement="n-sb">
+        <bounds x="464" y="384" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-n-eh" targetConnections="c8-del-messaging-n-eh c8-pl-target-n-eh" archimateElement="n-eh">
+        <bounds x="614" y="384" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-pl-base" targetConnections="c8-gap-pl-base" archimateElement="pl-base">
+        <bounds x="24" y="544" width="200" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-pl-base-ac-monolith" source="d8-pl-base" target="d8-ac-monolith" archimateRelationship="r-pl-base-ac-monolith"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-pl-base-n-vms" source="d8-pl-base" target="d8-n-vms" archimateRelationship="r-pl-base-n-vms"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-pl-base-pl-target" source="d8-pl-base" target="d8-pl-target" archimateRelationship="r-pl-base-pl-target"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-gap" archimateElement="gap">
+        <bounds x="384" y="674" width="160" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-gap-pl-base" source="d8-gap" target="d8-pl-base" archimateRelationship="r-gap-pl-base"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-gap-pl-target" source="d8-gap" target="d8-pl-target" archimateRelationship="r-gap-pl-target"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-pl-target" targetConnections="c8-pl-base-pl-target c8-gap-pl-target" archimateElement="pl-target">
+        <bounds x="544" y="544" width="200" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-pl-target-n-aks" source="d8-pl-target" target="d8-n-aks" archimateRelationship="r-pl-target-n-aks"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-pl-target-n-sb" source="d8-pl-target" target="d8-n-sb" archimateRelationship="r-pl-target-n-sb"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-pl-target-n-eh" source="d8-pl-target" target="d8-n-eh" archimateRelationship="r-pl-target-n-eh"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-ac-monolith" targetConnections="c8-n-vms-ac-monolith c8-pl-base-ac-monolith" archimateElement="ac-monolith">
+        <bounds x="24" y="674" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="d8-n-vms" targetConnections="c8-pl-base-n-vms" archimateElement="n-vms">
+        <bounds x="164" y="674" width="120" height="55"/>
+        <sourceConnection xsi:type="archimate:Connection" id="c8-n-vms-ac-monolith" source="d8-n-vms" target="d8-ac-monolith" archimateRelationship="r-n-vms-ac-monolith"/>
+      </child>
+    </element>
+  </folder>
+  <purpose>A fictitious online shop moving from VMs to Azure Kubernetes Service, with Azure Service Bus for orders and Azure Event Hubs for the clickstream. A realistic cloud sample for the viewer.</purpose>
+</archimate:model>
