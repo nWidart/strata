@@ -137,7 +137,7 @@ scripts/             build-wasm.sh, check-version.sh, gen-schema, fetch-archi.sh
 - **Canvas:** xyflow, as in umlaut. Archi nesting maps to xyflow `parentId` with relative positions, matching the file's relative bounds. Resize uses `NodeResizer`.
 - **Nodes:** an HTML box with CSS for fill, border and corner style, an inline SVG glyph top-right, and a wrapped label. Sizes come from the file, so umlaut's text measurement in `geometry.ts` is not needed.
 - **Edges:** one custom edge type. The path is a polyline through bendpoints, clipped at node borders. Markers follow the `MarkerDefs` pattern in `edges.tsx`.
-- **Bendpoints:** stored as offsets from the source and target centres. The exact interpolation Archi uses is *unverified*; read `AbstractDiagramConnectionEditPart` before implementing.
+- **Bendpoints:** stored as offsets from the source and target centres *(verified in M2: `DiagramConnectionEditPart.refreshBendpoints` makes Draw2d `RelativeBendpoint`s with weight `(i + 1) / (n + 1)`; ends use Archi's default `OrthogonalAnchor`; see `crates/strata-core/src/geometry.rs`)*.
 - **Connection-to-connection:** xyflow edges only join nodes, so each such endpoint gets an invisible zero-size anchor node at the target edge's midpoint. Render-only in the PoC.
 - **Swap-out path:** view-to-xyflow mapping lives in one module (`viewGraph.ts`), so the renderer can be replaced if the performance gate fails.
 
