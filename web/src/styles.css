@@ -716,7 +716,7 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
   border-color: color-mix(in oklab, var(--fill) var(--explicit-border-mix), var(--explicit-border-base));
 }
 :root[data-theme='dark'] .dn.am-group[data-fill] { border-color: var(--package-border); }
-.paper .dn.am-group[data-fill] { border-color: color-mix(in oklab, var(--fill) 62%, #0f172a); }
+.paper .dn.am-group[data-fill] { border-color: color-mix(in oklab, var(--fill) 62%, var(--explicit-border-base)); }
 .dn.am-group .am-frame-tab { max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; font: 600 11.5px/20px var(--sans); }
 .dn.am-group[data-fill] .am-frame-tab { background: color-mix(in oklab, var(--fill) var(--explicit-mix), var(--explicit-base)); border-color: color-mix(in oklab, var(--fill) var(--explicit-border-mix), var(--explicit-border-base)); }
 .dn.am-group.plain .am-frame-tab { background: none; border: 0; top: 4px; left: 4px; }
@@ -1073,3 +1073,53 @@ dialog.confirm::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, t
 .insp-image .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .insp-image-size { margin-left: auto; flex: none; font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .insp-image + .insp-sub { margin-top: 6px; line-height: 1.45; }
+
+/* Focus rings: every control shows one when reached with the keyboard. Specific rules above
+   (inset rings in lists and fields) win over this low-specificity default. */
+:where(button, a, summary, [role='button'], [role='tab'], [role='menuitem'], [role='option'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.tab-close:focus-visible, .viewport-pill button:focus-visible, .connect-item:focus-visible, .connect-reverse:focus-visible,
+.connect-invalid-toggle:focus-visible, .use-existing button:focus-visible, .prop-remove:focus-visible, .theme-toggle .opt:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
+
+/* Keyboard shortcuts (⌘/): the registry's keys by group, in columns. */
+dialog.shortcuts {
+  width: min(920px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 64px)); padding: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+  border: 1px solid var(--border-node); border-radius: 12px; background: var(--surface-elevated); color: var(--text-primary);
+  box-shadow: var(--shadow-dialog); font-size: 13px;
+}
+dialog.shortcuts:not([open]) { display: none; }
+dialog.shortcuts::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, transparent); }
+.sc-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 12px 12px 20px; border-bottom: 1px solid var(--border-subtle); }
+.sc-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+.sc-head .muted kbd { margin-left: 2px; }
+.sc-body { overflow: auto; padding: 16px 20px 20px; columns: 2 380px; column-gap: 36px; overscroll-behavior: contain; }
+.sc-group { break-inside: avoid; margin-bottom: 18px; }
+.sc-group dl { margin: 0; }
+.sc-row { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.sc-row:last-child { border-bottom: 0; }
+.sc-row dt { flex: 1; min-width: 0; color: var(--text-primary); }
+.sc-row dd { margin: 0; flex: none; }
+.sc-keys { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 4px; }
+.sc-key { display: inline-flex; align-items: baseline; gap: 4px; }
+.sc-or { font-size: 11px; color: var(--text-tertiary); }
+.sc-gesture { font-size: 12px; color: var(--text-secondary); }
+
+/* About */
+dialog.about { width: min(400px, calc(100vw - 32px)); }
+.about-body { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 28px 8px; text-align: center; }
+.about-body h2 { margin: 8px 0 0; font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+.about-body p { margin: 0; color: var(--text-secondary); line-height: 1.55; }
+.about-version { font-size: 12.5px; font-variant-numeric: tabular-nums; margin-bottom: 6px !important; }
+.about-fine { margin-top: 10px !important; font-size: 11.5px; color: var(--text-tertiary) !important; }
+dialog.about .confirm-actions { justify-content: center; }
+
+/* Why a model did not open (start screen). */
+.start-error > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.start-error strong { margin-bottom: 0; }
+.start-error-file { color: var(--text-secondary); overflow-wrap: anywhere; }
+.start-error-at { align-self: flex-start; padding: 1px 6px; border-radius: 4px; background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger-text); font-size: 11px; }
+.start-error .start-error-safe { color: var(--text-secondary); font-size: 12px; }

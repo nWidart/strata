@@ -31,7 +31,7 @@ export interface WorkspaceHandle {
   snapshot(): Pick<WorkspaceState, 'tabs' | 'active' | 'sidebarMode' | 'expanded' | 'paper'>;
 }
 
-type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'closeModel' | 'openPalette' | 'showNotationSheet' | 'setTheme' | 'copy' | 'save' | 'saveAs'> & {
+type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'closeModel' | 'openPalette' | 'openShortcuts' | 'openAbout' | 'showNotationSheet' | 'setTheme' | 'copy' | 'save' | 'saveAs'> & {
   toast(message: string): void;
 };
 
@@ -118,9 +118,8 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   const summary = model.summary;
 
   useEffect(() => {
-    const title = view ? `${view.name || 'Unnamed view'} — ${summary.name || file.name}` : summary.name || file.name;
-    onTitle(history.dirty ? `• ${title}` : title);
-  }, [view, summary.name, file.name, history.dirty, onTitle]);
+    onTitle(view ? `${view.name || 'Unnamed view'} — ${summary.name || file.name}` : summary.name || file.name);
+  }, [view, summary.name, file.name, onTitle]);
 
   const conceptViews = useCallback((id: string) => (model.concept(id)?.views ?? []).map((v) => ({ id: v.id, name: v.name })), [model]);
 

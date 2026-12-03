@@ -102,6 +102,7 @@ export async function createTauriHost(): Promise<Host> {
       dirty = d;
       void invoke('set_dirty', { dirty: d });
     },
+    setTitle: (title) => void invoke('set_title', { title }),
     close: (kind) => void invoke(kind === 'quit' ? 'quit_app' : 'close_window'),
   };
 }

@@ -22,9 +22,10 @@ test('the core opens Archisurance and saves it byte for byte', async ({ page }) 
   });
 });
 
-test('the core refuses archives and pre-4.0 models with a message', async ({ page }) => {
+test('the core refuses damaged archives and pre-4.0 models with a message', async ({ page }) => {
   await open(page);
-  for (const [name, message] of [['model_zipped', 'not supported yet'], ['compatibility_test2', 'older than 4.0.0']]) {
+  const zipped = fixture('model_zipped');
+  for (const [input, message] of [[zipped.slice(0, zipped.length / 2), 'the archive is damaged'], [fixture('compatibility_test2'), 'older than 4.0.0']] as const) {
     const error = await page.evaluate((input) => {
       try {
         window.__strata.openModel(new Uint8Array(input));
@@ -32,7 +33,7 @@ test('the core refuses archives and pre-4.0 models with a message', async ({ pag
       } catch (e) {
         return (e as Error).message;
       }
-    }, fixture(name));
+    }, input);
     expect(error).toContain(message);
   }
 });

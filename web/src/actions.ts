@@ -22,6 +22,9 @@ export interface AppCommands {
   openPalette(): void;
   openGoTo(): void;
   showNotationSheet(): void;
+  /** The keyboard shortcuts panel (⌘/), listing what this registry binds. */
+  openShortcuts(): void;
+  openAbout(): void;
   setTheme(s: ThemeSetting): void;
   // Panes
   toggleSidebar(): void;
@@ -103,6 +106,9 @@ export interface Action {
   /** Shown before the label in the palette ("View: Fit"). */
   group: string;
   label: string | ((c: ActionContext) => string);
+  /** The action's name where no context applies (the shortcuts panel), when `label` is a
+   *  function of the context. */
+  name?: string;
   /** Global key bindings: "Mod+K" (⌘ on a Mac, Ctrl elsewhere), "Ctrl+Tab", "Shift+…", "Escape". */
   keys?: string[];
   /** Hint for a gesture rather than a key ("double-click"). */
@@ -163,18 +169,18 @@ export const ACTIONS: Action[] = [
   { id: 'file.saveAs', group: 'File', label: 'Save as…', keys: ['Shift+Mod+S'], whileTyping: true, enabled: (c) => c.hasModel, run: (c) => c.app.saveAs() },
 
   {
-    id: 'edit.undo', group: 'Edit', keys: ['Mod+Z'],
+    id: 'edit.undo', group: 'Edit', keys: ['Mod+Z'], name: 'Undo',
     label: (c) => (c.history.undo ? `Undo ${c.history.undo}` : 'Undo'),
     enabled: (c) => !!c.history.undo, run: (c) => c.app.undo(),
   },
   {
-    id: 'edit.redo', group: 'Edit', keys: ['Shift+Mod+Z', 'Mod+Y'],
+    id: 'edit.redo', group: 'Edit', keys: ['Shift+Mod+Z', 'Mod+Y'], name: 'Redo',
     label: (c) => (c.history.redo ? `Redo ${c.history.redo}` : 'Redo'),
     enabled: (c) => !!c.history.redo, run: (c) => c.app.redo(),
   },
 
   {
-    id: 'item.revealInView', group: 'Item', keys: ['Mod+Enter'],
+    id: 'item.revealInView', group: 'Item', keys: ['Mod+Enter'], name: 'Reveal in a view',
     label: (c) => {
       const s = concept(c);
       return s ? `Reveal “${s.name || 'unnamed'}” in a view` : 'Reveal in view';
@@ -197,7 +203,7 @@ export const ACTIONS: Action[] = [
   },
   { id: 'edit.rename', group: 'Edit', label: 'Rename', keys: ['Enter', 'F2'], enabled: renamable, run: (c) => c.app.rename(c) },
   {
-    id: 'edit.removeFromView', group: 'Edit', keys: ['Backspace', 'Delete'],
+    id: 'edit.removeFromView', group: 'Edit', keys: ['Backspace', 'Delete'], name: 'Remove from view',
     label: (c) => (c.selection.length > 1 ? `Remove ${c.selection.length} from view` : 'Remove from view'),
     enabled: (c) => hasView(c) && c.selection.length > 0 && !inTree(), run: (c) => c.app.removeFromView(c.selection),
   },
@@ -229,7 +235,7 @@ export const ACTIONS: Action[] = [
   { id: 'create.note', group: 'Create', label: 'Add note', keys: ['N'], enabled: hasView, run: (c) => c.app.addNote() },
   { id: 'create.group', group: 'Create', label: 'Add group', keys: ['G'], enabled: hasView, run: (c) => c.app.addGroup() },
   {
-    id: 'create.connect', group: 'Create', keys: ['R'],
+    id: 'create.connect', group: 'Create', keys: ['R'], name: 'Connect…', hint: 'drag from the knob',
     label: (c) => (c.selection.length === 1 ? 'Connect from the selection…' : 'Connect…'),
     enabled: hasView, run: (c) => c.app.connect(),
   },
@@ -268,15 +274,15 @@ export const ACTIONS: Action[] = [
   },
 
   {
-    id: 'layout.sidebar', group: 'Layout', keys: ['Mod+\\'], whileTyping: true,
+    id: 'layout.sidebar', group: 'Layout', keys: ['Mod+\\'], whileTyping: true, name: 'Show or hide the sidebar',
     label: (c) => (c.panes.sidebar ? 'Hide sidebar' : 'Show sidebar'), enabled: (c) => c.hasModel, run: (c) => c.app.toggleSidebar(),
   },
   {
-    id: 'layout.inspector', group: 'Layout', keys: ['Mod+I'], whileTyping: true,
+    id: 'layout.inspector', group: 'Layout', keys: ['Mod+I'], whileTyping: true, name: 'Show or hide the inspector',
     label: (c) => (c.panes.inspector ? 'Hide inspector' : 'Show inspector'), enabled: (c) => c.hasModel, run: (c) => c.app.toggleInspector(),
   },
   {
-    id: 'layout.problems', group: 'Layout',
+    id: 'layout.problems', group: 'Layout', name: 'Show or hide problems',
     label: (c) => (c.panes.problems ? 'Hide problems' : 'Show problems'), enabled: (c) => c.hasModel, run: (c) => c.app.toggleProblems(),
   },
   {
@@ -291,10 +297,14 @@ export const ACTIONS: Action[] = [
   { id: 'theme.light', group: 'Theme', label: 'Light theme', run: (c) => c.app.setTheme('light') },
   { id: 'theme.dark', group: 'Theme', label: 'Dark theme', run: (c) => c.app.setTheme('dark') },
   { id: 'theme.system', group: 'Theme', label: 'Follow the system theme', run: (c) => c.app.setTheme('system') },
+  { id: 'help.shortcuts', group: 'Help', label: 'Keyboard shortcuts', keys: ['Mod+/'], whileTyping: true, run: (c) => c.app.openShortcuts() },
   { id: 'help.notation', group: 'Help', label: 'Show notation sheet', run: (c) => c.app.showNotationSheet() },
+  { id: 'help.about', group: 'Help', label: 'About strata', run: (c) => c.app.openAbout() },
 ];
 
 export const isEnabled = (a: Action, c: ActionContext) => a.enabled?.(c) ?? true;
+/** The action's name without a context (the shortcuts panel). */
+export const nameOf = (a: Action) => a.name ?? (typeof a.label === 'string' ? a.label : a.id);
 export const labelOf = (a: Action, c: ActionContext) => (typeof a.label === 'function' ? a.label(c) : a.label);
 
 const byId = new Map(ACTIONS.map((a) => [a.id, a] as const));

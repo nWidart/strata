@@ -7,10 +7,61 @@ import { baseName, readFile, type Host } from './host';
 import { DropIcon, FileIcon, LogoMark, OpenIcon, SampleIcon, WarningIcon } from './icons';
 import { ThemeToggle } from './ThemeToggle';
 
+/** Why a file did not open: the core's message (with line and column for malformed XML). */
+export interface OpenError {
+  file: string | null;
+  message: string;
+}
+
+/** The core's message, sorted into what happened and what to do about it. */
+export function describeOpenError(message: string): { title: string; at?: string; detail: string; advice?: string } {
+  const where = /line (\d+), column (\d+): (.*)$/s.exec(message);
+  if (where) {
+    const archive = message.includes('archive’s model.xml') || message.includes("archive's model.xml");
+    return {
+      title: archive ? 'The model inside this archive is not valid XML' : 'This file is not valid XML',
+      at: `Line ${where[1]}, column ${where[2]}`,
+      detail: where[3].charAt(0).toUpperCase() + where[3].slice(1),
+    };
+  }
+  if (/older than 4\.0\.0|predates Archi 4/.test(message)) {
+    const version = /model version (\S+)/.exec(message)?.[1];
+    return {
+      title: 'This model was made with an older Archi',
+      detail: `${version ? `It is a version ${version} model` : 'It has no readable version'} (ArchiMate 2.x). strata opens models from Archi 4 and later (ArchiMate 3.x).`,
+      advice: 'Open it in Archi 4 or later and save it once, then open it here.',
+    };
+  }
+  if (/archive is damaged|no model\.xml|which Archi does not write/.test(message)) {
+    return { title: 'This archive could not be read', detail: message.charAt(0).toUpperCase() + message.slice(1) + '.' };
+  }
+  if (message.startsWith('not an Archi model')) {
+    return { title: 'This is not an Archi model', detail: message.replace(/^not an Archi model: /, '').replace(/^./, (c) => c.toUpperCase()) + '.' };
+  }
+  return { title: 'The model could not be opened', detail: message };
+}
+
+function ErrorPanel({ error }: { error: OpenError }) {
+  const d = describeOpenError(error.message);
+  return (
+    <div className="start-error" role="alert">
+      <WarningIcon size={16} />
+      <div>
+        <strong>{d.title}</strong>
+        {error.file && <span className="start-error-file mono">{error.file}</span>}
+        {d.at && <span className="start-error-at mono">{d.at}</span>}
+        <p>{d.detail}</p>
+        {d.advice && <p>{d.advice}</p>}
+        <p className="start-error-safe">The file was not changed.</p>
+      </div>
+    </div>
+  );
+}
+
 export function StartScreen({ host, busy, error, onOpen, onSample, onFile, onNotation }: {
   host: Host;
   busy: boolean;
-  error: string | null;
+  error: OpenError | null;
   onOpen(): void;
   onSample(): void;
   onFile(file: Promise<import('./host').OpenedFile>): void;
@@ -48,7 +99,7 @@ export function StartScreen({ host, busy, error, onOpen, onSample, onFile, onNot
       <main className="start-main">
         <div className="start-intro">
           <h1>Open an ArchiMate model</h1>
-          <p>Browse the views, concepts and relationships of an Archi <span className="mono">.archimate</span> file. The file is only read: nothing is written back.</p>
+          <p>Browse and edit the views, concepts and relationships of an Archi <span className="mono">.archimate</span> model. Saving changes only what you edited, so Archi and Git see a small, clean diff.</p>
         </div>
         <div className="start-actions">
           <button className="btn primary large" onClick={onOpen} disabled={busy}>
@@ -61,15 +112,7 @@ export function StartScreen({ host, busy, error, onOpen, onSample, onFile, onNot
             Open the Archisurance sample
           </button>
         </div>
-        {error && (
-          <div className="start-error" role="alert">
-            <WarningIcon size={16} />
-            <div>
-              <strong>The model could not be opened.</strong>
-              <p>{error}</p>
-            </div>
-          </div>
-        )}
+        {error && <ErrorPanel error={error} />}
         <div className="drop-zone" aria-hidden="true">
           <DropIcon />
           <span>{busy ? 'Opening…' : 'Or drop an .archimate file anywhere in this window'}</span>

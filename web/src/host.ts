@@ -18,7 +18,8 @@ export interface HostEvents {
   open(file: OpenedFile): void;
   /** The open file changed on disk and the user chose to reload it. */
   reload(file: OpenedFile): void;
-  /** A native menu command (`close-model`, `palette`, `goto`, `save`, `save-as`, `undo`, `redo`). */
+  /** A native menu command (`close-model`, `palette`, `goto`, `save`, `save-as`, `undo`, `redo`,
+   *  `shortcuts`, `about`), or `action:<id>` to run a registry action. */
   command(id: string): void;
   /** The window is closing (`close`) or the app quitting (`quit`) with unsaved changes: ask,
    *  then call `Host.close` (or do nothing to cancel). Desktop only. */
@@ -46,6 +47,10 @@ export interface Host {
   save(file: Pick<OpenedFile, 'name' | 'path'>, bytes: Uint8Array, saveAs: boolean): Promise<Pick<OpenedFile, 'name' | 'path'> | null>;
   /** The model has (or no longer has) unsaved changes: a dot in the window title. */
   setDirty(dirty: boolean): void;
+  /** What the window shows ("Business Process View — Archisurance"), for its title; null on
+   *  the start screen. The desktop titles its window with it (the browser sets
+   *  `document.title`). */
+  setTitle(title: string | null): void;
   /** Close the window or quit after the user answered a close request (desktop). */
   close(kind: 'close' | 'quit'): void;
 }
@@ -94,6 +99,7 @@ function createBrowserHost(): Host {
       return { name: file.name, path: null };
     },
     setDirty: () => {},
+    setTitle: () => {},
     close: () => {},
   };
 }

@@ -3,15 +3,17 @@
 // and the global keyboard shortcuts, which dispatch through the action registry to whichever
 // screen is showing.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { actionForKey, addTypeActions, isTyping, type ActionContext, type AppCommands } from './actions';
+import { About } from './About';
+import { action, actionForKey, addTypeActions, isEnabled, isTyping, type ActionContext, type AppCommands } from './actions';
 import { CommandPalette } from './CommandPalette';
 import { metamodel, openModel, type OpenModel } from './core';
 import { UnsavedDialog, type UnsavedChoice } from './Dialog';
 import type { Host, OpenedFile } from './host';
 import type { HistoryState } from './model';
+import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { NotationSheet } from './NotationSheet';
 import sampleUrl from '../../fixtures/archi/Archisurance.archimate?url';
-import { StartScreen } from './StartScreen';
+import { StartScreen, type OpenError } from './StartScreen';
 import { setThemeSetting, useTheme } from './theme';
 import { useToast } from './toast';
 import { Workspace, type WorkspaceHandle } from './Workspace';
@@ -42,8 +44,9 @@ export function App({ host }: { host: Host }) {
   const hash = useSyncExternalStore(subscribeHash, () => location.hash);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<OpenError | null>(null);
   const [palette, setPalette] = useState(false);
+  const [panel, setPanel] = useState<'shortcuts' | 'about' | null>(null);
   const [unsaved, setUnsaved] = useState<((c: UnsavedChoice) => void) | null>(null);
   const [toast, showToast] = useToast();
   const { theme } = useTheme();
@@ -78,9 +81,11 @@ export function App({ host }: { host: Host }) {
   /** Opens a file's bytes as the model; `keep` restores the tabs (a reload of the same file). */
   const open = useCallback(async (file: Promise<OpenedFile | null>, keep = false) => {
     setBusy(true);
+    let name: string | null = null;
     try {
       const f = await file;
       if (!f) return;
+      name = f.name;
       const model = openModel(f.bytes);
       const restore = keep ? handle.current?.snapshot() : undefined;
       docRef.current?.model.close();
@@ -92,8 +97,8 @@ export function App({ host }: { host: Host }) {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      if (docRef.current) showToast(`Could not open the model: ${message}`);
-      else setError(message);
+      if (docRef.current) showToast(`Could not open ${name ?? 'the model'}: ${message}`);
+      else setError({ file: name, message });
     } finally {
       setBusy(false);
     }
@@ -159,6 +164,13 @@ export function App({ host }: { host: Host }) {
       else if (id === 'goto') handle.current?.context().app.openGoTo();
       else if (id === 'save' || id === 'save-as') void save(id === 'save-as');
       else if (id === 'undo' || id === 'redo') textOrModel(id);
+      else if (id === 'shortcuts' || id === 'about') setPanel(id);
+      else if (id.startsWith('action:')) {
+        // A menu item that runs a registry action (its accelerator is the action's key).
+        const a = action(id.slice('action:'.length));
+        const c = handle.current && docRef.current ? handle.current.context() : null;
+        if (c && isEnabled(a, c)) a.run(c);
+      }
     },
     closeRequested: (kind) => {
       void confirmLeave().then((go) => { if (go) host.close(kind); });
@@ -171,6 +183,8 @@ export function App({ host }: { host: Host }) {
     openSample: () => void replace(sampleFile),
     closeModel: () => void closeModel(),
     openPalette: () => setPalette(true),
+    openShortcuts: () => { setPalette(false); setPanel('shortcuts'); },
+    openAbout: () => { setPalette(false); setPanel('about'); },
     showNotationSheet: () => { location.hash = '#/notation'; },
     setTheme: setThemeSetting,
     copy: (text: string, what: string) => {
@@ -230,8 +244,14 @@ export function App({ host }: { host: Host }) {
     };
   }, [open]);
 
-  const setTitle = useCallback((title: string) => { document.title = `${title} — strata`; }, []);
-  useEffect(() => { if (!doc || notation) document.title = notation ? 'Notation — strata' : 'strata'; }, [doc, notation]);
+  // The window title: what is open (the view, the model's name) and a dot for unsaved changes.
+  // The desktop app titles its window itself, from the same name.
+  const [title, setTitle] = useState<string | null>(null);
+  const shown = doc && !notation ? title : notation ? 'Notation' : null;
+  useEffect(() => {
+    document.title = shown ? `${undoState.dirty ? '• ' : ''}${shown} — strata` : 'strata';
+    host.setTitle(shown);
+  }, [shown, undoState.dirty, host]);
 
   return (
     <>
@@ -261,6 +281,8 @@ export function App({ host }: { host: Host }) {
         />
       )}
       {palette && <CommandPalette context={context()} onClose={() => setPalette(false)} />}
+      {panel === 'shortcuts' && <KeyboardShortcuts onClose={() => setPanel(null)} />}
+      {panel === 'about' && <About desktop={host.kind === 'desktop'} onClose={() => setPanel(null)} />}
       {unsaved && doc && <UnsavedDialog name={doc.model.summary.name || doc.file.name} onClose={unsaved} />}
       {toast && <div className="toast app-toast" role="status">{toast}</div>}
     </>

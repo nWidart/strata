@@ -56,8 +56,11 @@ test('the start screen offers to open a model, the sample and the notation sheet
 test('a file that is not a model shows why on the start screen', async ({ page }) => {
   await open(page);
   await page.evaluate((b) => window.__strata.openBytes!('bad.archimate', b), [...new TextEncoder().encode('<a><b></a>')]);
+  await expect(page.locator('.start-error strong')).toHaveText('This file is not valid XML');
   await expect(page.locator('.start-error')).toContainText('does not match');
-  await expect(page.locator('.start-error')).toContainText('line 1');
+  await expect(page.locator('.start-error-at')).toHaveText(/^Line 1, column \d+$/);
+  await expect(page.locator('.start-error')).toContainText('bad.archimate');
+  await expect(page.locator('.start-error')).toContainText('The file was not changed.');
 });
 
 test('opening the sample lists its views and offers to pick one', async ({ page }) => {
