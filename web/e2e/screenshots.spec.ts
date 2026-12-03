@@ -1,4 +1,4 @@
-import { expect, expectInspectorTitle, mod, open, openFixture, openSample, openView, test } from './helpers';
+import { expect, expectInspectorTitle, fixture, mod, open, openFixture, openSample, openView, test } from './helpers';
 
 // Writes the viewer's screenshots to docs/ for review: STRATA_SCREENSHOTS=1 npm run test:e2e
 test.skip(!process.env.STRATA_SCREENSHOTS, 'set STRATA_SCREENSHOTS=1 to write docs/viewer-*.png');
@@ -128,5 +128,63 @@ for (const theme of ['light', 'dark'] as const) {
     await page.mouse.move(2, 600);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `../docs/create-empty-view-${theme}.png` });
+  });
+}
+
+// Polish (M5): the hero shots (docs/overview-*.png) and the edge states: a file that is not valid
+// XML, an Archi 1.x model, picking a view, ⌘P with no match, a sketch view, an archive model's
+// images, the keyboard shortcuts and About (docs/polish-*.png), in both themes.
+for (const theme of ['light', 'dark'] as const) {
+  test(`overview and edge state screenshots, ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('strata.theme', t), theme);
+    // The hero: the Layered View, its tree and a selected element in the inspector.
+    await openSample(page);
+    await page.screenshot({ path: `../docs/polish-pick-view-${theme}.png` });
+    await page.keyboard.press(`${mod}+p`);
+    await page.keyboard.type('zzq');
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `../docs/polish-no-match-${theme}.png` });
+    await page.keyboard.press('Escape');
+    await openView(page, 'Layered View');
+    const customer = await page.evaluate(() => {
+      const s = window.__strata.state!()!;
+      return window.__strata.model!()!.view(s.active!)!.nodes.find((n) => n.name === 'Handle Claim' && n.kind === 'element')!.id;
+    });
+    await page.locator(`.react-flow__node[data-id="${customer}"]`).click({ position: { x: 30, y: 8 } });
+    await expectInspectorTitle(page, 'Handle Claim');
+    await page.getByRole('tab', { name: 'Model' }).click();
+    await page.keyboard.press(`${mod}+0`);
+    await page.mouse.move(2, 600);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `../docs/overview-${theme}.png` });
+    await page.keyboard.press(`${mod}+/`);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `../docs/polish-shortcuts-${theme}.png` });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press(`${mod}+k`);
+    await page.keyboard.type('about strata');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `../docs/polish-about-${theme}.png` });
+    await page.keyboard.press('Escape');
+    // A sketch view (kept, not drawn) and an archive model's images.
+    await openFixture(page, 'viewer-cases');
+    await openView(page, 'Whiteboard');
+    await page.mouse.move(2, 600);
+    await page.screenshot({ path: `../docs/polish-unsupported-${theme}.png` });
+    await openFixture(page, 'archi/model_zipped');
+    await openView(page, 'View1');
+    await page.locator('.react-flow__node').first().click();
+    await page.mouse.move(2, 600);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `../docs/polish-archive-${theme}.png` });
+    // Refusals on the start screen: malformed XML with its line and column, an Archi 1.x model.
+    await open(page);
+    await page.evaluate((b) => window.__strata.openBytes!('Broken.archimate', b), [...new TextEncoder().encode('<?xml version="1.0"?>\n<archimate:model name="x" version="5.0.0">\n  <folder name="Business">\n</archimate:model>\n')]);
+    await expect(page.locator('.start-error')).toBeVisible();
+    await page.screenshot({ path: `../docs/polish-error-xml-${theme}.png` });
+    await page.evaluate((b) => window.__strata.openBytes!('compatibility_test2.archimate', b), fixture('archi/compatibility_test2'));
+    await expect(page.locator('.start-error.warn')).toBeVisible();
+    await page.screenshot({ path: `../docs/polish-error-old-${theme}.png` });
   });
 }
