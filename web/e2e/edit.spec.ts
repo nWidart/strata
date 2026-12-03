@@ -281,6 +281,20 @@ test('⌘⌫ deletes from the model after a confirmation listing the views', asy
   expect(await fileText(page)).toBe(ARCHISURANCE);
 });
 
+test('⌫ in the model tree asks to delete the item from the model', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await openView(page, 'Cases');
+  await page.getByRole('tab', { name: 'Model' }).click();
+  await node(page, 'd-goal').click(); // reveals it in the tree
+  await page.locator('.tree-row[data-id="goal"]').click();
+  await page.keyboard.press('Backspace');
+  const dialog = page.locator('dialog.confirm');
+  await expect(dialog.locator('h2')).toHaveText('Delete “Pay fast” from the model?');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  // Nothing was removed from the view either.
+  expect(await fileText(page)).toBe(CASES);
+});
+
 test('undo brings forward the view the change was made in', async ({ page }) => {
   await openFixture(page, 'viewer-cases');
   await openView(page, 'Cases');
