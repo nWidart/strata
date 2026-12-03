@@ -1,0 +1,61 @@
+# Archi test models
+
+Models from [Archi](https://github.com/archimatetool/archi), used as the round-trip and index
+corpus for `strata-core`. Copied byte-for-byte; never edit them (the tests compare bytes).
+
+- Source: `github.com/archimatetool/archi`, commit `ef9a6a381c6bb32b99d1cce1db703e1699e670ec`
+  (master on 2026-12-03).
+- Licence: MIT, Copyright (c) 2013-2026 Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group.
+  The full text is below.
+
+| File here | Path in the Archi repo |
+|---|---|
+| `Archisurance.archimate` | `tests/com.archimatetool.testsupport/testdata/models/Archisurance.archimate` |
+| `compatibility_test1.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/compatibility_test1.archimate` |
+| `compatibility_test2.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/compatibility_test2.archimate` |
+| `compatibility_test3.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/compatibility_test3.archimate` |
+| `model_zipped.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/model_zipped.archimate` |
+| `testCopySnapshot.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testCopySnapshot.archimate` |
+| `testDeleteHandler.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testDeleteHandler.archimate` |
+| `testFindReplace.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testFindReplace.archimate` |
+| `testmodel1.archimate` | `tests/com.archimatetool.editor.tests/testdata/models/testmodel1.archimate` |
+| `modelimporter-test.archimate` | `tests/com.archimatetool.modelimporter.tests/testdata/test.archimate` |
+| `reports-test.archimate` | `tests/com.archimatetool.reports.tests/testdata/test.archimate` |
+
+Notes on the odd ones:
+
+- `compatibility_test1` has version 10.0.0 (newer than Archi) and unknown elements; it uses CRLF.
+- `compatibility_test2` has version 1.6.1 and a bogus namespace; strata refuses it (pre-4.0.0).
+  It uses CRLF.
+- `compatibility_test3` has unknown `xsi:type`s (`archimate:Bogus1`, ...).
+- `model_zipped` is the archive format (a ZIP with `model.xml` and `images/`); strata refuses it
+  until archive support lands.
+
+`archimatetool/ArchiModels` (ArchiMetal and others) was checked and is not vendored: the
+repository is archived, has no licence, and its models are ArchiMate 2.1 era.
+
+## Licence
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2013-2026 Phillip Beauvoir, Jean-Baptiste Sarrodie, The Open Group
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
