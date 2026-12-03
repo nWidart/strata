@@ -341,6 +341,15 @@ Sizes are relative (S/M/L), not dates.
   - an invalid relationship cannot be created from the UI;
   - a fixture with planted invalid relationships reports each one;
   - a file we created, loaded and re-saved by Archi, is byte-identical.
+- *(Status after M4: the first three are tested (`tests/rules.rs`, `tests/create.rs`,
+  `tests/validate.rs`, `web/e2e/connect.spec.ts`, `fixtures/problems.archimate`). The Archi round
+  trip of created fragments was not run, since Archi was not to be launched; instead every new line
+  is checked to have the form of a line Archi wrote in the fixtures (`tests/create.rs`), except a
+  grouping's `textAlignment="1"`, which no fixture shows (it follows `GroupingUIProvider`). Pending:
+  one manual oracle run over a model with created elements, relationships, notes and groups.
+  `relationships.xml` in Archi 5.5.0 and at the vendored master commit differ only in line endings;
+  `ArchimateModelUtils` gained the Grouping and Location junction exception after 5.5.0, which strata
+  follows.)*
 
 **M5 — Polish and demo (M)**
 - Dark-theme pass, empty states, keyboard audit, desktop bundle, archive stretch, the demo script.
