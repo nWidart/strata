@@ -838,3 +838,59 @@ fn random_command_sequences_undo_to_the_original_bytes() {
         assert_archi_invariants(&e, &format!("seed {seed} after redo"));
     }
 }
+
+/// The routes the canvas asks for while dragging equal the routes of the view once the move is
+/// made, for every connection that moves; nested objects are carried with their parent.
+#[test]
+fn drag_routes_match_the_routes_after_the_move() {
+    use strata_core::view::BoundsOverride;
+    for (bytes, view, moved) in [
+        (CASES, "v-cases", vec![("d-group", 60, 340)]),
+        (
+            CASES,
+            "v-cases",
+            vec![("d-actor", 300, 40), ("d-object", 200, 260)],
+        ),
+        (ARCHISURANCE, "3722", vec![("3733", 240, 96)]),
+    ] {
+        let mut e = editor(bytes);
+        let overrides: Vec<BoundsOverride> = moved
+            .iter()
+            .map(|&(id, x, y)| BoundsOverride {
+                id: id.into(),
+                x: Some(x),
+                y: Some(y),
+                width: None,
+                height: None,
+            })
+            .collect();
+        let live = e.model().routes(view, &overrides);
+        assert!(!live.is_empty(), "{view}: some connection moves");
+        let before = e.model().view(view).unwrap();
+        run(
+            &mut e,
+            set_bounds(
+                moved
+                    .iter()
+                    .map(|&(id, x, y)| bounds(id, Some(x), Some(y), None, None))
+                    .collect(),
+            ),
+        );
+        let after = e.model().view(view).unwrap();
+        for r in &live {
+            let c = after.connections.iter().find(|c| c.id == r.id).unwrap();
+            assert_eq!(r.points, c.points, "{view}: {}", r.id);
+        }
+        // Connections left out did not move.
+        for c in &after.connections {
+            if !live.iter().any(|r| r.id == c.id) {
+                let old = before.connections.iter().find(|o| o.id == c.id).unwrap();
+                assert_eq!(
+                    old.points, c.points,
+                    "{view}: {} moved but was not reported",
+                    c.id
+                );
+            }
+        }
+    }
+}

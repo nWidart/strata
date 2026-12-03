@@ -154,6 +154,24 @@ pub struct ViewConnection {
     pub hidden: bool,
 }
 
+/// Bounds that replace an object's stored ones while it is dragged or resized (relative to the
+/// parent; a missing field keeps the stored value).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct BoundsOverride {
+    pub id: String,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+}
+
+/// A connection's new route (`RouteUpdate` in `web/src/model.ts`).
+#[derive(Debug, Clone, Serialize)]
+pub struct RouteUpdate {
+    pub id: String,
+    pub points: Vec<Point>,
+}
+
 struct Obj {
     node: NodeId,
     parent: Option<usize>,
@@ -235,83 +253,10 @@ impl Model {
             return Some(data);
         }
 
-        // Objects in pre-order: parents before children.
-        let mut objs: Vec<Obj> = Vec::new();
-        let mut stack: Vec<(NodeId, Option<usize>, u32)> = doc
-            .elements(view)
-            .filter(|&c| doc.name(c) == "child")
-            .map(|c| (c, None, 0))
-            .collect();
-        stack.reverse();
-        while let Some((node, parent, depth)) = stack.pop() {
-            let b = self.bounds(node);
-            let raw = b.map_or((0, 0, -1, -1), |b| (b.x, b.y, b.width, b.height));
-            let i = objs.len();
-            objs.push(Obj {
-                node,
-                parent,
-                kind: object_kind(self.type_name(node).unwrap_or("")),
-                raw,
-                rel: Box {
-                    x: raw.0,
-                    y: raw.1,
-                    width: raw.2,
-                    height: raw.3,
-                },
-                abs: Rect::new(0.0, 0.0, 0.0, 0.0),
-                default_size: raw.2 < 0 || raw.3 < 0,
-                depth,
-            });
-            let kids: Vec<_> = doc
-                .elements(node)
-                .filter(|&c| doc.name(c) == "child")
-                .collect();
-            for &k in kids.iter().rev() {
-                stack.push((k, Some(i), depth + 1));
-            }
-        }
-        // Default sizes, children first (a container grows to hold its children).
-        let mut children: Vec<Vec<usize>> = vec![Vec::new(); objs.len()];
-        for (i, o) in objs.iter().enumerate() {
-            if let Some(p) = o.parent {
-                children[p].push(i);
-            }
-        }
-        for i in (0..objs.len()).rev() {
-            let (_, _, w, h) = objs[i].raw;
-            if w >= 0 && h >= 0 {
-                continue;
-            }
-            let (mut dw, mut dh) = self.default_size(objs[i].node, objs[i].kind);
-            for &c in &children[i] {
-                let r = objs[c].rel;
-                dw = dw.max(r.x + r.width + 10);
-                dh = dh.max(r.y + r.height + 10);
-            }
-            if w < 0 {
-                objs[i].rel.width = dw;
-            }
-            if h < 0 {
-                objs[i].rel.height = dh;
-            }
-        }
-        let mut index: HashMap<String, usize> = HashMap::with_capacity(objs.len());
+        let (objs, index) = self.layout(view, &HashMap::new());
         let mut extent: Option<Rect> = None;
-        for i in 0..objs.len() {
-            let (px, py) = objs[i]
-                .parent
-                .map_or((0.0, 0.0), |p| (objs[p].abs.x, objs[p].abs.y));
-            let r = objs[i].rel;
-            objs[i].abs = Rect::new(
-                px + r.x as f64,
-                py + r.y as f64,
-                r.width as f64,
-                r.height as f64,
-            );
-            extent = Some(extent.map_or(objs[i].abs, |e| e.union(&objs[i].abs)));
-            if let Some(id) = self.id(objs[i].node) {
-                index.insert(id.into_owned(), i);
-            }
+        for o in &objs {
+            extent = Some(extent.map_or(o.abs, |e| e.union(&o.abs)));
         }
 
         // Connections, routed in dependency order (an end on a connection needs its route).
@@ -385,6 +330,177 @@ impl Model {
         data.connections = connections;
         data.extent = extent.unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0));
         Some(data)
+    }
+
+    /// The objects of a view in pre-order with resolved bounds (relative and absolute), and an
+    /// index from object id. `overrides` replaces stored bounds (a drag in progress).
+    fn layout(
+        &self,
+        view: NodeId,
+        overrides: &HashMap<&str, BoundsOverride>,
+    ) -> (Vec<Obj>, HashMap<String, usize>) {
+        let doc = self.doc();
+        // Objects in pre-order: parents before children.
+        let mut objs: Vec<Obj> = Vec::new();
+        let mut stack: Vec<(NodeId, Option<usize>, u32)> = doc
+            .elements(view)
+            .filter(|&c| doc.name(c) == "child")
+            .map(|c| (c, None, 0))
+            .collect();
+        stack.reverse();
+        while let Some((node, parent, depth)) = stack.pop() {
+            let b = self.bounds(node);
+            let mut raw = b.map_or((0, 0, -1, -1), |b| (b.x, b.y, b.width, b.height));
+            if let Some(o) = self.id(node).and_then(|id| overrides.get(id.as_ref())) {
+                raw = (
+                    o.x.unwrap_or(raw.0),
+                    o.y.unwrap_or(raw.1),
+                    o.width.unwrap_or(raw.2),
+                    o.height.unwrap_or(raw.3),
+                );
+            }
+            let i = objs.len();
+            objs.push(Obj {
+                node,
+                parent,
+                kind: object_kind(self.type_name(node).unwrap_or("")),
+                raw,
+                rel: Box {
+                    x: raw.0,
+                    y: raw.1,
+                    width: raw.2,
+                    height: raw.3,
+                },
+                abs: Rect::new(0.0, 0.0, 0.0, 0.0),
+                default_size: raw.2 < 0 || raw.3 < 0,
+                depth,
+            });
+            let kids: Vec<_> = doc
+                .elements(node)
+                .filter(|&c| doc.name(c) == "child")
+                .collect();
+            for &k in kids.iter().rev() {
+                stack.push((k, Some(i), depth + 1));
+            }
+        }
+        // Default sizes, children first (a container grows to hold its children).
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); objs.len()];
+        for (i, o) in objs.iter().enumerate() {
+            if let Some(p) = o.parent {
+                children[p].push(i);
+            }
+        }
+        for i in (0..objs.len()).rev() {
+            let (_, _, w, h) = objs[i].raw;
+            if w >= 0 && h >= 0 {
+                continue;
+            }
+            let (mut dw, mut dh) = self.default_size(objs[i].node, objs[i].kind);
+            for &c in &children[i] {
+                let r = objs[c].rel;
+                dw = dw.max(r.x + r.width + 10);
+                dh = dh.max(r.y + r.height + 10);
+            }
+            if w < 0 {
+                objs[i].rel.width = dw;
+            }
+            if h < 0 {
+                objs[i].rel.height = dh;
+            }
+        }
+        let mut index: HashMap<String, usize> = HashMap::with_capacity(objs.len());
+        for i in 0..objs.len() {
+            let (px, py) = objs[i]
+                .parent
+                .map_or((0.0, 0.0), |p| (objs[p].abs.x, objs[p].abs.y));
+            let r = objs[i].rel;
+            objs[i].abs = Rect::new(
+                px + r.x as f64,
+                py + r.y as f64,
+                r.width as f64,
+                r.height as f64,
+            );
+            if let Some(id) = self.id(objs[i].node) {
+                index.insert(id.into_owned(), i);
+            }
+        }
+
+        (objs, index)
+    }
+
+    /// The routes of a view's connections while objects are dragged or resized: the view laid out
+    /// with `moved` bounds (relative to the parent, a missing field unchanged), and every
+    /// connection whose route depends on a moved object (or on one nested in it, or on such a
+    /// connection) routed as [`Model::view`] would. The canvas calls this every frame of a drag.
+    pub fn routes(&self, id: &str, moved: &[BoundsOverride]) -> Vec<RouteUpdate> {
+        let Some(view) = self.by_id(id) else {
+            return Vec::new();
+        };
+        let doc = self.doc();
+        let overrides: HashMap<&str, BoundsOverride> =
+            moved.iter().map(|m| (m.id.as_str(), m.clone())).collect();
+        let (objs, index) = self.layout(view, &overrides);
+        // Objects that moved: the overridden ones and everything nested in them.
+        let mut shifted = vec![false; objs.len()];
+        for (i, o) in objs.iter().enumerate() {
+            let own = self
+                .id(o.node)
+                .is_some_and(|id| overrides.contains_key(id.as_ref()));
+            shifted[i] = own || o.parent.is_some_and(|p| shifted[p]);
+        }
+        let conn_nodes: Vec<NodeId> = doc
+            .descendants(view)
+            .filter(|&n| doc.name(n) == "sourceConnection")
+            .collect();
+        let conn_index: HashMap<String, usize> = conn_nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &n)| self.id(n).map(|id| (id.into_owned(), i)))
+            .collect();
+        let ctx = Ctx {
+            m: self,
+            objs: &objs,
+            index: &index,
+            conns: &conn_nodes,
+            conn_index: &conn_index,
+        };
+        // Affected connections: an end on a shifted object, or on an affected connection.
+        let mut affected = vec![false; conn_nodes.len()];
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (i, &c) in conn_nodes.iter().enumerate() {
+                if affected[i] {
+                    continue;
+                }
+                let hit = ["source", "target"]
+                    .iter()
+                    .any(|end| match ctx.end(c, end) {
+                        Some(Ref::Obj(o)) => shifted[o],
+                        Some(Ref::Conn(k)) => affected[k],
+                        None => false,
+                    });
+                if hit {
+                    affected[i] = true;
+                    changed = true;
+                }
+            }
+        }
+        let mut routes: Vec<Option<Vec<Point>>> = vec![None; conn_nodes.len()];
+        let mut out = Vec::new();
+        for (i, &c) in conn_nodes.iter().enumerate() {
+            if !affected[i] {
+                continue;
+            }
+            ctx.route(i, &mut routes, 0);
+            if let (Some(points), Some(id)) = (routes[i].clone(), self.id(c)) {
+                out.push(RouteUpdate {
+                    id: id.into_owned(),
+                    points,
+                });
+            }
+        }
+        out
     }
 
     fn default_size(&self, node: NodeId, kind: ObjectKind) -> (i32, i32) {

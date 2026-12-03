@@ -1,7 +1,8 @@
 //! wasm-bindgen surface for the web app. JSON out, bytes in and out (see web/src/model.ts).
 
 use serde::Serialize;
-use strata_core::Model;
+use strata_core::view::BoundsOverride;
+use strata_core::{Command, Editor, Model};
 use wasm_bindgen::prelude::*;
 
 fn json<T: Serialize>(value: &T) -> String {
@@ -20,11 +21,16 @@ pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// An open model. The core keeps the document and its index between calls; queries return
-/// JSON, `null` when an id is not what the query needs.
+/// An open model. The core keeps the document, its index and the undo history between calls;
+/// queries return JSON, `null` when an id is not what the query needs. Commands, undo and redo
+/// return an `Outcome` (what changed, the history's state).
 #[wasm_bindgen]
 pub struct Session {
-    model: Model,
+    editor: Editor,
+}
+
+fn error(e: impl std::fmt::Display) -> JsError {
+    JsError::new(&e.to_string())
 }
 
 #[wasm_bindgen]
@@ -32,13 +38,17 @@ impl Session {
     /// Opens a model from a file's bytes. Throws with a readable message (with line and
     /// column for malformed XML) for archives, pre-4.0 models and anything not a model.
     pub fn load(bytes: Vec<u8>) -> Result<Session, JsError> {
-        let model = Model::load(bytes).map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(Session { model })
+        let editor = Editor::load(bytes).map_err(error)?;
+        Ok(Session { editor })
+    }
+
+    fn model(&self) -> &Model {
+        self.editor.model()
     }
 
     /// The model's name, version and counts (`ModelSummary`).
     pub fn summary(&self) -> String {
-        json(&self.model.summary())
+        json(&self.model().summary())
     }
 
     /// The metamodel (`Metamodel`); the same for every model.
@@ -49,36 +59,79 @@ impl Session {
     /// The rows inside a folder (`TreeItem[]`); the top-level folders for an empty id.
     #[wasm_bindgen(js_name = folderChildren)]
     pub fn folder_children(&self, id: &str) -> String {
-        json(&self.model.folder_children((!id.is_empty()).then_some(id)))
+        json(&self.model().folder_children((!id.is_empty()).then_some(id)))
     }
 
     /// A view ready to draw (`ViewData`).
     pub fn view(&self, id: &str) -> String {
-        json(&self.model.view(id))
+        json(&self.model().view(id))
     }
 
     /// An element or relationship for the inspector (`ConceptData`).
     pub fn concept(&self, id: &str) -> String {
-        json(&self.model.concept(id))
+        json(&self.model().concept(id))
     }
 
     /// Concepts and views by name, best first (`SearchHit[]`).
     pub fn search(&self, query: &str, limit: usize) -> String {
-        json(&self.model.search(query, limit))
+        json(&self.model().search(query, limit))
     }
 
     /// The folder ids from the top level down to the one holding `id` (`string[]`).
     pub fn locate(&self, id: &str) -> String {
-        json(&self.model.locate(id))
+        json(&self.model().locate(id))
     }
 
     /// Dangling references and duplicate ids (`Problem[]`).
     pub fn problems(&self) -> String {
-        json(&self.model.problems())
+        json(&self.model().problems())
     }
 
     /// The file's bytes: identical to the loaded bytes until something is edited.
     pub fn save(&self) -> Vec<u8> {
-        self.model.save()
+        self.editor.save()
+    }
+
+    /// Runs a command (`Command` as JSON) and returns its `Outcome`. `now` is `Date.now()`:
+    /// arrow-key nudges within 500 ms of each other merge into one undo entry. Throws with a
+    /// readable message when the command is refused; nothing changed then.
+    pub fn execute(&mut self, command: &str, now: f64) -> Result<String, JsError> {
+        let command: Command = serde_json::from_str(command).map_err(error)?;
+        Ok(json(&self.editor.execute(&command, now).map_err(error)?))
+    }
+
+    /// Undoes the last command: its `Outcome`, or `null` when there is nothing to undo.
+    pub fn undo(&mut self) -> String {
+        json(&self.editor.undo())
+    }
+
+    /// Redoes the last undone command: its `Outcome`, or `null`.
+    pub fn redo(&mut self) -> String {
+        json(&self.editor.redo())
+    }
+
+    /// The undo history's state (`HistoryState`).
+    pub fn history(&self) -> String {
+        json(&self.editor.history())
+    }
+
+    /// The bytes from `save` are now on disk: the model is clean. Returns `HistoryState`.
+    #[wasm_bindgen(js_name = markSaved)]
+    pub fn mark_saved(&mut self) -> String {
+        json(&self.editor.mark_saved())
+    }
+
+    /// What deleting these concepts or views (`string[]`) would take with it (`DeleteImpact`).
+    #[wasm_bindgen(js_name = deleteImpact)]
+    pub fn delete_impact(&self, ids: &str) -> Result<String, JsError> {
+        let ids: Vec<String> = serde_json::from_str(ids).map_err(error)?;
+        Ok(json(&self.model().delete_impact(&ids).map_err(error)?))
+    }
+
+    /// Routes of the connections that move while objects (`BoundsOverride[]`) are dragged or
+    /// resized in a view (`RouteUpdate[]`). Called every frame of a drag.
+    pub fn routes(&self, view: &str, moved: &str) -> Result<String, JsError> {
+        let moved: Vec<BoundsOverride> = serde_json::from_str(moved).map_err(error)?;
+        Ok(json(&self.model().routes(view, &moved)))
     }
 }
