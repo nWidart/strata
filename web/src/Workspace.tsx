@@ -154,6 +154,8 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     setSidebarMode: (m) => {
       setMode(m);
       sidebar.setPane((p) => ({ ...p, open: true }));
+      // From the keyboard (⌘⇧V, ⌘⇧M), the tree takes the focus: arrows walk it.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.sidebar .tree')?.focus());
     },
     openView,
     closeTab: (id) => store.set((s) => {
@@ -574,6 +576,7 @@ function PickAView({ model, onOpen }: { model: OpenModel; onOpen(id: string): vo
           })}
         </ul>
       )}
+      {views.length > 8 && <p className="pick-more">and {views.length - 8} more in the sidebar</p>}
     </div>
   );
 }

@@ -209,7 +209,7 @@ export const ACTIONS: Action[] = [
   },
   {
     // ⌫ in the model tree deletes the item from the model (after asking), as in Archi's tree.
-    id: 'edit.deleteInTree', group: 'Edit', label: 'Delete from model…', keys: ['Backspace', 'Delete'],
+    id: 'edit.deleteInTree', group: 'Edit', label: 'Delete from model…', name: 'Delete from model, in the model tree', keys: ['Backspace', 'Delete'],
     enabled: (c) => inTree() && deleteTargets(c).length > 0, run: (c) => c.app.deleteFromModel(deleteTargets(c)),
   },
   {

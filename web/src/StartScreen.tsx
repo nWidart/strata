@@ -14,7 +14,7 @@ export interface OpenError {
 }
 
 /** The core's message, sorted into what happened and what to do about it. */
-export function describeOpenError(message: string): { title: string; at?: string; detail: string; advice?: string } {
+export function describeOpenError(message: string): { title: string; at?: string; detail: string; advice?: string; warn?: boolean } {
   const where = /line (\d+), column (\d+): (.*)$/s.exec(message);
   if (where) {
     const archive = message.includes('archive’s model.xml') || message.includes("archive's model.xml");
@@ -28,6 +28,7 @@ export function describeOpenError(message: string): { title: string; at?: string
     const version = /model version (\S+)/.exec(message)?.[1];
     return {
       title: 'This model was made with an older Archi',
+      warn: true,
       detail: `${version ? `It is a version ${version} model` : 'It has no readable version'} (ArchiMate 2.x). strata opens models from Archi 4 and later (ArchiMate 3.x).`,
       advice: 'Open it in Archi 4 or later and save it once, then open it here.',
     };
@@ -44,7 +45,7 @@ export function describeOpenError(message: string): { title: string; at?: string
 function ErrorPanel({ error }: { error: OpenError }) {
   const d = describeOpenError(error.message);
   return (
-    <div className="start-error" role="alert">
+    <div className={`start-error${d.warn ? ' warn' : ''}`} role="alert">
       <WarningIcon size={16} />
       <div>
         <strong>{d.title}</strong>

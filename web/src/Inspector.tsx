@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { AppCommands, Subject } from './actions';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
-import { CloseIcon, CopyIcon, DiagramIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PlusIcon, RevealIcon } from './icons';
+import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PlusIcon, RevealIcon } from './icons';
 import type { ConceptData, ElementTypeName, ItemRef, Property, RelationshipTypeName, ViewConnection, ViewData, ViewNode } from './model';
 import { itemLabel, ItemIcon } from './ModelTree';
 import { RelationshipGlyph } from './RelationshipGlyph';
@@ -423,6 +423,35 @@ function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
   );
 }
 
+/** With no view open and nothing selected: the model itself. */
+function ModelPanel() {
+  const { model } = useWorkspace();
+  const { name, version, stats } = model.summary;
+  const rows: [string, number][] = [
+    ['Elements', stats.elements],
+    ['Relationships', stats.relationships],
+    ['Views', stats.views],
+    ['Sketch and canvas views', stats.sketchViews + stats.canvasViews],
+    ['Diagram objects', stats.diagramObjects + stats.groups + stats.notes + stats.viewReferences + stats.otherObjects],
+    ['Connections', stats.connections],
+    ['Images', model.images.length],
+  ];
+  return (
+    <>
+      <Header icon={<span className="insp-glyph neutral"><FileIcon /></span>} kicker={`Model · Archi ${version}${model.isArchive ? ' · archive' : ''}`} name={name} placeholder="Unnamed model">
+        <p className="insp-note">Open a view, or select something in the tree, to see its details here.</p>
+      </Header>
+      <Section title="Contents">
+        <dl className="insp-props stats">
+          {rows.filter(([, n]) => n > 0).map(([label, n]) => (
+            <div key={label} className="insp-prop"><dt>{label}</dt><dd>{n.toLocaleString('en')}</dd></div>
+          ))}
+        </dl>
+      </Section>
+    </>
+  );
+}
+
 export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subject, reveal: boolean): void }) {
   const { model, store } = useWorkspace();
   const selection = useStore(store, (s) => s.selection);
@@ -462,7 +491,7 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
         </Header>
       );
     } else if (view) body = <ViewPanel view={view} app={app} />;
-    else body = <p className="insp-empty-all">Open a view, or select something in the tree, to see its details here.</p>;
+    else body = <ModelPanel />;
   }
   return (
     <aside className="inspector" aria-label="Inspector">

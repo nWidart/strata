@@ -9,7 +9,7 @@ import { CloseIcon } from './icons';
 const ORDER = ['General', 'File', 'Edit', 'Create', 'Selection', 'View', 'Item', 'Tabs', 'Layout', 'Help'];
 
 /** A row that is not an action: keys (as in the registry, "Mod+Enter") and gestures (words). */
-type Row = { what: string; keys?: string[]; gestures?: string[] };
+type Row = { what: string; keys?: string[]; gestures?: string[]; /** Keys that work together (arrows), not alternatives. */ set?: boolean };
 
 /** What the mouse does on the canvas: not actions, so listed here. */
 const GESTURES: Row[] = [
@@ -35,13 +35,13 @@ const IN_LISTS: Row[] = [
 ];
 
 /** Key bindings (shown as keys) and gestures (as words), "or" between them. */
-function Keys({ keys = [], gestures = [] }: { keys?: string[]; gestures?: string[] }) {
+function Keys({ keys = [], gestures = [], set }: { keys?: string[]; gestures?: string[]; set?: boolean }) {
   const all = [...keys.map((k) => ({ k, key: true })), ...gestures.map((k) => ({ k, key: false }))];
   return (
     <span className="sc-keys">
       {all.map(({ k, key }, i) => (
         <span key={k} className="sc-key">
-          {i > 0 && <span className="sc-or">or</span>}
+          {i > 0 && !set && <span className="sc-or">or</span>}
           {key ? <kbd>{keyLabel(k)}</kbd> : <span className="sc-gesture">{k}</span>}
         </span>
       ))}
@@ -51,11 +51,29 @@ function Keys({ keys = [], gestures = [] }: { keys?: string[]; gestures?: string
 
 const Rows = ({ rows }: { rows: Row[] }) => (
   <dl>
-    {rows.map((r) => (
-      <div key={r.what} className="sc-row"><dt>{r.what}</dt><dd><Keys keys={r.keys} gestures={r.gestures} /></dd></div>
+    {rows.map((r, i) => (
+      <div key={i} className="sc-row"><dt>{r.what}</dt><dd><Keys keys={r.keys} gestures={r.gestures} set={r.set} /></dd></div>
     ))}
   </dl>
 );
+
+/** One row per action; the eight nudges become two rows of arrows. */
+function rowsOf(actions: Action[]): Row[] {
+  const rows: Row[] = [];
+  for (const a of actions) {
+    const nudge = /^selection\.(left|right|up|down)(1?)$/.exec(a.id);
+    if (nudge) {
+      const fine = nudge[2] === '1';
+      const what = fine ? 'Nudge by 1 px' : 'Nudge by 12 px (the grid)';
+      const row = rows.find((r) => r.what === what);
+      if (row) row.keys!.push(...(a.keys ?? []));
+      else rows.push({ what, keys: [...(a.keys ?? [])], set: true });
+      continue;
+    }
+    rows.push({ what: nameOf(a), keys: a.keys, gestures: a.hint ? [a.hint] : [] });
+  }
+  return rows;
+}
 
 export function KeyboardShortcuts({ onClose }: { onClose(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -90,7 +108,7 @@ export function KeyboardShortcuts({ onClose }: { onClose(): void }) {
         {groups.map(([group, actions]) => (
           <section key={group} className="sc-group" aria-label={group}>
             <h3 className="section-label">{group}</h3>
-            <Rows rows={actions.map((a) => ({ what: nameOf(a), keys: a.keys, gestures: a.hint ? [a.hint] : [] }))} />
+            <Rows rows={rowsOf(actions)} />
           </section>
         ))}
         <section className="sc-group" aria-label="Canvas gestures">
