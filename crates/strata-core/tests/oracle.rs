@@ -1,0 +1,434 @@
+//! Differential test against Archi itself: strata edits a model and saves it, Archi's command
+//! line loads that file and saves it again, and the two files must be byte-identical. That
+//! checks both that Archi opens what strata writes (it refuses dangling references, for one)
+//! and that strata writes Archi's canonical form (EMF's attribute and child order, defaults left
+//! out, its escaping), so Archi's next save does not reflow anything.
+//!
+//! The test is opt-in: it runs only when `STRATA_REQUIRE_ORACLE` is set, and then a missing
+//! Archi fails it. Archi's command line is not headless on macOS: Eclipse's launcher and Archi
+//! show error dialogs on the desktop when a model or the launch fails, so it never runs as part
+//! of a plain `cargo test`. Archi is looked for in `STRATA_ARCHI`, then
+//! `/Applications/Archi.app/Contents/MacOS/Archi` (macOS) and `/opt/Archi/Archi` (Linux).
+//!
+//! Archi's command line runs one model at a time: concurrent runs share Eclipse's configuration
+//! area (Archi starts with `-cleanConfig`) and corrupt it, so the scenarios run one after the
+//! other, about two seconds each.
+
+use std::path::{Path, PathBuf};
+use std::process::Command as Process;
+
+use strata_core::commands::BoundsChange;
+use strata_core::{Command, Editor};
+
+const ARCHISURANCE: &[u8] = include_bytes!("../../../fixtures/archi/Archisurance.archimate");
+const TESTMODEL1: &[u8] = include_bytes!("../../../fixtures/archi/testmodel1.archimate");
+
+fn archi() -> Option<PathBuf> {
+    let candidates = [
+        std::env::var_os("STRATA_ARCHI").map(PathBuf::from),
+        Some(PathBuf::from(
+            "/Applications/Archi.app/Contents/MacOS/Archi",
+        )),
+        Some(PathBuf::from("/opt/Archi/Archi")),
+    ];
+    candidates.into_iter().flatten().find(|p| p.exists())
+}
+
+/// Loads `input` in Archi and saves it to `output`. `Err` with Archi's log when Archi did not
+/// save (it exits 0 even when the model fails to load).
+fn archi_round_trip(archi: &Path, input: &Path, output: &Path) -> Result<Vec<u8>, String> {
+    let _ = std::fs::remove_file(output);
+    let out = Process::new(archi)
+        .args([
+            "-application",
+            "com.archimatetool.commandline.app",
+            "-consoleLog",
+            "-nosplash",
+            "--abortOnException",
+            "--loadModel",
+        ])
+        .arg(input)
+        .arg("--saveModel")
+        .arg(output)
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", archi.display()))?;
+    let log = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let saved = log.contains("[Core] Saved model");
+    let failed = log.contains("Exception") || log.contains("incompatible");
+    match std::fs::read(output) {
+        Ok(bytes) if saved && !failed => Ok(bytes),
+        _ => Err(log),
+    }
+}
+
+fn b(id: &str, x: Option<i32>, y: Option<i32>, w: Option<i32>, h: Option<i32>) -> BoundsChange {
+    BoundsChange {
+        id: id.into(),
+        x,
+        y,
+        width: w,
+        height: h,
+    }
+}
+
+fn bounds(items: Vec<BoundsChange>) -> Command {
+    Command::SetBounds {
+        items,
+        nudge: false,
+    }
+}
+
+fn s(v: &str) -> String {
+    v.to_string()
+}
+
+/// (name, model, commands)
+fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
+    vec![
+        (
+            "move and resize",
+            ARCHISURANCE,
+            vec![
+                bounds(vec![b("4071", Some(500), Some(84), None, None)]),
+                bounds(vec![b("4071", Some(0), Some(0), None, None)]),
+                bounds(vec![
+                    b("4072", None, None, Some(200), Some(-1)),
+                    b("4073", Some(12), Some(24), Some(-1), Some(80)),
+                ]),
+            ],
+        ),
+        (
+            "rename with escaping",
+            ARCHISURANCE,
+            vec![
+                Command::Rename {
+                    id: s("1337"),
+                    name: s("Client <&> \"VIP\" 'x'\tend ]]> é 😀"),
+                },
+                // An unnamed relationship gains a name before its id.
+                Command::Rename {
+                    id: s("1381"),
+                    name: s("plays"),
+                },
+                Command::Rename {
+                    id: s("ecc8b6ec"),
+                    name: s("Group > renamed"),
+                },
+                Command::Rename {
+                    id: s("3722"),
+                    name: s("A view & more"),
+                },
+            ],
+        ),
+        (
+            "documentation",
+            ARCHISURANCE,
+            vec![
+                Command::SetDocumentation {
+                    id: s("1337"),
+                    text: s("Line 1\nLine 2 with \"quotes\" & <tags> and ]]> end\n\tTabbed"),
+                },
+                Command::SetDocumentation {
+                    id: s("3722"),
+                    text: s("A view's documentation comes after its children."),
+                },
+                Command::SetDocumentation {
+                    id: s("ecc8b6ec"),
+                    text: s("A group's documentation"),
+                },
+                Command::SetDocumentation {
+                    id: s("1381"),
+                    text: s("On a relationship"),
+                },
+                Command::SetDocumentation {
+                    id: s("11f5304f"),
+                    text: s("The model's purpose"),
+                },
+                Command::SetDocumentation {
+                    id: s("8c90fdfa"),
+                    text: s("A folder's documentation"),
+                },
+            ],
+        ),
+        (
+            "properties",
+            ARCHISURANCE,
+            vec![
+                Command::SetDocumentation {
+                    id: s("1337"),
+                    text: s("Documented"),
+                },
+                Command::AddProperty {
+                    id: s("1337"),
+                    index: None,
+                    key: s("owner"),
+                    value: s("Sales & Marketing"),
+                },
+                Command::AddProperty {
+                    id: s("1337"),
+                    index: Some(0),
+                    key: s("empty value"),
+                    value: s(""),
+                },
+                Command::AddProperty {
+                    id: s("1337"),
+                    index: None,
+                    key: s(""),
+                    value: s("no key"),
+                },
+                Command::SetProperty {
+                    id: s("1337"),
+                    index: 1,
+                    key: s("owner"),
+                    value: s("Sales"),
+                },
+                Command::MoveProperty {
+                    id: s("1337"),
+                    from: 2,
+                    to: 0,
+                },
+                Command::AddProperty {
+                    id: s("8c90fdfa"),
+                    index: None,
+                    key: s("folder"),
+                    value: s("property"),
+                },
+                Command::AddProperty {
+                    id: s("3722"),
+                    index: None,
+                    key: s("view"),
+                    value: s("property"),
+                },
+                Command::AddProperty {
+                    id: s("11f5304f"),
+                    index: None,
+                    key: s("model"),
+                    value: s("property"),
+                },
+                Command::RemoveProperty {
+                    id: s("1337"),
+                    index: 2,
+                },
+            ],
+        ),
+        (
+            "remove from view",
+            ARCHISURANCE,
+            vec![
+                // A group with its nested objects and every connection attached to them.
+                Command::RemoveFromView {
+                    ids: vec![s("ecc8b6ec")],
+                },
+                Command::RemoveFromView {
+                    ids: vec![s("3757")],
+                },
+                Command::RemoveFromView {
+                    ids: vec![s("3735"), s("3737")],
+                },
+            ],
+        ),
+        (
+            "delete from model",
+            ARCHISURANCE,
+            vec![
+                Command::DeleteFromModel {
+                    ids: vec![s("1337")],
+                },
+                Command::DeleteFromModel {
+                    ids: vec![s("1778")],
+                },
+                Command::DeleteFromModel {
+                    ids: vec![s("3722")],
+                },
+            ],
+        ),
+        ("notes and another model", TESTMODEL1, vec![]),
+    ]
+}
+
+/// A seeded random sequence of every command on Archisurance.
+fn random_commands(seed: u64) -> Vec<Command> {
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut rand = move |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % n.max(1) as u64) as usize
+    };
+    let mut e = Editor::load(ARCHISURANCE.to_vec()).unwrap();
+    let mut out = Vec::new();
+    for step in 0..60 {
+        let m = e.model();
+        let id = |n| m.id(n).unwrap().into_owned();
+        let objects: Vec<_> = m.objects.iter().map(|o| o.node).collect();
+        let concepts: Vec<_> = m
+            .elements
+            .iter()
+            .map(|x| x.node)
+            .chain(m.relationships.iter().map(|r| r.node))
+            .collect();
+        let c = concepts[rand(concepts.len())];
+        let command = match rand(8) {
+            0 | 1 => bounds(vec![b(
+                &id(objects[rand(objects.len())]),
+                Some(rand(600) as i32),
+                Some(rand(400) as i32),
+                (rand(3) == 0).then(|| 40 + rand(200) as i32),
+                (rand(3) == 0).then(|| 30 + rand(100) as i32),
+            )]),
+            2 => Command::Rename {
+                id: id(c),
+                name: format!("n{step} <&> \"q\""),
+            },
+            3 => Command::SetDocumentation {
+                id: id(c),
+                text: format!("doc {step}\nline \"2\""),
+            },
+            4 => Command::AddProperty {
+                id: id(c),
+                index: Some(rand(3)),
+                key: format!("k{step}"),
+                value: if rand(2) == 0 { s("") } else { s("v & w") },
+            },
+            5 => Command::RemoveFromView {
+                ids: vec![id(objects[rand(objects.len())])],
+            },
+            6 if rand(3) == 0 => Command::DeleteFromModel { ids: vec![id(c)] },
+            _ => Command::SetDocumentation {
+                id: id(c),
+                text: s(""),
+            },
+        };
+        e.execute(&command, 0.0).unwrap();
+        out.push(command);
+    }
+    out
+}
+
+#[test]
+fn archi_resaves_strata_edits_unchanged() {
+    if std::env::var_os("STRATA_REQUIRE_ORACLE").is_none() {
+        eprintln!("skipped: set STRATA_REQUIRE_ORACLE=1 to run Archi (it may show dialogs)");
+        return;
+    }
+    let archi =
+        archi().expect("STRATA_REQUIRE_ORACLE is set but Archi was not found (set STRATA_ARCHI)");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("oracle");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut failures = Vec::new();
+    let mut all = scenarios();
+    for seed in [11, 12, 13] {
+        all.push(("random commands", ARCHISURANCE, random_commands(seed)));
+    }
+    for (i, (name, model, commands)) in all.into_iter().enumerate() {
+        let mut e = Editor::load(model.to_vec()).unwrap();
+        let mut commands = commands;
+        if commands.is_empty() {
+            commands = note_commands(&e);
+        }
+        for c in &commands {
+            e.execute(c, 0.0)
+                .unwrap_or_else(|err| panic!("{name}: {c:?}: {err}"));
+        }
+        let ours = e.save();
+        assert!(ours != model, "{name}: the commands changed nothing");
+        let input = dir.join(format!("{i}-strata.archimate"));
+        let output = dir.join(format!("{i}-archi.archimate"));
+        std::fs::write(&input, &ours).unwrap();
+        match archi_round_trip(&archi, &input, &output) {
+            Err(log) => failures.push(format!("{name}: Archi did not load and save it:\n{log}")),
+            Ok(theirs) if theirs != ours => failures.push(format!(
+                "{name}: Archi's save differs:\n{}",
+                diff(&ours, &theirs)
+            )),
+            Ok(_) => eprintln!("{name}: Archi re-saves strata's file byte for byte"),
+        }
+    }
+    // The control: a file not in Archi's canonical form (a literal `"` in text, which EMF
+    // writes as `&quot;`) does come back different, so the comparison above can fail.
+    let control = String::from_utf8(ARCHISURANCE.to_vec()).unwrap().replacen(
+        "<documentation>Customer Information Service</documentation>",
+        "<documentation>Customer \"Information\" Service</documentation>",
+        1,
+    );
+    assert!(control.as_bytes() != ARCHISURANCE);
+    let input = dir.join("control-strata.archimate");
+    let output = dir.join("control-archi.archimate");
+    std::fs::write(&input, &control).unwrap();
+    match archi_round_trip(&archi, &input, &output) {
+        Ok(theirs) => assert!(
+            theirs != control.as_bytes(),
+            "the control came back unchanged"
+        ),
+        Err(log) => failures.push(format!("control: Archi did not load it:\n{log}")),
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Edits on testmodel1's notes and groups: note text, group documentation and properties.
+fn note_commands(e: &Editor) -> Vec<Command> {
+    let m = e.model();
+    let id = |n| m.id(n).unwrap().into_owned();
+    let note = m
+        .objects
+        .iter()
+        .find(|o| o.kind == strata_core::model::ObjectKind::Note)
+        .expect("testmodel1 has a note");
+    let mut commands = vec![
+        Command::Rename {
+            id: id(note.node),
+            name: s("Note text\nsecond line & \"more\""),
+        },
+        bounds(vec![b(
+            &id(note.node),
+            Some(36),
+            Some(48),
+            Some(200),
+            Some(90),
+        )]),
+    ];
+    if let Some(group) = m
+        .objects
+        .iter()
+        .find(|o| o.kind == strata_core::model::ObjectKind::Group)
+    {
+        commands.push(Command::SetDocumentation {
+            id: id(group.node),
+            text: s("Group documentation"),
+        });
+        commands.push(Command::AddProperty {
+            id: id(group.node),
+            index: None,
+            key: s("k"),
+            value: s("v"),
+        });
+    }
+    commands
+}
+
+/// The lines that differ, as a small unified-style listing.
+fn diff(ours: &[u8], theirs: &[u8]) -> String {
+    let a = String::from_utf8_lossy(ours);
+    let b = String::from_utf8_lossy(theirs);
+    let a: Vec<&str> = a.lines().collect();
+    let b: Vec<&str> = b.lines().collect();
+    let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let suf = a[pre..]
+        .iter()
+        .rev()
+        .zip(b[pre..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let mut out = format!("@@ line {} @@\n", pre + 1);
+    for l in &a[pre..a.len() - suf] {
+        out.push_str(&format!("- {l}\n"));
+    }
+    for l in &b[pre..b.len() - suf] {
+        out.push_str(&format!("+ {l}\n"));
+    }
+    out
+}

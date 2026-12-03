@@ -71,6 +71,77 @@ fn assert_index_current(e: &Editor) {
     );
 }
 
+/// What Archi checks when it opens and saves a model (EMF id resolution and Archi's
+/// `ModelChecker`): every connection is listed in its target's `targetConnections` and sits
+/// under its source, every listed id is a connection ending there, the relationship a
+/// connection shows joins the concepts its ends show, and nothing refers to a missing id.
+fn assert_archi_invariants(e: &Editor, context: &str) {
+    let m = e.model();
+    let doc = m.doc();
+    assert_eq!(m.stats().dangling, 0, "{context}: dangling references");
+    let shown = |n: strata_core::NodeId| {
+        let attr = if doc.name(n) == "child" {
+            "archimateElement"
+        } else {
+            "archimateRelationship"
+        };
+        doc.attr_raw(n, attr).map(str::to_string)
+    };
+    for c in &m.connections {
+        let id = doc.attr_raw(c.node, "id").unwrap();
+        let (Some(source), Some(target)) = (c.source, c.target) else {
+            panic!("{context}: connection {id} has a missing end");
+        };
+        assert_eq!(
+            doc.parent(c.node),
+            Some(source),
+            "{context}: {id} not under its source"
+        );
+        let listed = doc.attr_raw(target, "targetConnections").unwrap_or("");
+        assert!(
+            listed.split_whitespace().any(|t| t == id),
+            "{context}: {id} not in its target's targetConnections"
+        );
+        if let Some(rel) = c.relationship {
+            assert_eq!(
+                shown(source).as_deref(),
+                doc.attr_raw(rel, "source"),
+                "{context}: {id} source end"
+            );
+            assert_eq!(
+                shown(target).as_deref(),
+                doc.attr_raw(rel, "target"),
+                "{context}: {id} target end"
+            );
+        }
+    }
+    for o in &m.objects {
+        let Some(list) = doc.attr_raw(o.node, "targetConnections") else {
+            continue;
+        };
+        for t in list.split_whitespace() {
+            let c = m
+                .by_id(t)
+                .unwrap_or_else(|| panic!("{context}: targetConnections lists missing {t}"));
+            assert_eq!(doc.name(c), "sourceConnection", "{context}: {t}");
+            assert_eq!(
+                m.connection(c).and_then(|c| c.target),
+                Some(o.node),
+                "{context}: {t} ends elsewhere"
+            );
+        }
+        if o.kind == strata_core::model::ObjectKind::Element {
+            assert!(o.target.is_some(), "{context}: an object shows nothing");
+        }
+    }
+    for r in &m.relationships {
+        assert!(
+            r.source.is_some() && r.target.is_some(),
+            "{context}: relationship end missing"
+        );
+    }
+}
+
 /// Undo every entry: the original bytes come back; redo them all: the edited bytes again.
 fn assert_undo_redo(e: &mut Editor, original: &[u8]) {
     let edited = e.save();
@@ -659,7 +730,7 @@ fn undo_reports_the_view_to_bring_forward() {
 /// original bytes, redoing everything the edited bytes.
 #[test]
 fn random_command_sequences_undo_to_the_original_bytes() {
-    for seed in [1u64, 2, 3, 4, 5, 6] {
+    for seed in [1u64, 2, 3, 4, 5, 6, 11, 12, 13] {
         let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut rand = move |n: usize| {
             state ^= state << 13;
@@ -764,5 +835,6 @@ fn random_command_sequences_undo_to_the_original_bytes() {
         }
         assert_index_current(&e);
         assert_undo_redo(&mut e, ARCHISURANCE);
+        assert_archi_invariants(&e, &format!("seed {seed} after redo"));
     }
 }
