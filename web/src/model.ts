@@ -409,6 +409,9 @@ export interface Outcome {
   diagnostics?: string[];
   /** Commands only, not undo or redo. */
   created?: Created;
+  /** The validator's report may have changed (false for moves, resizes, nudges, properties
+   *  and appearance): `problems()` is asked again. */
+  revalidate: boolean;
 }
 
 export interface ViewImpact {

@@ -3,7 +3,7 @@
 // actions.ts run the commands implemented here. Every edit goes through `run`, which hands the
 // command to the core and applies its outcome here: the core says what changed (its delta), the
 // caches drop what it names, and the selection, tabs and focus follow.
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react';
 import { MENUS, buildMenu, hintOf, type ActionContext, type AppCommands, type MenuSpec, type Subject } from './actions';
 import { Canvas, type CanvasApi, type CanvasTarget } from './Canvas';
 import { ContextMenu, type MenuState } from './ContextMenu';
@@ -113,7 +113,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   const mode = useStore(store, (s) => s.sidebarMode);
   const selection = useStore(store, (s) => s.selection);
   const view: ViewData | null = active ? model.view(active) : null;
-  const report = model.problems();
+  const report = useProblems(model);
   const problemCount = report.errors + report.warnings;
   const summary = model.summary;
 
@@ -520,6 +520,11 @@ function DeleteDialog({ impact, onClose }: { impact: DeleteImpact; onClose(ok: b
       )}
     </Dialog>
   );
+}
+
+/** The latest problems report; re-renders when it is recomputed after edits. */
+function useProblems(model: OpenModel) {
+  return useSyncExternalStore(model.subscribeProblems, model.latestProblems);
 }
 
 function Unsupported({ view }: { view: ViewData }) {

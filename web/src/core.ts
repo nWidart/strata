@@ -7,6 +7,10 @@ import type {
 
 let cachedMetamodel: Metamodel | null = null;
 
+/** How long edits must pause before the problems are recomputed. Validating a 20 MB model
+ *  takes over 100 ms, which commands (under 5 ms) must not pay each time. */
+export const PROBLEMS_DELAY_MS = 300;
+
 export async function initCore() {
   await init();
 }
@@ -32,8 +36,14 @@ export interface OpenModel {
   search(query: string, limit: number): SearchHit[];
   /** Folder ids from the top level down to the one holding `id`; null when unknown. */
   locate(id: string): string[] | null;
-  /** The validator's report, cached until the model changes. */
+  /** The validator's report on the model as it is now (computed here if an edit may have
+   *  changed it). */
   problems(): Report;
+  /** The last report, without waiting: after an edit that may change it, it is recomputed
+   *  once edits pause (`PROBLEMS_DELAY_MS`), so commands never wait for the validator.
+   *  `subscribeProblems` is told when it is replaced. */
+  latestProblems(): Report;
+  subscribeProblems(listener: () => void): () => void;
   /** What a connection from a diagram object or connection may reach; null when it cannot
    *  start a relationship. */
   connectOptions(view: string, part: string): ConnectOptions | null;
@@ -67,6 +77,19 @@ export function openModel(bytes: Uint8Array): OpenModel {
   const views = new Map<string, ViewData | null>();
   const folders = new Map<string, TreeItem[] | null>();
   let problems: Report | null = null;
+  /** `problems` is from before an edit that may have changed it. */
+  let stale = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const problemListeners = new Set<() => void>();
+  let closed = false;
+  const refreshProblems = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (closed) return;
+    problems = JSON.parse(session.problems());
+    stale = false;
+    problemListeners.forEach((l) => l());
+  };
   // Read now: callers may still read it after `close()`.
   let summary: ModelSummary | null = JSON.parse(session.summary());
   let rev = 0;
@@ -76,10 +99,16 @@ export function openModel(bytes: Uint8Array): OpenModel {
     if (!outcome) return null;
     const d = outcome.delta;
     for (const id of [...d.views, ...d.removed]) views.delete(id);
-    if (d.tree || d.removed.length || d.upserted.length) {
+    // Moving, resizing and editing diagram objects (upserted, `tree` false) changes neither the
+    // tree nor the counts: recounting a 20 MB model would cost a nudge some 40 ms.
+    if (d.tree || d.removed.length) {
       folders.clear();
-      problems = null;
       summary = null;
+    }
+    if (outcome.revalidate && problems) {
+      stale = true;
+      clearTimeout(timer);
+      timer = setTimeout(refreshProblems, PROBLEMS_DELAY_MS);
     }
     rev++;
     listeners.forEach((l) => l());
@@ -102,7 +131,18 @@ export function openModel(bytes: Uint8Array): OpenModel {
     concept: (id) => JSON.parse(session.concept(id)),
     search: (query, limit) => JSON.parse(session.search(query, limit)),
     locate: (id) => JSON.parse(session.locate(id)),
-    problems: () => (problems ??= JSON.parse(session.problems())),
+    problems: () => {
+      if (!problems || stale) refreshProblems();
+      return problems!;
+    },
+    latestProblems: () => {
+      if (!problems) refreshProblems();
+      return problems!;
+    },
+    subscribeProblems: (l) => {
+      problemListeners.add(l);
+      return () => { problemListeners.delete(l); };
+    },
     connectOptions: (view, part) => JSON.parse(session.connectOptions(view, part)),
     relationshipsBetween: (a, b) => JSON.parse(session.relationshipsBetween(a, b)),
     execute: (command) => applied(JSON.parse(session.execute(JSON.stringify(command), Date.now())))!,
@@ -123,6 +163,10 @@ export function openModel(bytes: Uint8Array): OpenModel {
       listeners.add(l);
       return () => { listeners.delete(l); };
     },
-    close: () => session.free(),
+    close: () => {
+      closed = true;
+      clearTimeout(timer);
+      session.free();
+    },
   };
 }
