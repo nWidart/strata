@@ -1,0 +1,344 @@
+/* Design tokens and base styles are umlaut's (web/src/styles.css there); the layer tokens and
+   ArchiMate notation below are strata's. Themes: theme.ts sets data-theme on <html>. */
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-chrome: #ffffff;
+  --surface-node: #ffffff;
+  --surface-header: #f8fafc;
+  --surface-elevated: #ffffff;
+  --surface-sunken: #f1f5f9;
+  --surface-hover: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --border-node: #cbd5e1;
+  --border-strong: #94a3b8;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --text-tertiary: #94a3b8;
+  --edge: #64748b;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-soft-strong: #dbeafe;
+  --accent-text: #1e40af;
+  --accent-ring: rgba(37, 99, 235, 0.22);
+  --on-accent: #ffffff;
+  --on-danger: #ffffff;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-text: #b91c1c;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+  --warning-text: #a16207;
+  --warning-strong: #92400e;
+  --warning-soft: #fffbeb;
+  --warning-border: #fde68a;
+  --note-bg: #fffbeb;
+  --note-border: #fde68a;
+  --note-accent: #f59e0b;
+  --package-border: rgba(100, 116, 139, 0.45);
+  /* Frame fills by nesting depth (depth % 3); nested frames stack on their parents' fill. */
+  --package-fill: rgba(100, 116, 139, 0.035);
+  --package-fill-1: rgba(59, 130, 246, 0.045);
+  --package-fill-2: rgba(139, 92, 246, 0.045);
+  --package-tab: #f1f5f9;
+  --canvas-dot: #cbd5e1;
+  --toast-bg: #1e293b;
+  --toast-text: #f8fafc;
+  --backdrop: rgba(15, 23, 42, 0.35);
+  --shadow-node: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+  --shadow-node-hover: 0 1px 2px rgba(15, 23, 42, 0.08), 0 6px 16px -2px rgba(15, 23, 42, 0.1);
+  --shadow-pop: 0 10px 30px rgba(15, 23, 42, 0.16);
+  --shadow-dialog: 0 24px 60px rgba(15, 23, 42, 0.25);
+  /* The logo mark keeps its brand colours in both themes. */
+  --logo-bg: #1e293b;
+  --logo-line: #334155;
+  --logo-fg: #f8fafc;
+  --logo-accent: #60a5fa;
+
+  --sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--sans);
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg-canvas: #0b1120;
+  --bg-chrome: #111827;
+  --surface-node: #1e293b;
+  --surface-header: #162032;
+  --surface-elevated: #1e293b;
+  --surface-sunken: #0f172a;
+  --surface-hover: #273449;
+  --border-subtle: #1e293b;
+  --border-node: #334155;
+  --border-strong: #475569;
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-tertiary: #64748b;
+  --edge: #94a3b8;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-soft: rgba(96, 165, 250, 0.12);
+  --accent-soft-strong: rgba(96, 165, 250, 0.22);
+  --accent-text: #bfdbfe;
+  --accent-ring: rgba(96, 165, 250, 0.28);
+  --on-accent: #0b1120;
+  --danger: #ef4444;
+  --danger-hover: #f87171;
+  --danger-text: #fca5a5;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(248, 113, 113, 0.35);
+  --warning-text: #fbbf24;
+  --warning-strong: #fcd34d;
+  --warning-soft: rgba(251, 191, 36, 0.1);
+  --warning-border: rgba(251, 191, 36, 0.3);
+  --note-bg: #2a2416;
+  --note-border: #4a3c17;
+  --note-accent: #f59e0b;
+  --package-border: rgba(148, 163, 184, 0.32);
+  --package-fill: rgba(148, 163, 184, 0.04);
+  --package-fill-1: rgba(96, 165, 250, 0.055);
+  --package-fill-2: rgba(167, 139, 250, 0.055);
+  --package-tab: #1e293b;
+  --canvas-dot: #1e293b;
+  --toast-bg: #e2e8f0;
+  --toast-text: #0f172a;
+  --backdrop: rgba(2, 6, 23, 0.6);
+  --shadow-node: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px -2px rgba(0, 0, 0, 0.4);
+  --shadow-node-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px -2px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+button { font: inherit; cursor: pointer; }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+.toolbar {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--bg-chrome); border-bottom: 1px solid var(--border-subtle); font-size: 13px;
+}
+.toolbar > button { border: 1px solid var(--border-node); background: var(--bg-chrome); color: var(--text-primary); border-radius: 6px; padding: 4px 10px; }
+.toolbar > button:disabled { color: var(--text-tertiary); cursor: default; }
+.toolbar > button.icon { display: inline-flex; align-items: center; padding: 4px 6px; }
+
+/* Light / Dark / Auto */
+.theme-toggle { display: inline-flex; flex: none; gap: 1px; padding: 2px; border: 1px solid var(--border-subtle); border-radius: 7px; background: var(--surface-sunken); }
+.theme-toggle .opt {
+  width: 24px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-radius: 5px; background: none; color: var(--text-secondary);
+}
+.theme-toggle .opt:hover { color: var(--text-primary); }
+.theme-toggle .opt[aria-pressed='true'] { background: var(--surface-elevated); color: var(--text-primary); box-shadow: var(--shadow-node); }
+.theme-toggle .opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.toolbar > button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.toolbar > button.on { background: var(--accent-soft); border-color: var(--accent-soft-strong); color: var(--accent-text); }
+.toolbar-sep { width: 1px; height: 18px; background: var(--border-subtle); }
+.spacer { flex: 1; }
+.muted { color: var(--text-secondary); font-size: 12px; }
+.mono { font-family: var(--mono); font-size: 11.5px; }
+
+/* ---- ArchiMate layers ----
+   One hue per layer and theme; node fill, border and glyph ink are mixed from it (POC-PLAN.md §4).
+   Tuned on the notation sheet: labels keep AA contrast on every fill, glyphs at least 3:1. */
+:root {
+  --layer-strategy-fg: #b07a3b;
+  --layer-business-fg: #e0b100;
+  --layer-application-fg: #1d9fd6;
+  --layer-technology-fg: #2f9e5a;
+  --layer-physical-fg: #6c9a2c;
+  --layer-motivation-fg: #7b68e0;
+  --layer-implementation-fg: #d0517f;
+  --layer-location-fg: #e07b26;
+  --layer-other-fg: #64748b;
+  /* Fill: the hue at this share over the node surface. Yellow needs more to read as yellow. */
+  --layer-tint: 15%;
+  --layer-tint-business: 26%;
+  --layer-tint-strategy: var(--layer-tint);
+  --layer-tint-location: var(--layer-tint);
+  --layer-border: 50%;
+  /* What the hue is mixed into: the node surface in light, a neutral (not slate) dark, so warm hues
+     keep their warmth. */
+  --layer-fill-base: var(--surface-node);
+  /* Glyph ink: the hue darkened (light) or lightened (dark) toward the text colour. */
+  --ink-mix: 68%;
+  --ink-base: #0f172a;
+  --marker-bg: var(--bg-canvas);
+  --junction: var(--edge);
+  --note-fold: #f6e3a1;
+}
+:root[data-theme='dark'] {
+  --layer-strategy-fg: #d8a66b;
+  --layer-business-fg: #e8cc45;
+  --layer-application-fg: #5cc0ea;
+  --layer-technology-fg: #5fcf88;
+  --layer-physical-fg: #9ccf5f;
+  --layer-motivation-fg: #a99cf0;
+  --layer-implementation-fg: #ee86b0;
+  --layer-location-fg: #f0a060;
+  --layer-other-fg: #94a3b8;
+  --layer-tint: 21%;
+  --layer-tint-business: 31%;
+  --layer-tint-strategy: 26%;
+  --layer-tint-location: 25%;
+  --layer-border: 48%;
+  --layer-fill-base: #1b1f27;
+  --ink-mix: 86%;
+  --ink-base: #ffffff;
+  --note-fold: #4a3c17;
+}
+
+/* ---- Elements in box form ---- */
+.am-node {
+  --tint: var(--layer-tint);
+  --node-fill: color-mix(in srgb, var(--layer) var(--tint), var(--layer-fill-base));
+  --node-border: color-mix(in srgb, var(--layer) var(--layer-border), var(--layer-fill-base));
+  position: relative; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  padding: 18px 8px 3px; text-align: center; font: 500 12px/15px var(--sans); color: var(--text-primary);
+  background: var(--node-fill); border: 1px solid var(--node-border); border-radius: 2px;
+}
+.am-node[data-layer='business'] { --tint: var(--layer-tint-business); }
+.am-node[data-layer='strategy'] { --tint: var(--layer-tint-strategy); }
+.am-node[data-type='Location'], .am-node[data-layer='location'] { --tint: var(--layer-tint-location); }
+.am-node.aspect-behavior { border-radius: 8px; }
+/* Cut corners: the border colour clipped to an octagon, the fill one pixel inside it (the inner cut
+   is 10 - (2 - √2) px so the diagonal edges are as thick as the straight ones). */
+.am-node.aspect-motivation {
+  border: 0; background: var(--node-border);
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+}
+.am-node.aspect-motivation::before {
+  content: ''; position: absolute; inset: 1px; background: var(--node-fill);
+  clip-path: polygon(9.41px 0, calc(100% - 9.41px) 0, 100% 9.41px, 100% calc(100% - 9.41px), calc(100% - 9.41px) 100%, 9.41px 100%, 0 calc(100% - 9.41px), 0 9.41px);
+}
+.am-node .am-glyph { position: absolute; top: 4px; right: 4px; }
+.am-glyph, .glyph-tile svg, .layer-swatch { color: color-mix(in oklab, var(--layer) var(--ink-mix), var(--ink-base)); }
+.am-label { position: relative; overflow-wrap: break-word; min-width: 0; }
+
+/* Grouping: a dashed outline around a tab and a body, as in the standard. */
+.am-frame { position: relative; flex: none; font: 600 12px/15px var(--sans); color: var(--text-primary); }
+.am-grouping { --frame: color-mix(in srgb, var(--layer) 70%, var(--surface-node)); --frame-fill: color-mix(in srgb, var(--layer) 5%, var(--bg-canvas)); }
+.am-grouping .am-frame-tab {
+  position: absolute; z-index: 1; top: 0; left: 0; height: 24px; max-width: 70%; padding: 4px 10px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border: 1.5px dashed var(--frame); border-bottom: 0; border-radius: 4px 4px 0 0; background: var(--frame-fill);
+}
+.am-grouping .am-frame-body {
+  position: absolute; top: 22.5px; left: 0; right: 0; bottom: 0; border: 1.5px dashed var(--frame); border-radius: 0 4px 4px 4px; background: var(--frame-fill);
+}
+/* Group: umlaut's package frame (rounded, tinted, an inset tab). */
+.am-group { border: 1px solid var(--package-border); border-radius: 10px; background: var(--package-fill); }
+.am-group .am-frame-tab {
+  position: absolute; top: 5px; left: 5px; height: 22px; line-height: 20px; padding: 0 9px; white-space: nowrap; font-size: 11.5px;
+  background: var(--package-tab); border: 1px solid var(--package-border); border-radius: 6px;
+}
+
+/* Note: umlaut's note colours, with a folded top-right corner. */
+.am-note {
+  position: relative; flex: none; padding: 9px 18px 9px 11px; font: 400 12px/16px var(--sans); color: var(--text-primary); white-space: pre-wrap;
+  background: var(--note-border); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+.am-note::before {
+  content: ''; position: absolute; z-index: -1; inset: 1px; background: var(--note-bg);
+  clip-path: polygon(0 0, calc(100% - 11.59px) 0, 100% 11.59px, 100% 100%, 0 100%);
+}
+.am-note { isolation: isolate; }
+.am-note::after {
+  content: ''; position: absolute; top: 0; right: 0; width: 12px; height: 12px;
+  background: linear-gradient(to bottom left, transparent calc(50% - 0.5px), var(--note-border) calc(50% - 0.5px), var(--note-border) calc(50% + 0.5px), var(--note-fold) calc(50% + 0.5px));
+}
+
+/* View reference: a card that names another view. */
+.am-viewref {
+  position: relative; flex: none; display: flex; align-items: center; justify-content: center; padding: 14px 22px 4px;
+  font: 500 12px/15px var(--sans); color: var(--text-primary); text-align: center;
+  background: var(--surface-node); border: 1px solid var(--border-node); border-radius: 6px;
+}
+.am-viewref-icon { position: absolute; top: 5px; left: 6px; display: inline-flex; color: var(--text-secondary); }
+.am-viewref-link { position: absolute; top: 5px; right: 6px; display: inline-flex; color: var(--accent); }
+.am-viewref .am-label { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+
+/* Junction: a 14px disc in the line colour, hollow for "or". */
+.am-junction { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--junction); border: 1.5px solid var(--junction); }
+.am-junction.or { background: var(--marker-bg); }
+.am-junction-node { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; }
+.am-junction-label { font: 500 11.5px/14px var(--sans); color: var(--text-secondary); }
+
+/* Relationship lines (relationships.tsx). */
+.am-marker-defs { position: absolute; width: 0; height: 0; }
+.am-rel-line { fill: none; stroke: var(--edge); stroke-width: 1.25; }
+.am-rel-line.dotted { stroke-width: 1.7; stroke-linecap: round; }
+.am-rel-label rect { fill: var(--surface-node); stroke: var(--border-node); stroke-width: 1; }
+.am-rel-label text { fill: var(--text-primary); font: 600 11px var(--sans); }
+.am-stub { fill: var(--surface-node); stroke: var(--border-node); stroke-width: 1; }
+
+/* ---- Notation sheet ---- */
+body { background: var(--bg-chrome); }
+.sheet-page { min-height: 100%; background: var(--bg-chrome); color: var(--text-primary); font-size: 13px; }
+.sheet-toolbar { position: sticky; top: 0; z-index: 10; height: 44px; }
+.brand { font-weight: 650; font-size: 14px; letter-spacing: -0.01em; }
+.crumb { color: var(--text-secondary); }
+.sheet { max-width: 1240px; margin: 0 auto; padding: 36px 32px 96px; }
+.sheet-intro h1 { margin: 0 0 8px; font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+.sheet-intro p { margin: 0; max-width: 72ch; color: var(--text-secondary); font-size: 13.5px; line-height: 1.55; }
+.sheet-section { margin-top: 44px; }
+.section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; padding-bottom: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
+.section-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+.section-head p { margin: 0; color: var(--text-secondary); font-size: 12.5px; }
+
+.layer-group + .layer-group { margin-top: 22px; }
+.layer-heading {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-secondary);
+}
+.layer-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--layer); flex: none; }
+.layer-count { font-weight: 500; color: var(--text-tertiary); letter-spacing: 0; }
+.canvas-panel {
+  background-color: var(--bg-canvas); background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1.2px); background-size: 16px 16px;
+  border: 1px solid var(--border-subtle); border-radius: 10px; padding: 20px;
+}
+.node-grid { display: flex; flex-wrap: wrap; gap: 18px 16px; }
+
+.glyph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.glyph-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 10px; border: 1px solid var(--border-subtle);
+  border-radius: 8px; background: var(--surface-node);
+}
+.glyph-pair { display: flex; align-items: flex-end; gap: 12px; height: 32px; }
+.glyph-name { font-size: 11.5px; line-height: 14px; text-align: center; color: var(--text-secondary); min-height: 28px; }
+
+.shape-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px 36px; }
+.shape-figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.shape-stage { position: relative; }
+.shape-stage .nested { position: absolute; }
+.shape-figure figcaption { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.shape-figure figcaption span { color: var(--text-secondary); font-size: 11.5px; }
+.junction-demo { position: relative; width: 230px; height: 110px; }
+.junction-at { position: absolute; display: inline-flex; }
+
+.rel-list { border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-canvas); overflow: hidden; }
+.rel-row { display: grid; grid-template-columns: 240px 1fr; align-items: center; gap: 24px; padding: 12px 20px; }
+.rel-row + .rel-row { border-top: 1px solid var(--border-subtle); }
+.rel-name { display: flex; flex-direction: column; gap: 3px; }
+.rel-name strong { font-size: 13px; font-weight: 600; }
+.rel-name span { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+.rel-variants { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.rel-variant { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rel-variant figcaption { font-size: 11.5px; color: var(--text-secondary); }
+.rel-svg { display: block; overflow: visible; }
+
+.colour-probes { position: absolute; left: -10000px; top: 0; }
+.colour-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.colour-table th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); padding: 0 12px 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.colour-table td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--border-subtle); font-variant-numeric: tabular-nums; }
+.colour-table td:first-child { display: flex; align-items: center; gap: 8px; }
+.colour-table .layer-swatch { background: var(--layer); }
+.colour-table td.fail { color: var(--danger-text); font-weight: 600; }
+
+@media (max-width: 760px) {
+  .sheet { padding: 24px 16px 64px; }
+  .rel-row { grid-template-columns: 1fr; gap: 8px; }
+  .sheet-toolbar .muted { display: none; }
+}

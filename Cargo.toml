@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+# The release version of everything: the crates, the CLI and (in desktop/src-tauri/Cargo.toml,
+# its own workspace) the desktop app. scripts/check-version.sh checks they agree with the tag.
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/nWidart/strata"
+homepage = "https://github.com/nWidart/strata"
+# Nothing goes to crates.io: the CLI ships as release binaries.
+publish = false
+
+[workspace.dependencies]
+strata-core = { path = "crates/strata-core" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[profile.release]
+opt-level = "s"
+lto = true
