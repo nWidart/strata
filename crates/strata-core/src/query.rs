@@ -192,7 +192,7 @@ impl Model {
         }
     }
 
-    fn item_ref(&self, node: NodeId) -> Option<ItemRef> {
+    pub(crate) fn item_ref(&self, node: NodeId) -> Option<ItemRef> {
         let kind = self.item_kind(node)?;
         Some(ItemRef {
             id: self.id(node)?.into_owned(),
@@ -491,7 +491,7 @@ impl Model {
                 line: line(*from),
             });
         }
-        for (id, nodes) in &self.duplicates {
+        for (id, nodes) in &self.duplicates() {
             out.push(Problem {
                 kind: ProblemKind::DuplicateId,
                 message: format!(

@@ -11,7 +11,8 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::metamodel::{ElementType, RelationshipType, element_type, relationship_type};
-use crate::xml::{Document, NodeId, ParseError};
+use crate::xml::tree::local;
+use crate::xml::{Document, Edit, EditError, NodeId, ParseError};
 
 /// Why a file could not be opened as a model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -287,11 +288,18 @@ pub struct Summary {
 }
 
 /// A loaded model: the lossless document and the index over it.
+///
+/// The index is built once on load and then kept up to date edit by edit: every change goes
+/// through [`Model::apply_edit`], which takes the nodes a primitive touches out of the index
+/// before it applies and puts them back after, so a command costs what it touches, not the size
+/// of the model.
 #[derive(Debug)]
 pub struct Model {
     doc: Document,
-    /// Nodes with an `id`, sorted by id.
+    /// Nodes with an `id`, sorted by raw id and then node; a duplicated id is listed once per
+    /// node, and resolves to the first.
     ids: Vec<NodeId>,
+    // The typed lists below are sorted by node, which for a loaded file is document order.
     pub folders: Vec<Folder>,
     pub elements: Vec<Element>,
     pub relationships: Vec<Relationship>,
@@ -303,30 +311,62 @@ pub struct Model {
     pub unknown: Vec<NodeId>,
     /// Every resolved reference, sorted by target.
     refs: Vec<Ref>,
-    /// References whose id matches no node: the referring node, how it refers, the missing id.
+    /// References whose id matches no node: the referring node, how it refers, the missing id
+    /// (raw, as written).
     pub dangling: Vec<(NodeId, RefKind, String)>,
-    /// Ids used by more than one node: the id and every node using it.
-    pub duplicates: Vec<(String, Vec<NodeId>)>,
-    stats: Stats,
+    /// `bendpoint`, `property` and `documentation` elements.
+    counts: [usize; 3],
 }
 
-#[derive(Default)]
-struct Index {
-    folders: Vec<Folder>,
-    elements: Vec<Element>,
-    relationships: Vec<Relationship>,
-    views: Vec<View>,
-    objects: Vec<DiagramObject>,
-    connections: Vec<Connection>,
-    profiles: Vec<Profile>,
-    unknown: Vec<NodeId>,
+/// Attributes the index reads: an edit to any other attribute leaves the index alone.
+const INDEXED_ATTRS: &[&str] = &[
+    "id",
+    "xsi:type",
+    "type",
+    "source",
+    "target",
+    "archimateElement",
+    "archimateRelationship",
+    "model",
+    "profiles",
+];
+
+/// What one node is in the index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Slot {
+    Folder(Folder),
+    Element(Element),
+    Relationship(Relationship),
+    View(View),
+    Object(DiagramObject),
+    Connection(Connection),
+    Profile(Profile),
+    Unknown(NodeId),
+    /// Counted only: bendpoints, properties, documentation.
+    Count(usize),
+    None,
 }
 
-/// The node whose raw `id` is `raw_id`, by binary search over the sorted id list.
+/// Inserts `item` into a list sorted by `key`.
+fn insert_sorted<T, K: Ord>(list: &mut Vec<T>, item: T, key: impl Fn(&T) -> K) {
+    let k = key(&item);
+    let at = list.partition_point(|x| key(x) < k);
+    list.insert(at, item);
+}
+
+/// Removes the item with this node from a list sorted by node.
+fn remove_sorted<T>(list: &mut Vec<T>, node: NodeId, key: impl Fn(&T) -> NodeId) {
+    if let Ok(i) = list.binary_search_by(|x| key(x).cmp(&node)) {
+        list.remove(i);
+    }
+}
+
+/// The node whose raw `id` is `raw_id` (the first, for a duplicated id), by binary search.
 fn lookup(doc: &Document, ids: &[NodeId], raw_id: &str) -> Option<NodeId> {
-    ids.binary_search_by(|&n| doc.attr_raw(n, "id").unwrap_or("").cmp(raw_id))
-        .ok()
-        .map(|i| ids[i])
+    let i = ids.partition_point(|&n| doc.attr_raw(n, "id").unwrap_or("") < raw_id);
+    ids.get(i)
+        .copied()
+        .filter(|&n| doc.attr_raw(n, "id") == Some(raw_id))
 }
 
 /// The view a diagram node belongs to: its nearest `<element>` ancestor.
@@ -338,6 +378,25 @@ fn num(doc: &Document, node: NodeId, name: &str, default: i32) -> i32 {
     doc.attr_raw(node, name)
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(default)
+}
+
+fn view_kind_of(ty: &str) -> Option<ViewKind> {
+    match ty {
+        "ArchimateDiagramModel" => Some(ViewKind::Archimate),
+        "SketchModel" => Some(ViewKind::Sketch),
+        "CanvasModel" => Some(ViewKind::Canvas),
+        _ => None,
+    }
+}
+
+fn object_kind_of(ty: &str) -> ObjectKind {
+    match ty {
+        "DiagramObject" => ObjectKind::Element,
+        "Group" => ObjectKind::Group,
+        "Note" => ObjectKind::Note,
+        "DiagramModelReference" => ObjectKind::Reference,
+        _ => ObjectKind::Other,
+    }
 }
 
 impl Model {
@@ -378,8 +437,7 @@ impl Model {
             unknown: Vec::new(),
             refs: Vec::new(),
             dangling: Vec::new(),
-            duplicates: Vec::new(),
-            stats: Stats::default(),
+            counts: [0; 3],
         };
         m.build_ids();
         m.build_index();
@@ -393,187 +451,531 @@ impl Model {
             .filter_map(|n| doc.attr_raw(n, "id").map(|id| (id, n)))
             .collect();
         ids.sort_unstable();
-        let mut duplicates: Vec<(String, Vec<NodeId>)> = Vec::new();
-        for w in ids.windows(2) {
-            if w[0].0 == w[1].0 {
-                match duplicates.last_mut() {
-                    Some((id, nodes)) if id == w[0].0 => nodes.push(w[1].1),
-                    _ => duplicates.push((w[0].0.to_string(), vec![w[0].1, w[1].1])),
-                }
-            }
-        }
-        let mut dups = 0;
-        ids.dedup_by(|b, a| {
-            let same = a.0 == b.0;
-            dups += usize::from(same);
-            same
-        });
-        self.stats.duplicate_ids = dups;
-        self.duplicates = duplicates;
         self.ids = ids.into_iter().map(|(_, n)| n).collect();
     }
 
-    fn build_index(&mut self) {
+    /// The reference attributes of a node, as the index reads them: (attribute, kind).
+    fn reference_attrs(&self, node: NodeId) -> &'static [(&'static str, RefKind)] {
         let doc = &self.doc;
-        let ids = &self.ids;
+        let ty = || doc.attr_raw(node, "xsi:type").map(local).unwrap_or("");
+        match doc.name(node) {
+            "element" if relationship_type(ty()).is_some() => &[
+                ("source", RefKind::Source),
+                ("target", RefKind::Target),
+                ("profiles", RefKind::Profile),
+            ],
+            "element" => &[("profiles", RefKind::Profile)],
+            "child" if view_of(doc, node).is_some() => match ty() {
+                "DiagramObject" => &[("archimateElement", RefKind::Element)],
+                "DiagramModelReference" => &[("model", RefKind::ViewReference)],
+                _ => &[],
+            },
+            "sourceConnection" if view_of(doc, node).is_some() => &[
+                ("source", RefKind::ConnectionSource),
+                ("target", RefKind::ConnectionTarget),
+                ("archimateRelationship", RefKind::Relationship),
+            ],
+            _ => &[],
+        }
+    }
+
+    /// The references a node makes: (kind, raw id). `profiles` holds a list of ids.
+    fn outgoing(&self, node: NodeId) -> Vec<(RefKind, &str)> {
+        let mut out = Vec::new();
+        for &(attr, kind) in self.reference_attrs(node) {
+            let Some(v) = self.doc.attr_raw(node, attr) else {
+                continue;
+            };
+            if kind == RefKind::Profile {
+                out.extend(v.split_whitespace().map(|id| (kind, id)));
+            } else {
+                out.push((kind, v));
+            }
+        }
+        out
+    }
+
+    fn resolve(&self, node: NodeId, attr: &str) -> Option<NodeId> {
+        self.doc
+            .attr_raw(node, attr)
+            .and_then(|id| lookup(&self.doc, &self.ids, id))
+    }
+
+    /// What a node is, with its references resolved against the current ids.
+    fn classify(&self, node: NodeId) -> Slot {
+        let doc = &self.doc;
         let root = doc.root();
-        let mut ix = Index::default();
-        let mut s = Stats {
-            duplicate_ids: self.stats.duplicate_ids,
-            ..Stats::default()
+        let Some(parent) = doc.parent(node) else {
+            return Slot::None;
         };
-        let mut refs = Vec::new();
-        let mut dangling = Vec::new();
-        let mut resolve = |from: NodeId, id: &str, kind: RefKind| -> Option<NodeId> {
-            let target = lookup(doc, ids, id);
-            match target {
-                Some(target) => refs.push(Ref { target, from, kind }),
-                None => {
-                    s.dangling += 1;
-                    dangling.push((from, kind, id.to_string()));
+        let ty = || doc.attr_raw(node, "xsi:type").map(local).unwrap_or("");
+        match doc.name(node) {
+            "folder" => Slot::Folder(Folder {
+                node,
+                parent: (doc.name(parent) == "folder").then_some(parent),
+                typed: parent == root && doc.attr_raw(node, "type").is_some(),
+            }),
+            "element" => {
+                let t = ty();
+                if let Some(ty) = element_type(t) {
+                    Slot::Element(Element { node, ty })
+                } else if let Some(ty) = relationship_type(t) {
+                    Slot::Relationship(Relationship {
+                        node,
+                        ty,
+                        source: self.resolve(node, "source"),
+                        target: self.resolve(node, "target"),
+                    })
+                } else if let Some(kind) = view_kind_of(t) {
+                    Slot::View(View { node, kind })
+                } else {
+                    Slot::Unknown(node)
                 }
             }
-            target
-        };
-        let attr_ref = |resolve: &mut dyn FnMut(NodeId, &str, RefKind) -> Option<NodeId>,
-                        node: NodeId,
-                        attr: &str,
-                        kind: RefKind| {
-            doc.attr_raw(node, attr)
-                .and_then(|id| resolve(node, id, kind))
-        };
-        let mut bendpoints = 0;
-        let mut properties = 0;
-        let mut documentation = 0;
-        for node in doc.descendants(root) {
-            let parent = doc.parent(node).expect("descendants have parents");
-            let ty = || {
-                doc.attr_raw(node, "xsi:type")
-                    .map(crate::xml::tree::local)
-                    .unwrap_or("")
-            };
-            match doc.name(node) {
-                "folder" => ix.folders.push(Folder {
+            "child" => {
+                let Some(view) = view_of(doc, node) else {
+                    return Slot::None;
+                };
+                let kind = object_kind_of(ty());
+                let target = match kind {
+                    ObjectKind::Element => self.resolve(node, "archimateElement"),
+                    ObjectKind::Reference => self.resolve(node, "model"),
+                    _ => None,
+                };
+                Slot::Object(DiagramObject {
                     node,
-                    parent: (doc.name(parent) == "folder").then_some(parent),
-                    typed: parent == root && doc.attr_raw(node, "type").is_some(),
+                    view,
+                    parent,
+                    kind,
+                    target,
+                })
+            }
+            "sourceConnection" => match view_of(doc, node) {
+                Some(view) => Slot::Connection(Connection {
+                    node,
+                    view,
+                    source: self.resolve(node, "source"),
+                    target: self.resolve(node, "target"),
+                    relationship: self.resolve(node, "archimateRelationship"),
                 }),
-                "element" => {
-                    let t = ty();
-                    if let Some(ty) = element_type(t) {
-                        ix.elements.push(Element { node, ty });
-                    } else if let Some(ty) = relationship_type(t) {
-                        let source = attr_ref(&mut resolve, node, "source", RefKind::Source);
-                        let target = attr_ref(&mut resolve, node, "target", RefKind::Target);
-                        ix.relationships.push(Relationship {
-                            node,
-                            ty,
-                            source,
-                            target,
-                        });
-                    } else {
-                        let kind = match t {
-                            "ArchimateDiagramModel" => Some(ViewKind::Archimate),
-                            "SketchModel" => Some(ViewKind::Sketch),
-                            "CanvasModel" => Some(ViewKind::Canvas),
-                            _ => None,
-                        };
-                        match kind {
-                            Some(kind) => ix.views.push(View { node, kind }),
-                            None => ix.unknown.push(node),
-                        }
-                    }
-                    for id in doc
-                        .attr_raw(node, "profiles")
-                        .unwrap_or("")
-                        .split_whitespace()
-                    {
-                        resolve(node, id, RefKind::Profile);
-                    }
-                }
-                "child" => {
-                    let Some(view) = view_of(doc, node) else {
-                        continue;
-                    };
-                    let (kind, target) = match ty() {
-                        "DiagramObject" => (
-                            ObjectKind::Element,
-                            attr_ref(&mut resolve, node, "archimateElement", RefKind::Element),
-                        ),
-                        "Group" => (ObjectKind::Group, None),
-                        "Note" => (ObjectKind::Note, None),
-                        "DiagramModelReference" => (
-                            ObjectKind::Reference,
-                            attr_ref(&mut resolve, node, "model", RefKind::ViewReference),
-                        ),
-                        _ => (ObjectKind::Other, None),
-                    };
-                    ix.objects.push(DiagramObject {
-                        node,
-                        view,
-                        parent,
+                None => Slot::None,
+            },
+            "bendpoint" => Slot::Count(0),
+            "property" => Slot::Count(1),
+            "documentation" => Slot::Count(2),
+            "profile" if parent == root => Slot::Profile(Profile { node }),
+            _ => Slot::None,
+        }
+    }
+
+    fn add_slot(&mut self, slot: Slot) {
+        match slot {
+            Slot::Folder(f) => insert_sorted(&mut self.folders, f, |x| x.node),
+            Slot::Element(e) => insert_sorted(&mut self.elements, e, |x| x.node),
+            Slot::Relationship(r) => insert_sorted(&mut self.relationships, r, |x| x.node),
+            Slot::View(v) => insert_sorted(&mut self.views, v, |x| x.node),
+            Slot::Object(o) => insert_sorted(&mut self.objects, o, |x| x.node),
+            Slot::Connection(c) => insert_sorted(&mut self.connections, c, |x| x.node),
+            Slot::Profile(p) => insert_sorted(&mut self.profiles, p, |x| x.node),
+            Slot::Unknown(n) => insert_sorted(&mut self.unknown, n, |x| *x),
+            Slot::Count(i) => self.counts[i] += 1,
+            Slot::None => {}
+        }
+    }
+
+    fn remove_slot(&mut self, slot: Slot, node: NodeId) {
+        match slot {
+            Slot::Folder(_) => remove_sorted(&mut self.folders, node, |x| x.node),
+            Slot::Element(_) => remove_sorted(&mut self.elements, node, |x| x.node),
+            Slot::Relationship(_) => remove_sorted(&mut self.relationships, node, |x| x.node),
+            Slot::View(_) => remove_sorted(&mut self.views, node, |x| x.node),
+            Slot::Object(_) => remove_sorted(&mut self.objects, node, |x| x.node),
+            Slot::Connection(_) => remove_sorted(&mut self.connections, node, |x| x.node),
+            Slot::Profile(_) => remove_sorted(&mut self.profiles, node, |x| x.node),
+            Slot::Unknown(_) => remove_sorted(&mut self.unknown, node, |x| *x),
+            Slot::Count(i) => self.counts[i] -= 1,
+            Slot::None => {}
+        }
+    }
+
+    /// Re-reads a node's entry after the ids its references resolve to changed.
+    fn refresh_slot(&mut self, node: NodeId) {
+        let slot = self.classify(node);
+        if matches!(
+            slot,
+            Slot::Relationship(_) | Slot::Object(_) | Slot::Connection(_)
+        ) {
+            self.remove_slot(slot, node);
+            self.add_slot(slot);
+        }
+    }
+
+    fn add_refs(&mut self, node: NodeId) {
+        let out: Vec<(RefKind, String)> = self
+            .outgoing(node)
+            .into_iter()
+            .map(|(k, id)| (k, id.to_string()))
+            .collect();
+        for (kind, id) in out {
+            match lookup(&self.doc, &self.ids, &id) {
+                Some(target) => insert_sorted(
+                    &mut self.refs,
+                    Ref {
+                        target,
+                        from: node,
                         kind,
-                        target,
-                    });
+                    },
+                    |r| (r.target, r.from, r.kind),
+                ),
+                None => self.dangling.push((node, kind, id)),
+            }
+        }
+    }
+
+    fn remove_refs(&mut self, node: NodeId) {
+        let out: Vec<(RefKind, String)> = self
+            .outgoing(node)
+            .into_iter()
+            .map(|(k, id)| (k, id.to_string()))
+            .collect();
+        for (kind, id) in out {
+            match lookup(&self.doc, &self.ids, &id) {
+                Some(target) => {
+                    let key = (target, node, kind);
+                    if let Ok(i) = self
+                        .refs
+                        .binary_search_by(|r| (r.target, r.from, r.kind).cmp(&key))
+                    {
+                        self.refs.remove(i);
+                    }
                 }
-                "sourceConnection" => {
-                    let Some(view) = view_of(doc, node) else {
-                        continue;
-                    };
-                    let source = attr_ref(&mut resolve, node, "source", RefKind::ConnectionSource);
-                    let target = attr_ref(&mut resolve, node, "target", RefKind::ConnectionTarget);
-                    let relationship = attr_ref(
-                        &mut resolve,
-                        node,
-                        "archimateRelationship",
-                        RefKind::Relationship,
-                    );
-                    ix.connections.push(Connection {
-                        node,
-                        view,
-                        source,
-                        target,
-                        relationship,
-                    });
+                None => {
+                    if let Some(i) = self
+                        .dangling
+                        .iter()
+                        .position(|(f, k, m)| *f == node && *k == kind && *m == id)
+                    {
+                        self.dangling.remove(i);
+                    }
                 }
-                "bendpoint" => bendpoints += 1,
-                "property" => properties += 1,
-                "documentation" => documentation += 1,
-                "profile" if parent == root => ix.profiles.push(Profile { node }),
-                _ => {}
+            }
+        }
+    }
+
+    /// Adds (or removes) a node's id, moving the references that resolve differently now.
+    fn set_id(&mut self, node: NodeId, add: bool) {
+        let Some(id) = self.doc.attr_raw(node, "id").map(str::to_string) else {
+            return;
+        };
+        let old = lookup(&self.doc, &self.ids, &id);
+        let doc = &self.doc;
+        let key = |n: &NodeId| (doc.attr_raw(*n, "id").unwrap_or(""), *n);
+        let at = self.ids.partition_point(|n| key(n) < (id.as_str(), node));
+        if add {
+            self.ids.insert(at, node);
+        } else if self.ids.get(at) == Some(&node) {
+            self.ids.remove(at);
+        }
+        let new = lookup(&self.doc, &self.ids, &id);
+        if old == new {
+            return;
+        }
+        // References to `id` now resolve to `new` (or to nothing).
+        let moved: Vec<(NodeId, RefKind)> = match old {
+            Some(o) => {
+                let start = self.refs.partition_point(|r| r.target < o);
+                let end = self.refs.partition_point(|r| r.target <= o);
+                self.refs
+                    .drain(start..end)
+                    .map(|r| (r.from, r.kind))
+                    .collect()
+            }
+            None => {
+                let mut moved = Vec::new();
+                self.dangling.retain(|(f, k, m)| {
+                    let hit = *m == id;
+                    if hit {
+                        moved.push((*f, *k));
+                    }
+                    !hit
+                });
+                moved
+            }
+        };
+        for &(from, kind) in &moved {
+            match new {
+                Some(target) => insert_sorted(&mut self.refs, Ref { target, from, kind }, |r| {
+                    (r.target, r.from, r.kind)
+                }),
+                None => self.dangling.push((from, kind, id.clone())),
+            }
+        }
+        let mut froms: Vec<NodeId> = moved.into_iter().map(|(f, _)| f).collect();
+        froms.dedup();
+        for f in froms {
+            self.refresh_slot(f);
+        }
+    }
+
+    /// Puts a node and its subtree (or the node alone) into the index: ids first, so references
+    /// inside the subtree resolve, then entries and references.
+    fn index_nodes(&mut self, top: NodeId, deep: bool) {
+        let nodes: Vec<NodeId> = if deep {
+            std::iter::once(top)
+                .chain(self.doc.descendants(top))
+                .collect()
+        } else {
+            vec![top]
+        };
+        for &n in &nodes {
+            self.set_id(n, true);
+        }
+        for &n in &nodes {
+            let slot = self.classify(n);
+            self.add_slot(slot);
+            self.add_refs(n);
+        }
+    }
+
+    /// Takes a node and its subtree (or the node alone) out of the index, in the reverse order
+    /// of [`Model::index_nodes`].
+    fn unindex_nodes(&mut self, top: NodeId, deep: bool) {
+        let nodes: Vec<NodeId> = if deep {
+            std::iter::once(top)
+                .chain(self.doc.descendants(top))
+                .collect()
+        } else {
+            vec![top]
+        };
+        for &n in &nodes {
+            self.remove_refs(n);
+            let slot = self.classify(n);
+            self.remove_slot(slot, n);
+        }
+        for &n in nodes.iter().rev() {
+            self.set_id(n, false);
+        }
+    }
+
+    /// Whether `node` sits inside the model (attached under the root element).
+    fn attached(&self, node: NodeId) -> bool {
+        let root = self.doc.root();
+        node == root || self.doc.ancestors(node).any(|a| a == root)
+    }
+
+    /// Applies one edit primitive to the document and keeps the index up to date; returns the
+    /// inverse. Every change to a model goes through here.
+    pub fn apply_edit(&mut self, edit: Edit) -> Result<Edit, EditError> {
+        let doc = &self.doc;
+        match edit {
+            Edit::SetAttr { node, index, .. } | Edit::RemoveAttr { node, index } => {
+                let indexed = doc.is_element(node)
+                    && doc
+                        .attrs(node)
+                        .get(index)
+                        .is_some_and(|a| INDEXED_ATTRS.contains(&doc.attr_name(a)))
+                    && self.attached(node);
+                self.apply_shallow(node, indexed, edit)
+            }
+            Edit::AddAttr { node, attr, .. } => {
+                let indexed = doc.is_element(node)
+                    && INDEXED_ATTRS.contains(&doc.str(attr.name_span()))
+                    && self.attached(node);
+                self.apply_shallow(node, indexed, edit)
+            }
+            Edit::InsertChild { parent, child, .. } => {
+                let inverse = self.doc.apply(edit)?;
+                if self.doc.is_element(child) && self.attached(parent) {
+                    self.index_nodes(child, true);
+                }
+                Ok(inverse)
+            }
+            Edit::RemoveChild { parent, index, .. } => {
+                let child = doc.children(parent).get(index).copied();
+                let indexed = child.filter(|&c| doc.is_element(c) && self.attached(parent));
+                if let Some(c) = indexed {
+                    self.unindex_nodes(c, true);
+                }
+                let result = self.doc.apply(edit);
+                if let (Err(_), Some(c)) = (&result, indexed) {
+                    self.index_nodes(c, true);
+                }
+                result
+            }
+            Edit::SetText { .. } => self.doc.apply(edit),
+        }
+    }
+
+    fn apply_shallow(
+        &mut self,
+        node: NodeId,
+        indexed: bool,
+        edit: Edit,
+    ) -> Result<Edit, EditError> {
+        if !indexed {
+            return self.doc.apply(edit);
+        }
+        self.unindex_nodes(node, false);
+        let result = self.doc.apply(edit);
+        self.index_nodes(node, false);
+        result
+    }
+
+    /// Applies edits in order through [`Model::apply_edit`]; returns the inverses in undo order.
+    /// If one fails, those already applied are undone and the error is returned.
+    pub fn apply_edits(
+        &mut self,
+        edits: impl IntoIterator<Item = Edit>,
+    ) -> Result<Vec<Edit>, EditError> {
+        let mut undo = Vec::new();
+        for edit in edits {
+            match self.apply_edit(edit) {
+                Ok(inverse) => undo.push(inverse),
+                Err(e) => {
+                    for inverse in undo.into_iter().rev() {
+                        self.apply_edit(inverse).expect("an inverse applies");
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        undo.reverse();
+        Ok(undo)
+    }
+
+    /// The document, for planning edits (`Document::plan_*`). Planning writes new bytes and
+    /// detached nodes but changes nothing the index reads; apply the planned edits with
+    /// [`Model::apply_edits`].
+    pub fn doc_for_planning(&mut self) -> &mut Document {
+        &mut self.doc
+    }
+
+    fn build_index(&mut self) {
+        let root = self.doc.root();
+        let nodes: Vec<NodeId> = self.doc.descendants(root).collect();
+        let mut refs = Vec::new();
+        let mut dangling = Vec::new();
+        for &node in &nodes {
+            let slot = self.classify(node);
+            self.push_slot(slot);
+            for (kind, id) in self.outgoing(node) {
+                match lookup(&self.doc, &self.ids, id) {
+                    Some(target) => refs.push(Ref {
+                        target,
+                        from: node,
+                        kind,
+                    }),
+                    None => dangling.push((node, kind, id.to_string())),
+                }
             }
         }
         refs.sort_unstable_by_key(|r| (r.target, r.from, r.kind));
-        s.bendpoints = bendpoints;
-        s.properties = properties;
-        s.documentation = documentation;
-        s.folders = ix.folders.len();
-        s.elements = ix.elements.len();
-        s.relationships = ix.relationships.len();
-        let views = |k| ix.views.iter().filter(|v| v.kind == k).count();
-        s.views = views(ViewKind::Archimate);
-        s.sketch_views = views(ViewKind::Sketch);
-        s.canvas_views = views(ViewKind::Canvas);
-        let count = |k| ix.objects.iter().filter(|o| o.kind == k).count();
-        s.diagram_objects = count(ObjectKind::Element);
-        s.groups = count(ObjectKind::Group);
-        s.notes = count(ObjectKind::Note);
-        s.view_references = count(ObjectKind::Reference);
-        s.other_objects = count(ObjectKind::Other);
-        s.connections = ix.connections.len();
-        s.profiles = ix.profiles.len();
-        s.unknown = ix.unknown.len();
-        self.stats = s;
         self.refs = refs;
         self.dangling = dangling;
-        self.folders = ix.folders;
-        self.elements = ix.elements;
-        self.relationships = ix.relationships;
-        self.views = ix.views;
-        self.objects = ix.objects;
-        self.connections = ix.connections;
-        self.profiles = ix.profiles;
-        self.unknown = ix.unknown;
+    }
+
+    /// Appends to the typed lists while building (nodes arrive in order).
+    fn push_slot(&mut self, slot: Slot) {
+        match slot {
+            Slot::Folder(f) => self.folders.push(f),
+            Slot::Element(e) => self.elements.push(e),
+            Slot::Relationship(r) => self.relationships.push(r),
+            Slot::View(v) => self.views.push(v),
+            Slot::Object(o) => self.objects.push(o),
+            Slot::Connection(c) => self.connections.push(c),
+            Slot::Profile(p) => self.profiles.push(p),
+            Slot::Unknown(n) => self.unknown.push(n),
+            Slot::Count(i) => self.counts[i] += 1,
+            Slot::None => {}
+        }
+    }
+
+    /// The whole index in words, by id rather than node, so an index kept up to date edit by
+    /// edit can be compared with one built from scratch over the saved bytes (tests).
+    #[doc(hidden)]
+    pub fn index_fingerprint(&self) -> Vec<String> {
+        let id = |n: NodeId| self.doc.attr_raw(n, "id").unwrap_or("-").to_string();
+        let opt = |n: Option<NodeId>| n.map_or("none".to_string(), id);
+        let mut out: Vec<String> = Vec::new();
+        out.extend(self.folders.iter().map(|f| {
+            format!(
+                "folder {} in {} typed {}",
+                id(f.node),
+                opt(f.parent),
+                f.typed
+            )
+        }));
+        out.extend(
+            self.elements
+                .iter()
+                .map(|e| format!("element {} {}", id(e.node), e.ty.name)),
+        );
+        out.extend(
+            self.relationships
+                .iter()
+                .map(|r| format!("rel {} {} {}", id(r.node), opt(r.source), opt(r.target))),
+        );
+        out.extend(
+            self.views
+                .iter()
+                .map(|v| format!("view {} {:?}", id(v.node), v.kind)),
+        );
+        out.extend(self.objects.iter().map(|o| {
+            format!(
+                "object {} view {} parent {} {:?} {}",
+                id(o.node),
+                id(o.view),
+                id(o.parent),
+                o.kind,
+                opt(o.target)
+            )
+        }));
+        out.extend(self.connections.iter().map(|c| {
+            format!(
+                "conn {} view {} {} {} {}",
+                id(c.node),
+                id(c.view),
+                opt(c.source),
+                opt(c.target),
+                opt(c.relationship)
+            )
+        }));
+        out.extend(
+            self.profiles
+                .iter()
+                .map(|p| format!("profile {}", id(p.node))),
+        );
+        out.extend(self.unknown.iter().map(|&n| format!("unknown {}", id(n))));
+        out.extend(
+            self.refs
+                .iter()
+                .map(|r| format!("ref {} -{:?}-> {}", id(r.from), r.kind, id(r.target))),
+        );
+        out.extend(
+            self.dangling
+                .iter()
+                .map(|(f, k, m)| format!("dangling {} -{k:?}-> {m}", id(*f))),
+        );
+        out.extend(self.ids.iter().map(|&n| format!("id {}", id(n))));
+        out.push(format!("counts {:?}", self.counts));
+        out.sort();
+        out
+    }
+
+    /// Ids used by more than one node: the id (raw) and every node using it.
+    pub fn duplicates(&self) -> Vec<(String, Vec<NodeId>)> {
+        let doc = &self.doc;
+        let mut out: Vec<(String, Vec<NodeId>)> = Vec::new();
+        for w in self.ids.windows(2) {
+            let (a, b) = (doc.attr_raw(w[0], "id"), doc.attr_raw(w[1], "id"));
+            if a == b {
+                match out.last_mut() {
+                    Some((id, nodes)) if Some(id.as_str()) == a => nodes.push(w[1]),
+                    _ => out.push((a.unwrap_or("").to_string(), vec![w[0], w[1]])),
+                }
+            }
+        }
+        out
     }
 
     pub fn doc(&self) -> &Document {
@@ -590,14 +992,40 @@ impl Model {
     }
 
     pub fn stats(&self) -> Stats {
-        self.stats
+        let views = |k| self.views.iter().filter(|v| v.kind == k).count();
+        let objects = |k| self.objects.iter().filter(|o| o.kind == k).count();
+        Stats {
+            folders: self.folders.len(),
+            elements: self.elements.len(),
+            relationships: self.relationships.len(),
+            views: views(ViewKind::Archimate),
+            sketch_views: views(ViewKind::Sketch),
+            canvas_views: views(ViewKind::Canvas),
+            diagram_objects: objects(ObjectKind::Element),
+            groups: objects(ObjectKind::Group),
+            notes: objects(ObjectKind::Note),
+            view_references: objects(ObjectKind::Reference),
+            other_objects: objects(ObjectKind::Other),
+            connections: self.connections.len(),
+            bendpoints: self.counts[0],
+            properties: self.counts[1],
+            documentation: self.counts[2],
+            profiles: self.profiles.len(),
+            unknown: self.unknown.len(),
+            dangling: self.dangling.len(),
+            duplicate_ids: self
+                .duplicates()
+                .iter()
+                .map(|(_, nodes)| nodes.len() - 1)
+                .sum(),
+        }
     }
 
     pub fn summary(&self) -> Summary {
         Summary {
             name: self.name().unwrap_or_default().into_owned(),
             version: self.version().into_owned(),
-            stats: self.stats,
+            stats: self.stats(),
         }
     }
 
@@ -701,11 +1129,34 @@ impl Model {
     }
 
     pub fn element(&self, node: NodeId) -> Option<&Element> {
-        self.elements.iter().find(|e| e.node == node)
+        let i = self.elements.binary_search_by(|e| e.node.cmp(&node)).ok()?;
+        Some(&self.elements[i])
     }
 
     pub fn relationship(&self, node: NodeId) -> Option<&Relationship> {
-        self.relationships.iter().find(|r| r.node == node)
+        let i = self
+            .relationships
+            .binary_search_by(|r| r.node.cmp(&node))
+            .ok()?;
+        Some(&self.relationships[i])
+    }
+
+    pub fn view_entry(&self, node: NodeId) -> Option<&View> {
+        let i = self.views.binary_search_by(|v| v.node.cmp(&node)).ok()?;
+        Some(&self.views[i])
+    }
+
+    pub fn object(&self, node: NodeId) -> Option<&DiagramObject> {
+        let i = self.objects.binary_search_by(|o| o.node.cmp(&node)).ok()?;
+        Some(&self.objects[i])
+    }
+
+    pub fn connection(&self, node: NodeId) -> Option<&Connection> {
+        let i = self
+            .connections
+            .binary_search_by(|c| c.node.cmp(&node))
+            .ok()?;
+        Some(&self.connections[i])
     }
 }
 
