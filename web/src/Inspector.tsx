@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { AppCommands, Subject } from './actions';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
-import { CloseIcon, CopyIcon, DiagramIcon, FolderIcon, PlusIcon, RevealIcon } from './icons';
+import { CloseIcon, CopyIcon, DiagramIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PlusIcon, RevealIcon } from './icons';
 import type { ConceptData, ElementTypeName, ItemRef, Property, RelationshipTypeName, ViewConnection, ViewData, ViewNode } from './model';
 import { itemLabel, ItemIcon } from './ModelTree';
 import { RelationshipGlyph } from './RelationshipGlyph';
@@ -221,11 +221,11 @@ function RefLink({ item, onFocus }: { item: ItemRef | null | undefined; onFocus(
 }
 
 /** Kind, name (editable when `edit` names what to rename) and what follows. */
-function Header({ icon, kicker, name, edit, focus, children }: { icon: ReactNode; kicker: ReactNode; name: string; edit?: string; focus?: boolean; children?: ReactNode }) {
+function Header({ icon, kicker, name, edit, focus, placeholder = 'Unnamed', children }: { icon: ReactNode; kicker: ReactNode; name: string; edit?: string; focus?: boolean; placeholder?: string; children?: ReactNode }) {
   return (
     <header className="insp-head">
       <div className="insp-kicker">{icon}<span>{kicker}</span></div>
-      {edit ? <NameField id={edit} value={name} focus={focus} /> : <h2 className={name ? undefined : 'unnamed'}>{name || 'Unnamed'}</h2>}
+      {edit ? <NameField id={edit} value={name} focus={focus} /> : <h2 className={name ? undefined : 'unnamed'}>{name || placeholder}</h2>}
       {children}
     </header>
   );
@@ -309,6 +309,18 @@ function ConceptPanel({ c, app, onFocus, view, focusName }: { c: ConceptData; ap
   );
 }
 
+const OBJECT_ICONS: Record<string, ReactNode> = {
+  reference: <DiagramIcon />,
+  group: <GroupIcon />,
+  note: <NoteIcon />,
+  image: <ImageIcon />,
+  other: <FolderIcon size={16} />,
+  element: <FolderIcon size={16} />,
+};
+
+/** A note's heading: its first line, or that it is empty. */
+const noteTitle = (text: string) => text.split('\n').find((l) => l.trim())?.trim() ?? '';
+
 function ObjectPanel({ node, conn, view, app, focusName }: { node?: ViewNode; conn?: ViewConnection; view: ViewData; app: AppCommands; focusName?: boolean }) {
   const { run } = useWorkspace();
   if (conn) {
@@ -322,13 +334,14 @@ function ObjectPanel({ node, conn, view, app, focusName }: { node?: ViewNode; co
     );
   }
   if (!node) return null;
-  const kicker = { group: 'Group', note: 'Note', reference: 'View reference', other: node.type ?? 'Object', element: 'Element' }[node.kind];
+  const kicker = node.type === 'DiagramModelImage' ? 'Image' : { group: 'Group', note: 'Note', reference: 'View reference', other: node.type ?? 'Object', element: 'Element' }[node.kind];
   return (
     <>
       <Header
-        icon={<span className="insp-glyph neutral">{node.kind === 'reference' ? <DiagramIcon /> : <FolderIcon size={16} />}</span>}
+        icon={<span className="insp-glyph neutral">{OBJECT_ICONS[node.type === 'DiagramModelImage' ? 'image' : node.kind]}</span>}
         kicker={kicker}
-        name={node.kind === 'note' ? '' : node.name}
+        name={node.kind === 'note' ? noteTitle(node.name) : node.name}
+        placeholder={node.kind === 'note' ? 'Empty note' : undefined}
         edit={node.kind === 'group' || node.kind === 'reference' ? node.id : undefined}
       >
         <IdRow id={node.id} app={app} />
@@ -344,10 +357,34 @@ function ObjectPanel({ node, conn, view, app, focusName }: { node?: ViewNode; co
           <button className="btn small" onClick={() => app.openView(node.viewRef!)}><DiagramIcon />Open “{node.name}”</button>
         </section>
       )}
-      {node.kind === 'other' && <p className="insp-note">This object is not drawn yet. It is kept unchanged when you save.</p>}
+      {node.image && <ImageSection path={node.image} />}
+      {node.kind === 'other' && !node.image && <p className="insp-note">This object is not drawn yet. It is kept unchanged when you save.</p>}
     </>
   );
 }
+
+/** The image an object shows: where it is kept, and that it is not drawn yet. */
+export function ImageSection({ path }: { path: string }) {
+  const { model } = useWorkspace();
+  const image = model.images.find((i) => i.path === path);
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return (
+    <Section title="Image">
+      <div className="insp-image">
+        <ImageIcon />
+        <span className="mono" title={path}>{name}</span>
+        {image && <span className="insp-image-size">{formatBytes(image.size)}</span>}
+      </div>
+      <p className="insp-sub">
+        {image
+          ? 'Kept in the model’s archive and saved back unchanged. Images are not drawn yet.'
+          : 'Not in this file. Archi keeps images in an archive, or in an images folder next to a model in a Git repository.'}
+      </p>
+    </Section>
+  );
+}
+
+const formatBytes = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
   const counts = useMemo(() => {

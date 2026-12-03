@@ -5,7 +5,7 @@ import { memo, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { useCanvasEdit } from './canvasEdit';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
-import { DiagramIcon } from './icons';
+import { DiagramIcon, ImageIcon } from './icons';
 import type { Style, ViewNode } from './model';
 import type { AnchorNode, DiagramNode } from './viewGraph';
 
@@ -177,6 +177,18 @@ function Label({ text, style, height, pad, defaults, glyph }: {
   );
 }
 
+/** Where an object's image goes: images are kept in the file (an archive model holds their
+ *  bytes) but not drawn yet, so a quiet placeholder names the image instead. */
+function ImagePlaceholder({ path, full }: { path: string; full?: boolean }) {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return (
+    <div className={`dn-image${full ? ' full' : ''}`} title={`Image ${name}: kept in the file, not shown yet`} data-image={path}>
+      <ImageIcon size={full ? 20 : 16} />
+      <span className="dn-image-label">Image</span>
+    </div>
+  );
+}
+
 /** The object's size: the live one while it is resized, else the stored one. */
 type Size = { width?: number; height?: number };
 const box = (n: ViewNode, size: Size, extra?: CSSProperties): CSSProperties => ({ width: size.width ?? n.bounds.width, height: size.height ?? n.bounds.height, ...extra });
@@ -197,6 +209,7 @@ export const ElementBox = memo(function ElementBox({ id, selected, width, height
         {...c.attrs}
       >
         <Ends />
+        {node.image && <ImagePlaceholder path={node.image} />}
         <ArchimateGlyph type={t!.name} className="am-glyph" />
         <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="right" />
       </div>
@@ -230,6 +243,7 @@ export const GroupFrame = memo(function GroupFrame({ id, selected, width, height
       <Resizer id={id} selected={selected} />
       <div className={`dn am-frame am-group${tabbed ? '' : ' plain'}`} style={box(node, { width, height }, c.style)} data-shape="group" {...c.attrs}>
         <Ends />
+        {node.image && <ImagePlaceholder path={node.image} />}
         <div
           className="am-frame-tab"
           title={node.name}
@@ -251,6 +265,7 @@ export const NoteBox = memo(function NoteBox({ id, selected, width, height, data
       <Resizer id={id} selected={selected} />
       <div className={`dn dn-note border-${border}`} style={box(node, { width, height }, c.style)} data-shape="note" {...c.attrs}>
         <Ends />
+        {node.image && <ImagePlaceholder path={node.image} />}
         <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 8, bottom: 6, x: 10 }} defaults={{ align: 1 }} />
       </div>
     </>
@@ -291,6 +306,14 @@ export const JunctionDot = memo(function JunctionDot({ id, width, height, data: 
 
 /** Sketch, canvas or unknown objects inside an ArchiMate view: a placeholder, kept on save. */
 export const OtherBox = memo(function OtherBox({ data: { node } }: NodeProps<DiagramNode>) {
+  if (node.type === 'DiagramModelImage') {
+    return (
+      <div className="dn dn-other image" style={box(node, {})} data-shape="image">
+        <Ends />
+        <ImagePlaceholder path={node.image ?? ''} full />
+      </div>
+    );
+  }
   return (
     <div className="dn dn-other" style={box(node, {})} title={`${node.type ?? 'Unknown object'}: not drawn yet, kept unchanged on save`}>
       <Ends />

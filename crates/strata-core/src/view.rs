@@ -116,6 +116,10 @@ pub struct ViewNode {
     /// Groups: their documentation.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub documentation: String,
+    /// The image the object shows (`imagePath`, an entry of an archive model): images, and
+    /// notes, groups and elements with an image. Not drawn yet; the app shows a placeholder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     pub depth: u32,
 }
 
@@ -582,6 +586,11 @@ impl Model {
             } else {
                 String::new()
             },
+            image: self
+                .doc()
+                .attr(node, "imagePath")
+                .filter(|p| !p.is_empty())
+                .map(|p| p.into_owned()),
             depth: o.depth,
         }
     }

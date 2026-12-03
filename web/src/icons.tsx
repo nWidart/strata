@@ -55,3 +55,4 @@ export const GroupIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}>
 export const ConnectIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><circle cx="3.5" cy="12.5" r="1.8" /><path d="M5 11 12 4M8.5 4H12v3.5" /></Svg>;
 export const ErrorIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><circle cx="8" cy="8" r="6" /><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" /></Svg>;
 export const InfoIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><circle cx="8" cy="8" r="6" /><path d="M8 7.3v3.7M8 5v.01" /></Svg>;
+export const ImageIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><circle cx="5.8" cy="6.2" r="1.2" /><path d="m2.5 12 3.8-3.8 2.7 2.7 1.8-1.8 2.7 2.7" /></Svg>;

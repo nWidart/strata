@@ -169,7 +169,17 @@ export interface ViewNode {
   viewRef?: string;
   /** Groups: their documentation. */
   documentation?: string;
+  /** The image it shows (`imagePath`: an entry of an archive model); not drawn yet. */
+  image?: string;
   depth: number;
+}
+
+/** An image in an archive model (`Session.images()`). */
+export interface ArchiveImage {
+  /** The entry name models refer to (`images/_Mpy0QJbjEeOMRJdWZYcr1g.png`). */
+  path: string;
+  /** Bytes, uncompressed. */
+  size: number;
 }
 
 export interface Bendpoint {

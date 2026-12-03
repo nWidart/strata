@@ -1055,3 +1055,21 @@ dialog.confirm::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, t
 .use-existing button span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .use-existing-meta { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
 .palette-create { font-size: 13px; }
+
+/* ---- Polish (M5) ------------------------------------------------------------------------------ */
+
+/* An object's image (archive models): kept in the file, not drawn yet. A quiet placeholder fills
+   the object's body under its label. */
+.dn-image {
+  position: absolute; inset: 22px 6px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border: 1px dashed color-mix(in srgb, var(--text-tertiary) 60%, transparent); border-radius: 4px; pointer-events: none;
+  background: color-mix(in srgb, var(--text-tertiary) 7%, transparent); color: var(--text-secondary); font: 500 11px/1 var(--sans);
+}
+.dn-note .dn-image { z-index: 0; inset: 8px 14px 8px 8px; }
+.dn-image.full { inset: 0; border-radius: 3px; }
+.dn-other.image { border: 0; background: none; }
+.insp-image { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+.insp-image svg { flex: none; color: var(--text-tertiary); }
+.insp-image .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-image-size { margin-left: auto; flex: none; font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.insp-image + .insp-sub { margin-top: 6px; line-height: 1.45; }

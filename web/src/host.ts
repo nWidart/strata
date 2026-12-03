@@ -81,7 +81,9 @@ function createBrowserHost(): Host {
     connect: () => () => {},
     save: async (file, bytes) => {
       // The browser cannot write files in place: hand the bytes over as a download.
-      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/xml' }));
+      // An archive model (a ZIP with images) stays one; see core.ts.
+      const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: zip ? 'application/zip' : 'application/xml' }));
       const a = document.createElement('a');
       a.href = url;
       a.download = file.name;

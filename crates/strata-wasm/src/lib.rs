@@ -35,8 +35,9 @@ fn error(e: impl std::fmt::Display) -> JsError {
 
 #[wasm_bindgen]
 impl Session {
-    /// Opens a model from a file's bytes. Throws with a readable message (with line and
-    /// column for malformed XML) for archives, pre-4.0 models and anything not a model.
+    /// Opens a model from a file's bytes: plain XML or Archi's archive format. Throws with a
+    /// readable message (with line and column for malformed XML) for damaged archives, pre-4.0
+    /// models and anything not a model.
     /// `seed_hi` and `seed_lo` seed the generator of new ids: pass random bits
     /// (`crypto.getRandomValues`), so two sessions never make the same id.
     pub fn load(bytes: Vec<u8>, seed_hi: u32, seed_lo: u32) -> Result<Session, JsError> {
@@ -47,6 +48,23 @@ impl Session {
 
     fn model(&self) -> &Model {
         self.editor.model()
+    }
+
+    /// Whether the file is Archi's archive format (a ZIP with `model.xml` and images): saved
+    /// the same way, or as plain XML once no view shows an image, as Archi does.
+    #[wasm_bindgen(js_name = isArchive)]
+    pub fn is_archive(&self) -> bool {
+        self.editor.is_archive()
+    }
+
+    /// The archive's images (`ArchiveImage[]`; empty for plain XML).
+    pub fn images(&self) -> String {
+        json(&self.editor.images())
+    }
+
+    /// An image's bytes from the archive; empty when there is no such image.
+    pub fn image(&self, path: &str) -> Vec<u8> {
+        self.editor.image(path).unwrap_or_default()
     }
 
     /// The model's name, version and counts (`ModelSummary`).

@@ -1,7 +1,7 @@
 // The only caller of the wasm core. Call `initCore` once before anything else here.
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
-  BoundsOverride, Command, ConceptData, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, Outcome,
+  ArchiveImage, BoundsOverride, Command, ConceptData, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, Outcome,
   Report, RouteUpdate, SearchHit, TreeItem, ViewData,
 } from './model';
 
@@ -27,6 +27,11 @@ export const coreVersion = () => wasm.version();
  *  outcome's delta says what); `rev()` counts those changes, for re-rendering. */
 export interface OpenModel {
   readonly summary: ModelSummary;
+  /** Archi's archive format (a ZIP with `model.xml` and images): saved as one again, or as
+   *  plain XML once no view shows an image, as Archi does. */
+  readonly isArchive: boolean;
+  /** The archive's images (empty for plain XML). */
+  readonly images: ArchiveImage[];
   /** Rows inside a folder; the top-level folders for null. Null when `id` is not a folder. */
   folderChildren(id: string | null): TreeItem[] | null;
   /** A view ready to draw; null when `id` is not a view. The same object until the view changes. */
@@ -115,7 +120,11 @@ export function openModel(bytes: Uint8Array): OpenModel {
     return outcome;
   };
 
+  const isArchive = session.isArchive();
+  const images: ArchiveImage[] = JSON.parse(session.images());
   return {
+    isArchive,
+    images,
     get summary() {
       return (summary ??= JSON.parse(session.summary()) as ModelSummary);
     },
