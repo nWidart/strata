@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { AppCommands, Subject } from './actions';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
-import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PlusIcon, RevealIcon } from './icons';
+import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PaperIcon, PlusIcon, RevealIcon } from './icons';
 import type { ConceptData, ElementTypeName, ItemRef, Property, RelationshipTypeName, ViewConnection, ViewData, ViewNode } from './model';
 import { itemLabel, ItemIcon } from './ModelTree';
 import { RelationshipGlyph } from './RelationshipGlyph';
@@ -401,7 +401,7 @@ function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
   return (
     <>
       <Header
-        icon={<span className="insp-glyph neutral"><DiagramIcon /></span>}
+        icon={<span className="insp-glyph neutral">{unsupported ? <PaperIcon /> : <DiagramIcon />}</span>}
         kicker={unsupported ? `${view.kind === 'sketch' ? 'Sketch' : 'Canvas'} view` : `View${view.viewpoint ? ` · ${viewpointLabel(view.viewpoint)} viewpoint` : ''}`}
         name={view.name}
         edit={view.id}
@@ -411,12 +411,14 @@ function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
       <Documentation id={view.id} text={view.documentation} />
       <Properties id={view.id} props={view.properties} />
       {!unsupported && (
-        <Section title="Contents">
-          <dl className="insp-props stats">
-            {counts.filter(([, n]) => n > 0).map(([label, n]) => (
-              <div key={label} className="insp-prop"><dt>{label}</dt><dd>{n}</dd></div>
-            ))}
-          </dl>
+        <Section title="Contents" empty="Nothing yet">
+          {counts.some(([, n]) => n > 0) && (
+            <dl className="insp-props stats">
+              {counts.filter(([, n]) => n > 0).map(([label, n]) => (
+                <div key={label} className="insp-prop"><dt>{label}</dt><dd>{n}</dd></div>
+              ))}
+            </dl>
+          )}
         </Section>
       )}
     </>
