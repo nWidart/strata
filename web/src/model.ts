@@ -433,6 +433,10 @@ export interface NewEnd {
 
 export type ConnectionEnd = 'source' | 'target';
 
+/** The alignment tools (Archi's View › Position): align with the primary selection's edge or
+ *  centre, match its size, or the figure's default size. */
+export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'matchWidth' | 'matchHeight' | 'matchSize' | 'defaultSize';
+
 /** A command (`Session.execute`). Ids of diagram objects and connections stand for the concept
  *  they show in rename, documentation and properties; a view reference for its view. */
 export type Command =
@@ -446,6 +450,8 @@ export type Command =
   /** Box form (0) or Archi's alternate figure (1); objects showing an element other than a
    *  Junction only. */
   | { type: 'setFigure'; ids: string[]; figure: number }
+  /** Line `ids` up with the last of them (the primary selection), match its size, or give them their default size. */
+  | { type: 'align'; ids: string[]; alignment: Alignment }
   /** One appearance setting of objects and connections, in one undo step (Archi's Fill, Line,
    *  Font and Text sections). Refused when one of them does not have it. */
   | { type: 'setStyle'; ids: string[]; style: StyleEdit }

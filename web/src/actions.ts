@@ -5,7 +5,7 @@
 // MENUS where they belong.
 import type { ReactNode } from 'react';
 import type { MenuItem } from './ContextMenu';
-import type { ElementTypeName, HistoryState, ItemKind, Metamodel, Snapshot, ViewData, ViewNode } from './model';
+import type { Alignment, ElementTypeName, HistoryState, ItemKind, Metamodel, Snapshot, ViewData, ViewNode } from './model';
 import type { Theme, ThemeSetting } from './theme';
 import { allowsElement } from './viewpoints';
 
@@ -71,6 +71,8 @@ export interface AppCommands {
   deleteBendpoints(ids: string[]): void;
   /** Asks (listing what else goes and where), then deletes from the model. */
   deleteFromModel(ids: string[]): void;
+  /** Runs an alignment tool on the objects `ids`, the last being the primary selection. */
+  align(ids: string[], alignment: Alignment): void;
   // Creating (in the active view)
   /** Adds an element of `type` at the pointer or a free spot, named right away; without a type,
    *  opens the element picker there. */
@@ -171,6 +173,34 @@ const copyable = (c: ActionContext) => hasView(c) && selectedObjects(c).length >
 
 /** What Duplicate takes: the focused element or view (Archi's tree duplicates only those). */
 const duplicable = (c: ActionContext) => (c.subject && (c.subject.kind === 'element' || c.subject.kind === 'view') ? c.subject : null);
+
+/** The selected objects in the order selected: the last is the primary selection. */
+const ordered = (c: ActionContext) => {
+  const ids = new Set(selectedObjects(c).map((n) => n.id));
+  return c.selection.filter((id) => ids.has(id));
+};
+
+/** Whether Align applies (GEF's `AlignmentAction`): two or more objects in one container, the
+ *  primary among them once objects inside a selected one are left out. */
+function alignable(c: ActionContext): boolean {
+  const ids = ordered(c);
+  const parent = new Map(c.view?.nodes.map((n) => [n.id, n.parent]) ?? []);
+  const selected = new Set(ids);
+  const carried = (id: string): boolean => {
+    for (let p = parent.get(id); p; p = parent.get(p)) if (selected.has(p)) return true;
+    return false;
+  };
+  const parts = ids.filter((id) => !carried(id));
+  const primary = ids.at(-1);
+  return parts.length >= 2 && !!primary && parts.includes(primary) && parts.every((id) => parent.get(id) === parent.get(primary));
+}
+
+const position = (alignment: Alignment, label: string, enabled: (c: ActionContext) => boolean): Action => ({
+  id: `position.${alignment}`, group: 'Position', label,
+  enabled: (c) => hasView(c) && !inTree() && enabled(c),
+  run: (c) => c.app.align(ordered(c), alignment),
+});
+const matchable = (c: ActionContext) => ordered(c).length >= 2;
 
 const nudge = (id: string, dir: string, dx: number, dy: number, keys: string[]): Action => ({
   id, group: 'Selection', label: `Nudge ${dir}${Math.abs(dx + dy) === 1 ? ' by 1 px' : ''}`, keys,
@@ -277,6 +307,17 @@ export const ACTIONS: Action[] = [
     enabled: hasView, run: (c) => c.app.connect(),
   },
 
+  // Archi's View › Position, on the selection's primary object (the last selected).
+  position('left', 'Align left', alignable),
+  position('center', 'Align center', alignable),
+  position('right', 'Align right', alignable),
+  position('top', 'Align top', alignable),
+  position('middle', 'Align middle', alignable),
+  position('bottom', 'Align bottom', alignable),
+  position('matchWidth', 'Match width', matchable),
+  position('matchHeight', 'Match height', matchable),
+  position('matchSize', 'Match size', matchable),
+  position('defaultSize', 'Default size', (c) => ordered(c).length > 0),
   { id: 'view.fit', group: 'View', label: 'Fit to window', keys: ['Mod+0'], enabled: hasView, run: (c) => c.app.fit() },
   { id: 'view.actualSize', group: 'View', label: 'Actual size (100%)', keys: ['Mod+1'], enabled: hasView, run: (c) => c.app.zoomTo(1) },
   { id: 'view.zoomIn', group: 'View', label: 'Zoom in', keys: ['Mod+=', 'Mod++'], enabled: hasView, run: (c) => c.app.zoomBy(1) },
@@ -411,8 +452,17 @@ export function actionForKey(e: KeyboardEvent, c: ActionContext, typing: boolean
 export type MenuSpec = string | '-' | { label: string; items: MenuSpec[] | ((c: ActionContext) => MenuItem[]) };
 
 /** Right-click menus, by target. */
+/** The Position submenu of the canvas menus, as Archi's. */
+const POSITION: MenuSpec = {
+  label: 'Position',
+  items: [
+    'position.left', 'position.center', 'position.right', '-', 'position.top', 'position.middle', 'position.bottom', '-',
+    'position.matchWidth', 'position.matchHeight', 'position.matchSize', '-', 'position.defaultSize',
+  ],
+};
+
 export const MENUS = {
-  node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
+  node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', POSITION, '-', 'item.copyName', 'item.copyId'],
   edge: ['edit.rename', 'create.connect', 'item.revealInTree', '-', 'edit.deleteBendpoints', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
   pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'edit.paste', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
   tree: [

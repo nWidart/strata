@@ -592,7 +592,10 @@ impl Model {
         int_attr(self, view, "connectionRouterType").unwrap_or(0)
     }
 
-    fn default_size(&self, node: NodeId, kind: ObjectKind) -> (i32, i32) {
+    /// The size a figure takes by default, before a container grows to hold its children
+    /// (`IGraphicalObjectUIProvider.getDefaultSize`). Functions and Principles drawn as their
+    /// alternate figure are square (`getDefaultSquareSize`).
+    pub(crate) fn default_size(&self, node: NodeId, kind: ObjectKind) -> (i32, i32) {
         match kind {
             ObjectKind::Element => {
                 let ty = self
@@ -600,9 +603,19 @@ impl Model {
                     .attr_raw(node, "archimateElement")
                     .and_then(|id| self.by_id(id))
                     .and_then(|e| self.type_name(e));
+                let alternate = int_attr(self, node, "type") == Some(1);
                 match ty {
                     Some("Junction") => JUNCTION_SIZE,
                     Some("Grouping") => GROUP_SIZE,
+                    Some(
+                        "BusinessFunction"
+                        | "ApplicationFunction"
+                        | "TechnologyFunction"
+                        | "Principle",
+                    ) if alternate => {
+                        let side = DEFAULT_SIZE.0.min(DEFAULT_SIZE.1);
+                        (side, side)
+                    }
                     _ => DEFAULT_SIZE,
                 }
             }
