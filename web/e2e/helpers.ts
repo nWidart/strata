@@ -45,6 +45,20 @@ export async function openFixture(page: Page, name: string) {
 export async function openView(page: Page, name: string) {
   await page.locator('.tree-row[data-kind="view"]', { hasText: name }).first().click();
   await expect(page.locator('.tab.active')).toContainText(name);
+  await settleCanvas(page);
+}
+
+/** Waits until the canvas, if any, stops moving: its transform holds between two reads. */
+export async function settleCanvas(page: Page) {
+  let last: string | null = null;
+  await expect
+    .poll(async () => {
+      const now = await page.evaluate(() => document.querySelector<HTMLElement>('.canvas-surface .react-flow__viewport')?.style.transform ?? '');
+      const held = now === last;
+      last = now;
+      return held;
+    }, { intervals: [50] })
+    .toBe(true);
 }
 
 /** The bytes the core would save now, as text. */
@@ -66,6 +80,12 @@ export function changed(before: string, after: string) {
 /** Drawn objects and connections on the canvas (anchor nodes excluded). */
 export const canvasNodes = (page: Page) => page.locator('.canvas-surface .react-flow__node:not(.react-flow__node-anchor)');
 export const canvasEdges = (page: Page) => page.locator('.canvas-surface .react-flow__edge');
+
+/** Presses Enter in the canvas name editor a new element opens, once it has the focus. */
+export async function keepName(page: Page) {
+  await expect(page.getByRole('main').getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await page.keyboard.press('Enter');
+}
 
 export const isMac = process.platform === 'darwin';
 export const mod = isMac ? 'Meta' : 'Control';

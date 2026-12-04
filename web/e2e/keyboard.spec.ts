@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
 import { expect, fixture, mod, openSample, openView, test } from './helpers';
 
 // The keyboard audit (M5): the shortcuts panel lists the registry, keys do not collide with each
@@ -6,6 +8,21 @@ import { expect, fixture, mod, openSample, openView, test } from './helpers';
 // rings show, and the window title names the view and model with a dot for unsaved changes.
 
 const DESKTOP = readFileSync(new URL('../../desktop/src-tauri/src/lib.rs', import.meta.url), 'utf8');
+
+// The action registry, loaded once through Vite in Node: the tests run against a production
+// build, which cannot import the app's source in the page.
+type Actions = typeof import('../src/actions');
+let actions: Promise<Actions> | undefined;
+const registry = () => (actions ??= loadRegistry());
+async function loadRegistry() {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const vite = await createServer({ root, logLevel: 'silent', appType: 'custom', server: { middlewareMode: true, hmr: false } });
+  try {
+    return (await vite.ssrLoadModule('/src/actions.ts')) as Actions;
+  } finally {
+    await vite.close();
+  }
+}
 
 test('⌘/ lists every shortcut from the registry; Esc closes it', async ({ page }) => {
   await openSample(page);
@@ -17,10 +34,8 @@ test('⌘/ lists every shortcut from the registry; Esc closes it', async ({ page
   }
   // Every action with a key is listed under its name (the eight nudges as two rows).
   const listed = await panel.locator('.sc-row dt').allTextContents();
-  const expected = await page.evaluate(async () => {
-    const { ACTIONS, nameOf } = await import('/src/actions.ts');
-    return ACTIONS.filter((a) => a.keys?.length && !/^selection\.(left|right|up|down)1?$/.test(a.id)).map(nameOf);
-  });
+  const { ACTIONS, nameOf } = await registry();
+  const expected = ACTIONS.filter((a) => a.keys?.length && !/^selection\.(left|right|up|down)1?$/.test(a.id)).map(nameOf);
   for (const name of expected) expect(listed).toContain(name);
   expect(listed).toContain('Nudge by 12 px (the grid)');
   expect(listed).toContain('Nudge by 1 px');
@@ -36,12 +51,9 @@ test('⌘/ lists every shortcut from the registry; Esc closes it', async ({ page
   await expect(about).toBeHidden();
 });
 
-test('no two actions share a key unless they apply in different places, and the desktop menus agree', async ({ page }) => {
-  await openSample(page);
-  const bindings = await page.evaluate(async () => {
-    const { ACTIONS } = await import('/src/actions.ts');
-    return ACTIONS.flatMap((a) => (a.keys ?? []).map((k) => ({ key: k, id: a.id })));
-  });
+test('no two actions share a key unless they apply in different places, and the desktop menus agree', async () => {
+  const { ACTIONS } = await registry();
+  const bindings = ACTIONS.flatMap((a) => (a.keys ?? []).map((k) => ({ key: k, id: a.id })));
   const byKey = new Map<string, string[]>();
   for (const b of bindings) byKey.set(b.key, [...(byKey.get(b.key) ?? []), b.id]);
   const shared = [...byKey.entries()].filter(([, ids]) => ids.length > 1).map(([k, ids]) => `${k}: ${ids.join(', ')}`).sort();

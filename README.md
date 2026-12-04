@@ -155,8 +155,10 @@ cd web && npm ci && npm run typecheck && npm run test:e2e
 cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-- Browser tests use installed Google Chrome (or `PW_CHANNEL=chromium` after
-  `npx playwright install chromium`) on port 5320 (override with `PORT`).
+- Browser tests run in Playwright's headless Chromium (`npx playwright install chromium`) against
+  a production build served by `vite preview` on port 5320 (override with `PORT`). `HEADED=1` shows
+  the browser, `PW_DEV=1` uses the dev server, `PW_CHANNEL=chrome` uses installed Google Chrome.
+  Local runs use 2 workers; pass `--workers` to change it.
 - `STRATA_SCREENSHOTS=1 npm run test:e2e` refreshes the screenshots in `docs/`.
 - `web/e2e/demo.spec.ts` runs the demo script end to end and checks the saved file's diff;
   `web/e2e/starters.spec.ts` does the same for Phase 2's.

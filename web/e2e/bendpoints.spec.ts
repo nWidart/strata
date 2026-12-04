@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { changed, expect, fileText, fixture, mod, openSample, openView, test } from './helpers';
+import { changed, expect, fileText, fixture, mod, openSample, openView, settleCanvas, test } from './helpers';
 
 // Editing a connection's bendpoints with Archi's handles: a solid handle on each bendpoint moves
 // it, a hollow one in the middle of a segment drags out a new one, and a bendpoint dropped on the
@@ -46,7 +46,8 @@ async function selectConnection(page: Page) {
   await openSample(page);
   await openView(page, 'Business Function View');
   await page.keyboard.press(`${mod}+1`);
-  await page.waitForTimeout(250);
+  await expect(page.locator('.react-flow__edge[data-id="3757"] path.am-edge')).toBeAttached();
+  await settleCanvas(page);
   const [a, b] = await route(page, '3757');
   await page.mouse.click(...(Object.values(await toScreen(page, { x: (a.x * 3 + b.x) / 4, y: (a.y * 3 + b.y) / 4 })) as [number, number]));
   await expect(page.locator('.react-flow__edge[data-id="3757"]')).toHaveClass(/selected/);
