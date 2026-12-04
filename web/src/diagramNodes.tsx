@@ -5,6 +5,7 @@ import { memo, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { useCanvasEdit } from './canvasEdit';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
+import { AlternateFigure, alternateTextPad, type TextPad } from './figures';
 import { DiagramIcon, ImageIcon } from './icons';
 import type { Style, ViewNode } from './model';
 import type { AnchorNode, DiagramNode } from './viewGraph';
@@ -107,7 +108,7 @@ function Label({ text, style, height, pad, defaults, glyph }: {
   text: string;
   style: Style;
   height: number;
-  pad: { top: number; bottom: number; x: number };
+  pad: TextPad;
   defaults?: { align?: number; position?: number };
   /** A glyph sits in this top corner: keep the first line clear of it. */
   glyph?: 'right' | 'left';
@@ -157,7 +158,7 @@ function Label({ text, style, height, pad, defaults, glyph }: {
   }, [text, base, avail]);
   if (!text) return null;
   return (
-    <div className={`dn-text pos-${position}`} style={{ padding: `${pad.top}px ${pad.x}px ${pad.bottom}px` }}>
+    <div className={`dn-text pos-${position}`} style={{ padding: `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px` }}>
       <span
         ref={ref}
         className="dn-label"
@@ -194,24 +195,38 @@ type Size = { width?: number; height?: number };
 const box = (n: ViewNode, size: Size, extra?: CSSProperties): CSSProperties => ({ width: size.width ?? n.bounds.width, height: size.height ?? n.bounds.height, ...extra });
 
 /** An element in box form: layer tint (or its explicit fill), glyph top-right, label at Archi's
- *  default position (top, centred). */
+ *  default position (top, centred). With `figure` 1 the element is drawn as Archi's alternate
+ *  figure instead (figures.tsx), with the label where Archi puts it and no corner glyph; the
+ *  object keeps its whole box for selection and hits. */
 export const ElementBox = memo(function ElementBox({ id, selected, width, height, data: { node, elementType: t } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
+  const w = width ?? node.bounds.width, h = height ?? node.bounds.height;
+  const alternate = node.figure === 1;
   return (
     <>
       <Resizer id={id} selected={selected} />
       <ConnectKnob id={id} />
       <div
-        className={`dn am-node aspect-${t!.aspect}`}
+        className={`dn am-node aspect-${t!.aspect}${alternate ? ' alt-figure' : ''}`}
         style={box(node, { width, height }, { '--layer': layerToken(t!), ...c.style } as CSSProperties)}
         data-type={t!.name}
         data-layer={t!.layer}
+        data-figure={alternate ? '1' : undefined}
         {...c.attrs}
       >
         <Ends />
+        {alternate && (
+          <AlternateFigure type={t!.name} width={w} height={h} textPosition={node.style.textPosition} textAlignment={node.style.textAlignment} />
+        )}
         {node.image && <ImagePlaceholder path={node.image} />}
-        <ArchimateGlyph type={t!.name} className="am-glyph" />
-        <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="right" />
+        {!alternate && <ArchimateGlyph type={t!.name} className="am-glyph" />}
+        <Label
+          text={node.name}
+          style={node.style}
+          height={h}
+          pad={alternate ? alternateTextPad(t!.name, w, h, node.style.textPosition, node.style.textAlignment) : { top: 4, bottom: 2, left: 3, right: 3 }}
+          glyph={alternate ? undefined : 'right'}
+        />
       </div>
     </>
   );
@@ -224,7 +239,12 @@ export const GroupingFrame = memo(function GroupingFrame({ id, selected, width, 
     <>
       <Resizer id={id} selected={selected} />
       <ConnectKnob id={id} />
-      <div className="dn am-frame am-grouping" style={box(node, { width, height }, { '--layer': layerToken(t!), ...c.style } as CSSProperties)} data-type="Grouping" {...c.attrs}>
+      <div
+        className="dn am-frame am-grouping"
+        style={box(node, { width, height }, { '--layer': layerToken(t!), ...c.style } as CSSProperties)}
+        data-type="Grouping"
+        {...c.attrs}
+      >
         <Ends />
         <div className="am-frame-tab" title={node.name}>{node.name}</div>
         <div className="am-frame-body" />
@@ -266,7 +286,7 @@ export const NoteBox = memo(function NoteBox({ id, selected, width, height, data
       <div className={`dn dn-note border-${border}`} style={box(node, { width, height }, c.style)} data-shape="note" {...c.attrs}>
         <Ends />
         {node.image && <ImagePlaceholder path={node.image} />}
-        <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 8, bottom: 6, x: 10 }} defaults={{ align: 1 }} />
+        <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 8, bottom: 6, left: 10, right: 10 }} defaults={{ align: 1 }} />
       </div>
     </>
   );
@@ -281,7 +301,7 @@ export const ReferenceCard = memo(function ReferenceCard({ id, selected, width, 
       <div className="dn dn-ref" style={box(node, { width, height }, c.style)} data-shape="view-reference" {...c.attrs}>
         <Ends />
         <span className="dn-ref-icon"><DiagramIcon /></span>
-        <Label text={node.name || 'Missing view'} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, x: 3 }} glyph="left" />
+        <Label text={node.name || 'Missing view'} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, left: 3, right: 3 }} glyph="left" />
       </div>
     </>
   );

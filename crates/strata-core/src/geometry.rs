@@ -17,8 +17,10 @@
 //!   references are the centres of the source and target figures.
 //! - **Anchors**: Archi's default (`USE_ORTHOGONAL_ANCHOR = true`) is `OrthogonalAnchor`, which
 //!   keeps a line horizontal or vertical whenever the two ends overlap, and otherwise attaches
-//!   at the side or corner facing the reference point. Rounded figures (behaviour elements, arc
-//!   20 × 20 in `RoundedRectangleFigureDelegate`) round off their corners. An end on another
+//!   at the side or corner facing the reference point. Rounded figures round off their corners:
+//!   behaviour elements in box form (20 × 20, `RoundedRectangleFigureDelegate`), a Service's
+//!   alternate figure (`ServiceFigureDelegate`: `min(height, width * 8 / 10)` × height) and a
+//!   Value's (the whole bounds, an ellipse). An end on another
 //!   connection uses `LineConnectionAnchor`: the midpoint of that connection's points.
 //! - **Routing** is Draw2d's `BendpointConnectionRouter`: the source anchor aims at the first
 //!   bendpoint (or the target's reference point), the target anchor at the last bendpoint.
@@ -103,8 +105,8 @@ impl Rect {
 /// What a connection end is attached to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum End {
-    /// A diagram object, with its corner arc (0 for square corners, 20 for rounded figures).
-    Object { bounds: Rect, arc: f64 },
+    /// A diagram object, with the size of its rounded corners.
+    Object { bounds: Rect, corner: Corner },
     /// Another connection, by its routed points.
     Line(Vec<Point>),
 }
@@ -128,7 +130,9 @@ impl End {
     /// Where the connection meets this end, aiming at `reference`; `remote` is the other end.
     fn location(&self, reference: Point, remote: &End) -> Point {
         match self {
-            End::Object { bounds, arc } => orthogonal(*bounds, *arc, reference, remote.bounds()),
+            End::Object { bounds, corner } => {
+                orthogonal(*bounds, *corner, reference, remote.bounds())
+            }
             End::Line(points) => midpoint(points),
         }
     }
@@ -183,9 +187,26 @@ pub fn route(source: &End, target: &End, bendpoints: &[(i32, i32, i32, i32)]) ->
     points
 }
 
+/// The size of a figure's rounded corners (Draw2d's `Dimension`, as `OrthogonalAnchor`'s
+/// `getCornerDimension` finds it): 0 × 0 for square corners.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Corner {
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Corner {
+    pub const SQUARE: Corner = Corner::new(0.0, 0.0);
+
+    pub const fn new(width: f64, height: f64) -> Corner {
+        Corner { width, height }
+    }
+}
+
 /// `OrthogonalAnchor.getLocation`: where a connection meets `fig` when aiming at `reference`.
-/// `remote` is the bounding box of the figure at the other end.
-pub fn orthogonal(fig: Rect, arc: f64, reference: Point, remote: Rect) -> Point {
+/// `remote` is the bounding box of the figure at the other end. Java's integer arithmetic is
+/// kept: halves of the corner are floored, offsets along a corner truncated.
+pub fn orthogonal(fig: Rect, corner: Corner, reference: Point, remote: Rect) -> Point {
     let mut r = reference;
     // Aiming at the centre of the remote figure (no bendpoints): aim at the middle of the
     // overlap instead, so overlapping figures get a straight horizontal or vertical line.
@@ -194,7 +215,9 @@ pub fn orthogonal(fig: Rect, arc: f64, reference: Point, remote: Rect) -> Point 
         r.x = ((remote.x.max(fig.x) + remote.right().min(fig.right())) / 2.0).floor();
         r.y = ((remote.y.max(fig.y) + remote.bottom().min(fig.bottom())) / 2.0).floor();
     }
-    let half = (arc / 2.0).floor();
+    // `corner.width / 2` in Java's ints, and the exact half for the trigonometry.
+    let (hw, hh) = ((corner.width / 2.0).floor(), (corner.height / 2.0).floor());
+    let (ew, eh) = (corner.width / 2.0, corner.height / 2.0);
     #[derive(PartialEq, Clone, Copy)]
     enum Zone {
         Before,
@@ -203,7 +226,7 @@ pub fn orthogonal(fig: Rect, arc: f64, reference: Point, remote: Rect) -> Point 
         EndCorner,
         After,
     }
-    let zone = |v: f64, lo: f64, hi: f64| {
+    let zone = |v: f64, lo: f64, hi: f64, half: f64| {
         if v < lo {
             Zone::Before
         } else if v < lo + half {
@@ -216,37 +239,33 @@ pub fn orthogonal(fig: Rect, arc: f64, reference: Point, remote: Rect) -> Point 
             Zone::After
         }
     };
-    let zx = zone(r.x, fig.x, fig.right());
-    let zy = zone(r.y, fig.y, fig.bottom());
-    let c45 = (std::f64::consts::FRAC_PI_4.cos() * (arc / 2.0)).trunc();
-    let (cl, cr, ct, cb) = (
-        fig.x + half,
-        fig.right() - half,
-        fig.y + half,
-        fig.bottom() - half,
-    );
-    let h = arc / 2.0;
-    // Offsets along a rounded corner, as Archi computes them (truncated like Java's int cast).
-    let along_x = |cx: f64| ((((cx - r.x) / h).acos()).sin() * h).trunc();
-    let along_y = |cy: f64| ((((cy - r.y) / h).asin()).cos() * h).trunc();
+    let zx = zone(r.x, fig.x, fig.right(), hw);
+    let zy = zone(r.y, fig.y, fig.bottom(), hh);
+    let cos45 = std::f64::consts::FRAC_PI_4.cos();
+    let (c45x, c45y) = ((cos45 * ew).trunc(), (cos45 * eh).trunc());
+    let (cl, cr, ct, cb) = (fig.x + hw, fig.right() - hw, fig.y + hh, fig.bottom() - hh);
+    // Offsets along a rounded corner from its centre line (`cx` or `cy`, exact as in Archi).
+    let along_x = |cx: f64| ((((cx - r.x) / ew).acos()).sin() * eh).trunc();
+    let along_y = |cy: f64| ((((cy - r.y) / eh).asin()).cos() * ew).trunc();
+    let (lx, rx, ty, by) = (fig.x + ew, fig.right() - ew, fig.y + eh, fig.bottom() - eh);
     use Zone::*;
     let (x, y) = match (zx, zy) {
-        (Before, Before) => (cl - c45, ct - c45),
-        (StartCorner, Before) => (r.x, ct - along_x(cl)),
+        (Before, Before) => (cl - c45x, ct - c45y),
+        (StartCorner, Before) => (r.x, ct - along_x(lx)),
         (Middle, Before) => (r.x, fig.y),
-        (EndCorner, Before) => (r.x, ct - along_x(cr)),
-        (After, Before) => (cr + c45, ct - c45),
-        (Before, StartCorner) => (cl - along_y(ct), r.y),
-        (After, StartCorner) => (cr + along_y(ct), r.y),
+        (EndCorner, Before) => (r.x, ct - along_x(rx)),
+        (After, Before) => (cr + c45x, ct - c45y),
+        (Before, StartCorner) => (cl - along_y(ty), r.y),
+        (After, StartCorner) => (cr + along_y(ty), r.y),
         (Before, Middle) => (fig.x, r.y),
         (After, Middle) => (fig.right(), r.y),
-        (Before, EndCorner) => (cl - along_y(cb), r.y),
-        (After, EndCorner) => (cr + along_y(cb), r.y),
-        (Before, After) => (cl - c45, cb + c45),
-        (StartCorner, After) => (r.x, cb + along_x(cl)),
+        (Before, EndCorner) => (cl - along_y(by), r.y),
+        (After, EndCorner) => (cr + along_y(by), r.y),
+        (Before, After) => (cl - c45x, cb + c45y),
+        (StartCorner, After) => (r.x, cb + along_x(lx)),
         (Middle, After) => (r.x, fig.bottom()),
-        (EndCorner, After) => (r.x, cb + along_x(cr)),
-        (After, After) => (cr + c45, cb + c45),
+        (EndCorner, After) => (r.x, cb + along_x(rx)),
+        (After, After) => (cr + c45x, cb + c45y),
         // Inside the figure: the edge (or corner) on the side of the reference point.
         _ => {
             let c = fig.center();
@@ -282,7 +301,7 @@ mod tests {
     fn obj(x: f64, y: f64, w: f64, h: f64) -> End {
         End::Object {
             bounds: Rect::new(x, y, w, h),
-            arc: 0.0,
+            corner: Corner::SQUARE,
         }
     }
 
@@ -366,7 +385,7 @@ mod tests {
         // Aiming from far top-left: the 45° point of the 20 × 20 corner arc.
         let p = orthogonal(
             fig,
-            20.0,
+            Corner::new(20.0, 20.0),
             Point::new(-100.0, -100.0),
             Rect::new(-200.0, -200.0, 10.0, 10.0),
         );
@@ -374,11 +393,32 @@ mod tests {
         // Square corner: the corner itself.
         let p = orthogonal(
             fig,
-            0.0,
+            Corner::SQUARE,
             Point::new(-100.0, -100.0),
             Rect::new(-200.0, -200.0, 10.0, 10.0),
         );
         assert_eq!(p, Point::new(0.0, 0.0));
+    }
+
+    #[test]
+    fn elliptic_and_pill_corners_are_followed() {
+        let fig = Rect::new(0.0, 0.0, 100.0, 50.0);
+        let far = (
+            Point::new(-100.0, -100.0),
+            Rect::new(-200.0, -200.0, 10.0, 10.0),
+        );
+        // A Value's ellipse: the 45° point, (50 - trunc(cos 45° * 50), 25 - trunc(cos 45° * 25)).
+        let p = orthogonal(fig, Corner::new(100.0, 50.0), far.0, far.1);
+        assert_eq!(p, Point::new(15.0, 8.0));
+        // A Service's pill (50 × 50 ends): level with the top half, on the rounded end.
+        let p = orthogonal(
+            fig,
+            Corner::new(50.0, 50.0),
+            Point::new(-100.0, 10.0),
+            Rect::new(-200.0, 0.0, 10.0, 10.0),
+        );
+        // 25 - trunc(cos(asin(15 / 25)) * 25) = 25 - 20.
+        assert_eq!(p, Point::new(5.0, 10.0));
     }
 
     #[test]

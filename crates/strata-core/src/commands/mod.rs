@@ -2,7 +2,7 @@
 //! and applied through [`Model::apply_edit`], so the index stays current and every command can
 //! be undone to the exact previous bytes.
 //!
-//! - [`views`]: move and resize diagram objects, remove from view.
+//! - [`views`]: move and resize diagram objects, choose their figure, remove from view.
 //! - [`concepts`]: rename, documentation, delete from the model with its cascade.
 //! - [`properties`]: add, edit, remove and reorder properties.
 //! - [`create`]: create elements, relationships (checked against [`crate::rules`]), notes and
@@ -45,6 +45,12 @@ pub enum Command {
         items: Vec<BoundsChange>,
         #[serde(default)]
         nudge: bool,
+    },
+    /// Show diagram objects in box form (`figure` 0) or as Archi's alternate figure (1). Only
+    /// objects showing an ArchiMate element other than a Junction have an alternate figure.
+    SetFigure {
+        ids: Vec<String>,
+        figure: i32,
     },
     /// Rename a concept, view, folder, group or note (its text). A diagram object or connection
     /// renames what it shows; a view reference renames its view.
@@ -208,6 +214,7 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
     let mut tx = Tx::new(m, ids);
     let result = match command {
         Command::SetBounds { items, nudge } => views::set_bounds(&mut tx, items, *nudge),
+        Command::SetFigure { ids, figure } => views::set_figure(&mut tx, ids, *figure),
         Command::Rename { id, name } => concepts::rename(&mut tx, id, name),
         Command::SetDocumentation { id, text } => concepts::set_documentation(&mut tx, id, text),
         Command::AddProperty {

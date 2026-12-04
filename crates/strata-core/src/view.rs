@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-use crate::geometry::{self, End, Point, Rect};
+use crate::geometry::{self, Corner, End, Point, Rect};
 use crate::metamodel::{Aspect, element_type};
 use crate::model::{Model, ObjectKind, ViewKind};
 use crate::query::Property;
@@ -104,8 +104,7 @@ pub struct ViewNode {
     /// Width or height was -1 in the file (Archi's default size).
     pub default_size: bool,
     pub style: Style,
-    /// The figure `type` attribute (0 box with icon, 1 Archi's alternate figure); preserved,
-    /// drawn in box form.
+    /// The figure `type` attribute (0 box with icon, 1 Archi's alternate figure).
     pub figure: i32,
     /// Junctions: `and` or `or`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -618,20 +617,36 @@ impl Ctx<'_> {
         self.conn_index.get(id).map(|&i| Ref::Conn(i))
     }
 
-    /// The corner arc Archi's anchor follows: rounded for behaviour elements in box form.
-    fn arc(&self, o: &Obj) -> f64 {
-        if o.kind != ObjectKind::Element || int_attr(self.m, o.node, "type").unwrap_or(0) != 0 {
-            return 0.0;
+    /// The rounded corners Archi's anchor follows (`OrthogonalAnchor.getCornerDimension`):
+    /// behaviour elements in box form, and the alternate figures of a Service (a pill) and a
+    /// Value (an ellipse).
+    fn corner(&self, o: &Obj) -> Corner {
+        if o.kind != ObjectKind::Element {
+            return Corner::SQUARE;
         }
-        let rounded = self
+        let Some(t) = self
             .m
             .doc()
             .attr_raw(o.node, "archimateElement")
             .and_then(|id| self.m.by_id(id))
             .and_then(|e| self.m.type_name(e))
             .and_then(element_type)
-            .is_some_and(|t| t.aspect == Aspect::Behavior);
-        if rounded { ROUNDED_ARC } else { 0.0 }
+        else {
+            return Corner::SQUARE;
+        };
+        let (w, h) = (o.abs.width, o.abs.height);
+        match int_attr(self.m, o.node, "type").unwrap_or(0) {
+            0 if t.aspect == Aspect::Behavior => Corner::new(ROUNDED_ARC, ROUNDED_ARC),
+            1 if matches!(
+                t.name,
+                "BusinessService" | "ApplicationService" | "TechnologyService"
+            ) =>
+            {
+                Corner::new(h.min((w * 8.0 / 10.0).floor()), h)
+            }
+            1 if t.name == "Value" => Corner::new(w, h),
+            _ => Corner::SQUARE,
+        }
     }
 
     fn route(&self, i: usize, routes: &mut [Option<Vec<Point>>], depth: usize) {
@@ -643,7 +658,7 @@ impl Ctx<'_> {
             match self.end(node, attr)? {
                 Ref::Obj(o) => Some(End::Object {
                     bounds: self.objs[o].abs,
-                    arc: self.arc(&self.objs[o]),
+                    corner: self.corner(&self.objs[o]),
                 }),
                 Ref::Conn(c) if c != i => {
                     self.route(c, routes, depth + 1);

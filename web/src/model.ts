@@ -36,6 +36,8 @@ export interface ElementType {
   layer: Layer;
   aspect: Aspect;
   folder: FolderType;
+  /** Has an alternate figure besides the box (a diagram object's `figure` 1): all but Junction. */
+  alternateFigure: boolean;
 }
 
 export interface RelationshipType {
@@ -162,7 +164,7 @@ export interface ViewNode {
   /** Width or height was -1 (Archi's default size). */
   defaultSize: boolean;
   style: Style;
-  /** The figure `type` attribute (0 box, 1 Archi's alternate figure), drawn in box form. */
+  /** The figure `type` attribute: 0 box with icon, 1 Archi's alternate figure. */
   figure: number;
   junction?: 'and' | 'or';
   /** View references: the view they open. */
@@ -364,6 +366,9 @@ export interface NewEnd {
 export type Command =
   /** `nudge`: an arrow-key move; nudges of the same objects within 500 ms merge in the history. */
   | { type: 'setBounds'; items: BoundsChange[]; nudge?: boolean }
+  /** Box form (0) or Archi's alternate figure (1); objects showing an element other than a
+   *  Junction only. */
+  | { type: 'setFigure'; ids: string[]; figure: number }
   | { type: 'rename'; id: string; name: string }
   | { type: 'setDocumentation'; id: string; text: string }
   | { type: 'addProperty'; id: string; index?: number; key: string; value: string }

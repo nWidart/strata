@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, expectInspectorTitle, fixture, mod, openFixture, openSample, openView, test } from './helpers';
+import { changed, expect, expectInspectorTitle, fileText, fixture, mod, node, openFixture, openSample, openView, test } from './helpers';
 
 // Editing (M3): move, resize, nudge, rename, documentation and properties, remove from view,
 // delete from model, undo and redo, unsaved changes and saving. Every check on the file reads the
@@ -9,24 +9,12 @@ import { expect, expectInspectorTitle, fixture, mod, openFixture, openSample, op
 const ARCHISURANCE = new TextDecoder().decode(new Uint8Array(fixture('archi/Archisurance')));
 const CASES = new TextDecoder().decode(new Uint8Array(fixture('viewer-cases')));
 
-/** The bytes the core would save now, as text. */
-const fileText = (page: Page) => page.evaluate(() => new TextDecoder().decode(window.__strata.model!()!.save()));
 
-/** Lines that differ between two texts (removed, added), after the common prefix and suffix. */
-function changed(before: string, after: string) {
-  const a = before.split('\n'), b = after.split('\n');
-  let pre = 0;
-  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
-  let suf = 0;
-  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
-  return { removed: a.slice(pre, a.length - suf), added: b.slice(pre, b.length - suf) };
-}
 
 /** The absolute bounds the core reports for an object, and its stored ones. */
 const objectOf = (page: Page, view: string, id: string) =>
   page.evaluate(([v, i]) => window.__strata.model!()!.view(v)!.nodes.find((n) => n.id === i)!, [view, id] as const);
 
-const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 
 /** Drags from a point by (dx, dy) screen pixels, in steps, as a pointer would. */
 async function dragBy(page: Page, from: { x: number; y: number }, dx: number, dy: number, opts: { alt?: boolean } = {}) {

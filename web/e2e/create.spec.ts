@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { canvasNodes, expect, fixture, mod, openFixture, openSample, openView, test } from './helpers';
+import { canvasNodes, expect, fileText, fixture, mod, openFixture, openSample, openView, test } from './helpers';
 
 // Creating (M4): the dock, the E picker with fuzzy search, double-click, new elements named in
 // place, "Use existing", drags from the model tree, notes and groups, the empty view, and ⌘P's
@@ -9,7 +9,6 @@ import { canvasNodes, expect, fixture, mod, openFixture, openSample, openView, t
 const CASES = new TextDecoder().decode(new Uint8Array(fixture('viewer-cases')));
 const ARCHISURANCE = new TextDecoder().decode(new Uint8Array(fixture('archi/Archisurance')));
 
-const fileText = (page: Page) => page.evaluate(() => new TextDecoder().decode(window.__strata.model!()!.save()));
 const state = (page: Page) => page.evaluate(() => window.__strata.state!()!);
 /** The objects of the active view, from the core. */
 const viewNodes = (page: Page) => page.evaluate(() => {
