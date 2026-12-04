@@ -226,8 +226,9 @@ button { font: inherit; cursor: pointer; }
 .am-grouping .am-frame-body {
   position: absolute; top: 22.5px; left: 0; right: 0; bottom: 0; border: 1.5px dashed var(--frame); border-radius: 0 4px 4px 4px; background: var(--frame-fill);
 }
-/* Group: umlaut's package frame (rounded, tinted, an inset tab). */
-.am-group { border: 1px solid var(--package-border); border-radius: 10px; background: var(--package-fill); }
+/* Group: umlaut's package frame (rounded, tinted, an inset tab). Opaque, as Archi fills groups:
+   what a group covers in the file's stacking order is hidden here too. */
+.am-group { border: 1px solid var(--package-border); border-radius: 10px; background: linear-gradient(var(--package-fill) 0 0), var(--bg-canvas); }
 .am-group .am-frame-tab {
   position: absolute; top: 5px; left: 5px; height: 22px; line-height: 20px; padding: 0 9px; white-space: nowrap; font-size: 11.5px;
   background: var(--package-tab); border: 1px solid var(--package-border); border-radius: 6px;

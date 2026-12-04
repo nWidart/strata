@@ -2,7 +2,8 @@
 // can be swapped without touching the rest of the app (POC-PLAN.md, "Swap-out path").
 //
 // - Objects become nodes. Nesting maps to `parentId` with the file's relative bounds; the core
-//   lists parents first, as xyflow requires.
+//   lists parents first, as xyflow requires. They stack in file order (the core's pre-order), as
+//   Archi paints them: a later sibling, and everything in it, covers an earlier one.
 // - Connections become one custom edge type drawing the route the core computed (Archi's anchors
 //   and bendpoints, see crates/strata-core/src/geometry.rs). xyflow edges join nodes only, so an
 //   end on another connection gets an invisible anchor node at that connection's midpoint.
@@ -23,8 +24,9 @@ export type ConnectionEdge = Edge<ConnectionEdgeData, 'connection'>;
 
 export const anchorId = (connection: string) => `anchor:${connection}`;
 
-/** Edges draw above every object, as Archi's connection layer does. */
-export const EDGE_Z = 1000;
+/** Edges draw above every object, as Archi's connection layer does (objects stack by their place
+ *  in the file, so this is above any view's object count). */
+export const EDGE_Z = 1_000_000;
 
 function nodeType(n: ViewNode, t: ElementType | undefined): DiagramNodeType {
   if (n.kind !== 'element') return n.kind;
@@ -66,7 +68,7 @@ export function connectionLabel(c: ViewConnection): string {
 
 export function viewGraph(view: ViewData, mm: Metamodel): { nodes: CanvasNode[]; edges: ConnectionEdge[] } {
   const types = new Map(mm.elements.map((e) => [e.name as string, e]));
-  const nodes: CanvasNode[] = view.nodes.map((n): DiagramNode => {
+  const nodes: CanvasNode[] = view.nodes.map((n, i): DiagramNode => {
     const t = n.type ? types.get(n.type) : undefined;
     return {
       id: n.id,
@@ -76,7 +78,7 @@ export function viewGraph(view: ViewData, mm: Metamodel): { nodes: CanvasNode[];
       height: n.bounds.height,
       ...(n.parent ? { parentId: n.parent } : {}),
       data: { node: n, elementType: t },
-      zIndex: n.depth,
+      zIndex: i + 1,
       // Sketch and canvas objects inside an ArchiMate view are kept, not edited.
       draggable: n.kind !== 'other',
       connectable: false,

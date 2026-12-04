@@ -73,12 +73,13 @@ const viewports = new Map<string, Viewport>();
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** The next items, reusing a current item (same id, same content) instead of its new copy. */
-function reconcile<T extends { id: string; selected?: boolean }>(current: T[], next: T[], selected: Set<string>, content: (item: T) => unknown): T[] {
+function reconcile<T extends { id: string; selected?: boolean; zIndex?: number }>(current: T[], next: T[], selected: Set<string>, content: (item: T) => unknown): T[] {
   const old = new Map(current.map((c) => [c.id, c]));
   return next.map((n) => {
     const sel = selected.has(n.id);
     const o = old.get(n.id);
-    if (o && !!o.selected === sel && JSON.stringify(content(o)) === JSON.stringify(content(n))) return o;
+    // The stacking order changes when an object is inserted before others (a new group).
+    if (o && !!o.selected === sel && o.zIndex === n.zIndex && JSON.stringify(content(o)) === JSON.stringify(content(n))) return o;
     return sel ? { ...n, selected: true } : n;
   });
 }

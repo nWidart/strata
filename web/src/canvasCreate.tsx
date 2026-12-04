@@ -114,12 +114,13 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
   }, [flow]);
 
   /** Where an object of `size` centred on `p` (view coordinates) goes: its parent and its corner
-   *  relative to the parent, snapped to the grid in view coordinates. */
+   *  relative to the parent, snapped to the grid in view coordinates, never left of or above the
+   *  parent's origin (Archi puts a new object's corner at the click; the core clamps too). */
   const placeAt = useCallback((p: Point, size: { width: number; height: number }, inside = true) => {
     const parent = inside ? containerAt(p) : null;
     const x = snap(p.x - size.width / 2), y = snap(p.y - size.height / 2);
     const ox = parent ? parent.absolute.x : 0, oy = parent ? parent.absolute.y : 0;
-    return { parent: parent?.id ?? null, x: Math.round(x - ox), y: Math.round(y - oy) };
+    return { parent: parent?.id ?? null, x: Math.max(0, Math.round(x - ox)), y: Math.max(0, Math.round(y - oy)) };
   }, [containerAt]);
 
   /** The view point where a new object goes: the pointer (or `client`), else a free spot. */
