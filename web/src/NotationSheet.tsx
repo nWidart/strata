@@ -1,5 +1,5 @@
 // The notation sheet: every element glyph, element box, special shape and relationship line the
-// canvas draws, in the current theme. Reviewed before any canvas work (POC-PLAN.md, M0).
+// canvas draws, in the current theme. Reviewed before any canvas work (PLAN.md, M0).
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { metamodel } from './core';

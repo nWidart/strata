@@ -143,7 +143,7 @@ button { font: inherit; cursor: pointer; }
 .mono { font-family: var(--mono); font-size: 11.5px; }
 
 /* ---- ArchiMate layers ----
-   One hue per layer and theme; node fill, border and glyph ink are mixed from it (POC-PLAN.md §4).
+   One hue per layer and theme; node fill, border and glyph ink are mixed from it (PLAN.md §4).
    Tuned on the notation sheet: labels keep AA contrast on every fill, glyphs at least 3:1. */
 :root, .paper {
   --layer-strategy-fg: #b07a3b;

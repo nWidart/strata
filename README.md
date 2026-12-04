@@ -8,7 +8,8 @@ minimal change. An untouched model saves byte-identical, and `git diff` shows on
 
 ## Status
 
-Milestone M5: the PoC is complete. See [POC-PLAN.md](POC-PLAN.md) for the plan and
+The proof of concept is complete. Phase 1 (finish the editor) is in progress and Phase 2
+(specializations and presets) is next. See [PLAN.md](PLAN.md) for the plan and roadmap, and
 [docs/DEMO.md](docs/DEMO.md) for a 15-minute click-through.
 
 - Open plain XML models, Archi archives (with images) or the bundled Archisurance sample.

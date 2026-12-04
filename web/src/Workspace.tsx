@@ -1,4 +1,4 @@
-// An open model: toolbar, sidebar tree, tab strip, canvas, inspector and problems (POC-PLAN.md
+// An open model: toolbar, sidebar tree, tab strip, canvas, inspector and problems (PLAN.md
 // §4). The state the panes share lives in a small store (workspaceState.ts); the actions in
 // actions.ts run the commands implemented here. Every edit goes through `run`, which hands the
 // command to the core and applies its outcome here: the core says what changed (its delta), the

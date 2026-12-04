@@ -1,6 +1,6 @@
 # Demo: a click-through on the desktop app
 
-The PoC's demo script (POC-PLAN.md §2) by hand, on the macOS desktop build, about 15 minutes.
+The PoC's demo script (PLAN.md §2) by hand, on the macOS desktop build, about 15 minutes.
 The browser part runs automatically as `web/e2e/demo.spec.ts`; the steps marked **desktop only**
 are what it cannot cover: native dialogs, saving in place, the close prompt and the file watch.
 

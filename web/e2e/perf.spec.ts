@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, open, test } from './helpers';
 
-// The command gate on a large model (POC-PLAN.md §3: under 5 ms per command on the synthetic
+// The command gate on a large model (PLAN.md §3: under 5 ms per command on the synthetic
 // 20 MB model). Opt-in, since it needs the model and times the machine it runs on:
 //
 //   cargo run --release -p strata-cli -- gen --elements 24000 --views 240 --out /tmp/big.archimate

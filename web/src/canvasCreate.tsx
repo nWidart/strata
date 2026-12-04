@@ -1,4 +1,4 @@
-// Creating on the canvas (POC-PLAN.md §4, "Element creation" and "Connection creation with rule
+// Creating on the canvas (PLAN.md §4, "Element creation" and "Connection creation with rule
 // filtering"): elements from the dock, the E picker, a double-click or a drag from the model
 // tree; notes and groups; and the connect gesture, from a node's knob (drag) or R (click).
 //
