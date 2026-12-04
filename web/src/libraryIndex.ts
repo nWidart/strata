@@ -1,8 +1,9 @@
 // What library cards show of each model (`Overview`), read once per version of a file: in a Web
-// Worker (overview.worker.ts), one file at a time in the order asked, and kept in IndexedDB by
+// Worker (overview.worker.ts, which also makes the library's edits to a model's properties), one file at a time in the order asked, and kept in IndexedDB by
 // source (a path) with the size and modification time it was read at. An unchanged file is
 // never read twice, here or after a restart.
 import { useEffect, useState } from 'react';
+import { coreVersion } from './core';
 import type { Overview } from './model';
 
 export type OverviewResult = { overview: Overview; error?: undefined } | { overview?: undefined; error: string };
@@ -38,33 +39,48 @@ async function cached(key: string, stamp: string): Promise<OverviewResult | null
   if (!d) return null;
   return new Promise((resolve) => {
     const r = d.transaction(STORE).objectStore(STORE).get(key);
-    r.onsuccess = () => resolve(r.result?.stamp === stamp ? (r.result.result as OverviewResult) : null);
+    // Results of another core may have another shape: read again.
+    r.onsuccess = () => resolve(r.result?.stamp === stamp && r.result.core === coreVersion() ? (r.result.result as OverviewResult) : null);
     r.onerror = () => resolve(null);
   });
 }
 
 async function keep(key: string, stamp: string, result: OverviewResult) {
   const d = await openDb();
-  d?.transaction(STORE, 'readwrite').objectStore(STORE).put({ stamp, result }, key);
+  d?.transaction(STORE, 'readwrite').objectStore(STORE).put({ stamp, core: coreVersion(), result }, key);
 }
 
+type Reply = { overview?: Overview; bytes?: Uint8Array; error?: string };
 let worker: Worker | null = null;
 let lastId = 0;
-const replies = new Map<number, (r: OverviewResult) => void>();
+const replies = new Map<number, (r: Reply) => void>();
 
-function compute(bytes: Uint8Array): Promise<OverviewResult> {
+function ask(bytes: Uint8Array, set?: { key: string; value: string }): Promise<Reply> {
   if (!worker) {
     worker = new Worker(new URL('./overview.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data: { id, ...result } }: MessageEvent<{ id: number } & OverviewResult>) => {
-      replies.get(id)?.(result);
+    worker.onmessage = ({ data: { id, ...reply } }: MessageEvent<{ id: number } & Reply>) => {
+      replies.get(id)?.(reply);
       replies.delete(id);
     };
   }
   const id = ++lastId;
   return new Promise((resolve) => {
     replies.set(id, resolve);
-    worker!.postMessage({ id, bytes }, [bytes.buffer]);
+    worker!.postMessage({ id, bytes, set }, [bytes.buffer]);
   });
+}
+
+const compute = async (bytes: Uint8Array): Promise<OverviewResult> => {
+  const r = await ask(bytes);
+  return r.error !== undefined ? { error: r.error } : { overview: r.overview! };
+};
+
+/** A model's bytes with one of its own properties set (an empty value removes it), changing
+ *  that line only. Rejects with the core's message. */
+export async function setModelProperty(bytes: Uint8Array, key: string, value: string): Promise<Uint8Array> {
+  const r = await ask(bytes, { key, value });
+  if (r.error !== undefined) throw r.error;
+  return r.bytes!;
 }
 
 /** Results of this session by key, each with the stamp it was read at; and reads asked for, by
@@ -108,8 +124,8 @@ export function overviewOf(source: OverviewSource): Promise<OverviewResult> {
   return p;
 }
 
-/** The overviews of `sources` by key, each once read, in the order given; a source's entry is
- *  missing meanwhile. */
+/** The overviews of `sources` by key, each once read, in the order given. Meanwhile a source
+ *  shows what an earlier version of its file held, if this session read one, else nothing. */
 export function useOverviews(sources: OverviewSource[]): ReadonlyMap<string, OverviewResult> {
   const [found, setFound] = useState<ReadonlyMap<string, OverviewResult>>(new Map());
   // A source's identity is its key and stamp: a new list of the same files reads nothing again.
@@ -122,6 +138,8 @@ export function useOverviews(sources: OverviewSource[]): ReadonlyMap<string, Ove
     for (const s of sources) {
       const known = remembered(s);
       if (known) { next.set(s.key, known); continue; }
+      const earlier = memory.get(s.key);
+      if (earlier) next.set(s.key, earlier.result);
       void overviewOf(s).then((r) => {
         next.set(s.key, r);
         // Several results in a row update the page once.

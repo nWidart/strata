@@ -167,6 +167,13 @@ pub enum Command {
         id: String,
         index: usize,
     },
+    /// Give the first property named `key` this value, adding it last when there is none; an
+    /// empty value removes it. How the library sets a model's status, owner and tags.
+    SetPropertyValue {
+        id: String,
+        key: String,
+        value: String,
+    },
     MoveProperty {
         id: String,
         from: usize,
@@ -438,6 +445,9 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             value,
         } => properties::set(&mut tx, id, *index, key, value),
         Command::RemoveProperty { id, index } => properties::remove(&mut tx, id, *index),
+        Command::SetPropertyValue { id, key, value } => {
+            properties::set_value(&mut tx, id, key, value)
+        }
         Command::MoveProperty { id, from, to } => properties::reorder(&mut tx, id, *from, *to),
         Command::RemoveFromView { ids, cut } => views::remove_from_view(&mut tx, ids, *cut),
         Command::Paste {

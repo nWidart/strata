@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, fileText, fixture, mod, node, open, openView, test } from './helpers';
+import { changed, expect, expectInspectorTitle, fileText, fixture, mod, node, open, openView, test } from './helpers';
 
 // The library (PLAN.md §9, L1): in the browser it lives in IndexedDB, and each test starts with
 // an empty one (a fresh browser context).
@@ -167,4 +167,101 @@ test('a file that is not a model says so on its card and opens nothing', async (
   await expect(page.locator('.lib-panel .start-error strong')).toHaveText('This file is not valid XML');
   await broken.locator('.card-open').dblclick();
   await expect(page.locator('.lib-content .start-error')).toContainText('Broken.archimate');
+});
+
+test('status, owner and tags are model properties, set from the details and filtered by', async ({ page }) => {
+  await open(page);
+  await importFiles(page, [
+    { name: 'Cases.archimate', buffer: Buffer.from(fixture('viewer-cases')) },
+    { name: 'Archisurance.archimate', buffer: archisurance() },
+  ]);
+  await page.locator('.nav-item', { hasText: 'All models' }).click();
+  await card(page, 'Cases').locator('.card-open').click();
+  const panel = page.locator('.lib-panel');
+  await panel.getByLabel('Status').selectOption('In review');
+  await expect(card(page, 'Cases').locator('.status-pill')).toHaveText('In review');
+  await panel.getByLabel('Owner').fill('Claims team');
+  await panel.getByLabel('Owner').press('Enter');
+  await panel.getByLabel('Tags').fill('payments,  target state, Payments');
+  await panel.getByLabel('Tags').press('Enter');
+  await expect(card(page, 'Cases').locator('.tag')).toHaveText(['payments', 'target state']);
+
+  // Three property lines added at the end of the model, nothing else changed.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    (async () => {
+      await card(page, 'Cases').getByRole('button', { name: 'More actions for Cases' }).click();
+      await page.locator('.ctx-menu').getByText('Download', { exact: true }).click();
+    })(),
+  ]);
+  const saved = readFileSync(await download.path(), 'utf8');
+  expect(changed(Buffer.from(fixture('viewer-cases')).toString('utf8'), saved)).toEqual({
+    removed: [],
+    added: [
+      '  <property key="Status" value="In review"/>',
+      '  <property key="Owner" value="Claims team"/>',
+      '  <property key="Tags" value="payments, target state"/>',
+    ],
+  });
+
+  // The list shows them; the status filter keeps the models with that status.
+  await page.getByRole('button', { name: 'List' }).click();
+  const row = page.locator('.lib-table tbody tr', { hasText: 'Cases' });
+  await expect(row.locator('.status-pill')).toHaveText('In review');
+  await expect(row).toContainText('Claims team');
+  await page.locator('.lib-bar').getByLabel('Status').selectOption('Approved');
+  await expect(page.locator('.lib-table tbody tr')).toHaveCount(0);
+  await page.locator('.lib-bar').getByLabel('Status').selectOption('In review');
+  await expect(page.locator('.lib-table tbody tr')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Grid' }).click();
+
+  // Search finds a model by owner or tag.
+  await page.locator('.lib-bar').getByLabel('Status').selectOption('');
+  await page.getByLabel('Search').fill('target state');
+  await expect(page.locator('.card-name')).toHaveText(['Cases']);
+  await page.getByLabel('Search').fill('');
+
+  // Clearing a value removes its property; opened, the model shows the rest in the inspector.
+  await panel.getByLabel('Owner').fill('');
+  await panel.getByLabel('Owner').press('Enter');
+  await expect(card(page, 'Cases')).toBeVisible();
+  await expect(card(page, 'Cases').locator('.tag')).toHaveCount(2);
+  await expect(panel.getByLabel('Owner')).toHaveValue('');
+  await card(page, 'Cases').locator('.card-open').dblclick();
+  await expect(page.locator('.ws-toolbar')).toBeVisible();
+  const props = page.locator('.inspector .prop-row');
+  await expect(props).toHaveCount(2);
+  await expect(props.first().locator('.prop-key')).toHaveValue('Status');
+  await expect(props.first().locator('.prop-value')).toHaveValue('In review');
+  expect(await fileText(page)).not.toContain('Owner');
+});
+
+test('search finds views and elements inside every model and opens them there', async ({ page }) => {
+  await open(page);
+  await importFiles(page, [
+    { name: 'Archisurance.archimate', buffer: archisurance() },
+    { name: 'Archisurance.archimate', buffer: archisurance() },
+    { name: 'Cases.archimate', buffer: Buffer.from(fixture('viewer-cases')) },
+  ]);
+  await expect(card(page, 'Archisurance 2')).toBeVisible();
+  await expect(card(page, 'Cases').locator('.card-meta').first()).toContainText('views');
+
+  await page.getByLabel('Search').fill('customer');
+  const elements = page.locator('section[aria-label="Elements"] .element-hit');
+  const role = elements.filter({ hasText: 'Business Role' }).filter({ has: page.locator('.hit-name', { hasText: /^Customer$/ }) });
+  await expect(role.locator('.hit-where')).toHaveText('Business Role · in 2 models');
+  await expect(elements.filter({ hasText: 'Business Actor' }).filter({ has: page.locator('.hit-name', { hasText: /^Customer$/ }) }).locator('.chip')).toHaveText(['Cases']);
+
+  // An element opens its model showing it.
+  await role.getByRole('button', { name: 'Archisurance 2' }).click();
+  await expect(page.locator('.ws-toolbar')).toBeVisible();
+  await expectInspectorTitle(page, 'Customer');
+  await closeModel(page);
+
+  // A view opens its model at that view.
+  await page.getByLabel('Search').fill('business process view');
+  const views = page.locator('section[aria-label="Views"] .hit');
+  await expect(views).toHaveCount(2);
+  await views.first().click();
+  await expect(page.locator('.tab.active')).toContainText('Business Process View');
 });

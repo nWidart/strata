@@ -13,7 +13,7 @@ import { itemLabel, ItemIcon, SpecializationImage, useProfiles } from './ModelTr
 import { RelationshipGlyph } from './RelationshipGlyph';
 import { FigurePreview } from './shapes';
 import { useStore } from './store';
-import { TextArea, TextInput } from './TextInput';
+import { revert, TextArea, TextInput } from './TextInput';
 import { viewpointName } from './viewpoints';
 import { useWorkspace } from './workspaceState';
 
@@ -110,12 +110,6 @@ function ViewpointSection({ view }: { view: ViewData }) {
 }
 
 /** Esc in a field: put the stored value back and leave the field (which then commits nothing). */
-function revert(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>, value: string) {
-  e.preventDefault();
-  e.currentTarget.value = value;
-  e.currentTarget.blur();
-}
-
 /** The name, edited in place; `id` is what the core renames (a concept, view, object, …). */
 function NameField({ id, value, focus, label = 'Name', placeholder = 'Unnamed' }: { id: string; value: string; focus?: boolean; label?: string; placeholder?: string }) {
   const { run } = useWorkspace();
@@ -589,7 +583,7 @@ function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
 /** With no view open and nothing selected: the model itself. */
 function ModelPanel() {
   const { model } = useWorkspace();
-  const { name, version, stats } = model.summary;
+  const { id, name, version, stats, properties } = model.summary;
   const rows: [string, number][] = [
     ['Elements', stats.elements],
     ['Relationships', stats.relationships],
@@ -611,6 +605,7 @@ function ModelPanel() {
           ))}
         </dl>
       </Section>
+      <Properties id={id} props={properties} />
     </>
   );
 }

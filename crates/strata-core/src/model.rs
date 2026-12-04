@@ -295,9 +295,13 @@ impl Stats {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
+    /// The model's id: the item its properties belong to.
+    pub id: String,
     pub name: String,
     pub version: String,
     pub stats: Stats,
+    /// The model's own properties (the library's status, owner and tags among them).
+    pub properties: Vec<crate::query::Property>,
 }
 
 /// A loaded model: the lossless document and the index over it.
@@ -1043,9 +1047,11 @@ impl Model {
 
     pub fn summary(&self) -> Summary {
         Summary {
+            id: self.id(self.root()).unwrap_or_default().into_owned(),
             name: self.name().unwrap_or_default().into_owned(),
             version: self.version().into_owned(),
             stats: self.stats(),
+            properties: self.property_list(self.root()),
         }
     }
 

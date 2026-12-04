@@ -40,20 +40,22 @@ type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'newModel' | 'closeMod
   toast(message: string): void;
 };
 
-export function Workspace({ model, mm, file, base, history, handle, restore, onTitle }: {
+export function Workspace({ model, mm, file, base, history, handle, restore, at, onTitle }: {
   model: OpenModel;
   mm: Metamodel;
   file: OpenedFile;
   base: Base;
   history: HistoryState;
   handle: MutableRefObject<WorkspaceHandle | null>;
-  /** Tabs and selection to start with: a reload's snapshot, or a view to open. */
-  restore?: Partial<ReturnType<WorkspaceHandle['snapshot']>>;
+  restore?: ReturnType<WorkspaceHandle['snapshot']>;
+  /** A view to open, or an element to show as Go to shows it (in a view showing it, else in the
+   *  tree), on opening. */
+  at?: string;
   onTitle(title: string): void;
 }) {
   const store = useMemo(() => {
     const s = createWorkspaceStore();
-    if (restore) s.set({ ...restore, tabs: (restore.tabs ?? []).filter((t) => model.view(t)), active: restore.active && model.view(restore.active) ? restore.active : null });
+    if (restore) s.set({ ...restore, tabs: restore.tabs.filter((t) => model.view(t)), active: restore.active && model.view(restore.active) ? restore.active : null });
     return s;
   }, [model, restore]);
   const seq = useRef(0);
@@ -443,12 +445,21 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     showMenu(MENUS.tree, x, y, { subject: subjectOf(item) }, item.name || undefined);
   };
 
-  const pick = (hit: SearchHit, inView: boolean) => {
+  const pick = (hit: Pick<SearchHit, 'id' | 'kind' | 'name'>, inView: boolean) => {
     const subject: Subject = { id: hit.id, kind: hit.kind, name: hit.name };
     if (hit.kind === 'view') openView(hit.id);
     else if (inView && conceptViews(hit.id).length) commands.revealInView(hit.id);
     else focus(subject, true);
   };
+
+  // Opened from the library at a view or element (the workspace is mounted once per model).
+  useEffect(() => {
+    if (!at) return;
+    const v = model.view(at);
+    const c = v ? null : model.concept(at);
+    if (v) pick({ id: at, kind: 'view', name: v.name }, false);
+    else if (c) pick(c, true);
+  }, []);
 
   /** Shows a find hit: selected on the canvas, or in the model tree. */
   const showFound = (hit: FindHit, scope: FindScope) => {

@@ -30,6 +30,9 @@ export interface Library {
   createModel(folder: string, name: string, bytes: Uint8Array): Promise<string>;
   /** A model's bytes. */
   read(path: string): Promise<Uint8Array>;
+  /** Replaces a model's bytes (an edit made from the library, such as its status). Desktop:
+   *  refused while a window shows the model. */
+  write(path: string, bytes: Uint8Array): Promise<void>;
   /** Opens a model: its file, or null when it opens elsewhere (desktop: another window). */
   open(path: string): Promise<OpenedFile | null>;
   /** Renames or moves; never replaces an existing entry. */
@@ -96,7 +99,39 @@ export function sortEntries(entries: LibraryEntry[], key: SortKey): LibraryEntry
 }
 
 /** Whether `text` contains every word of `query`, ignoring case. */
-export function matches(text: string, query: string): boolean {
-  const hay = text.toLowerCase();
-  return query.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+export const matches = (text: string, query: string) => hasWords(text.toLowerCase(), searchWords(query));
+
+/** A query's words, lowercased, for `hasWords`: prepared once to test many texts. */
+export const searchWords = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean);
+/** Whether lowercased `text` contains every one of `words`. */
+export const hasWords = (text: string, words: string[]) => words.every((w) => text.includes(w));
+
+// ---- Status, owner and tags (PLAN.md §9, decision 14) ----
+// Kept as the model's own properties, so Archi shows them, Git diffs them and they travel with
+// the file.
+
+export const STATUS = 'Status';
+export const OWNER = 'Owner';
+export const TAGS = 'Tags';
+/** The statuses the library offers. Another value (a status in another language) is shown as it
+ *  is, but not offered as a filter. */
+export const STATUSES = ['Draft', 'In review', 'Approved', 'Retired'] as const;
+export const isKnownStatus = (status: string) => (STATUSES as readonly string[]).includes(status);
+
+export interface Metadata {
+  status: string;
+  owner: string;
+  tags: string[];
+}
+
+/** A model's status, owner and tags: the first property of each key. */
+export function metadataOf(properties: readonly { key: string; value: string }[]): Metadata {
+  const value = (key: string) => properties.find((p) => p.key === key)?.value.trim() ?? '';
+  return { status: value(STATUS), owner: value(OWNER), tags: splitTags(value(TAGS)) };
+}
+
+/** Tags as typed ("payments, Target state"): trimmed, without empties or repeats. */
+export function splitTags(text: string): string[] {
+  const seen = new Set<string>();
+  return text.split(',').map((t) => t.trim()).filter((t) => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
 }

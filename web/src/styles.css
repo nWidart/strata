@@ -734,6 +734,33 @@ body.resizing * { pointer-events: none; }
 .card-body { display: flex; align-items: flex-start; gap: 2px; padding: 10px 6px 10px 12px; }
 .card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .card-name { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.tag { padding: 1px 6px; border-radius: 4px; background: var(--surface-sunken); color: var(--text-secondary); font-size: 11px; white-space: nowrap; }
+
+/* A model's status (PLAN.md §9): known ones tinted, anything else neutral. */
+.status-pill { flex: none; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--surface-sunken); color: var(--text-secondary); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.status-pill[data-status='in-review'] { background: var(--warning-soft); border-color: var(--warning-border); color: var(--warning-strong); }
+.status-pill[data-status='approved'] { background: var(--accent-soft); border-color: var(--accent-soft-strong); color: var(--accent-text); }
+.status-pill[data-status='retired'] { color: var(--text-tertiary); text-decoration: line-through; }
+
+/* Views and elements found inside models. */
+.hit-list { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border-subtle); border-radius: 9px; background: var(--bg-chrome); overflow: hidden; }
+.hit-list > li + li { border-top: 1px solid var(--border-subtle); }
+.hit { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 6px 12px; border: 0; background: none; color: var(--text-primary); text-align: left; font: inherit; }
+button.hit:hover { background: var(--surface-sunken); }
+.hit svg { flex: none; color: var(--text-secondary); }
+.hit-name { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit-where { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.hit-models { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.chip { padding: 2px 8px; border: 1px solid var(--border-node); border-radius: 999px; background: var(--bg-chrome); color: var(--text-primary); font: inherit; font-size: 12px; }
+.chip:hover { border-color: var(--accent); color: var(--accent-text); }
+
+/* Status, owner and tags in the detail panel. */
+.panel-meta { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+.panel-meta label { display: contents; }
+.panel-meta label > span { color: var(--text-secondary); }
+.panel-meta select, .panel-meta input { font: inherit; height: 30px; padding: 0 8px; border: 1px solid var(--border-node); border-radius: 7px; background: var(--bg-chrome); color: var(--text-primary); min-width: 0; }
 .card-meta { color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-folder { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--text-tertiary); font-size: 12px; }
 .card-folder > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
