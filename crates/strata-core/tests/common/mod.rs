@@ -57,7 +57,7 @@ pub fn set_bounds(items: Vec<BoundsChange>) -> Command {
 
 /// The index kept up to date by the commands equals one built from the saved bytes.
 pub fn assert_index_current(e: &Editor) {
-    let fresh = Model::load(e.save()).unwrap();
+    let fresh = Model::load(e.model().save()).unwrap();
     assert_eq!(
         e.model().index_fingerprint(),
         fresh.index_fingerprint(),

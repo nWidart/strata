@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Planted specialization problems" id="id-model" version="5.0.0">
+  <folder name="Strategy" id="f-strategy" type="strategy"/>
+  <folder name="Business" id="f-business" type="business"/>
+  <folder name="Application" id="f-application" type="application"/>
+  <folder name="Technology &amp; Physical" id="f-technology" type="technology">
+    <element xsi:type="archimate:Node" name="Dangling" id="n-dangling" profiles="p-gone"/>
+    <element xsi:type="archimate:Node" name="Two" id="n-two" profiles="p-ok p-two"/>
+    <element xsi:type="archimate:Node" name="Wrong type" id="n-wrong" profiles="p-actor"/>
+    <element xsi:type="archimate:Node" name="Duplicate" id="n-dup" profiles="p-dup"/>
+    <element xsi:type="archimate:Node" name="Missing image" id="n-image" profiles="p-image"/>
+    <element xsi:type="archimate:Node" name="Fine" id="n-fine" profiles="p-ok"/>
+  </folder>
+  <folder name="Motivation" id="f-motivation" type="motivation"/>
+  <folder name="Implementation &amp; Migration" id="f-implementation" type="implementation_migration"/>
+  <folder name="Other" id="f-other" type="other"/>
+  <folder name="Relations" id="f-relations" type="relations"/>
+  <folder name="Views" id="f-views" type="diagrams">
+    <element xsi:type="archimate:ArchimateDiagramModel" name="Nodes" id="v-nodes">
+      <child xsi:type="archimate:DiagramObject" id="o-two" archimateElement="n-two">
+        <bounds x="24" y="24" width="120" height="55"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="o-dup" archimateElement="n-dup">
+        <bounds x="192" y="24" width="120" height="55"/>
+      </child>
+    </element>
+  </folder>
+  <profile name="Azure Function" id="p-ok" conceptType="Node"/>
+  <profile name="Second" id="p-two" conceptType="Node"/>
+  <profile name="Team" id="p-actor" conceptType="BusinessActor"/>
+  <profile name="azure function" id="p-dup" conceptType="Node"/>
+  <profile name="With image" id="p-image" imagePath="images/_missing0000YQI9BEfCZHKJ.png" conceptType="Node"/>
+  <profile name="Unused" id="p-unused" conceptType="ApplicationComponent"/>
+</archimate:model>

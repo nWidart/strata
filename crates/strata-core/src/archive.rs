@@ -13,8 +13,16 @@
 //!   (`saveImagesToArchiveFile`), deflated, with data descriptors (flags `0x0808`, version 20).
 //!   Images no longer referred to are dropped. When the model refers to no loaded image
 //!   (`hasImages`), Archi saves plain XML instead. In a folder holding `.git`, Archi saves plain
-//!   XML and the images as files in an `images` folder next to it (`useArchiveFormat`); strata
-//!   leaves that choice to Archi and keeps an archive an archive.
+//!   XML and the images as files in an `images` folder next to it (`useArchiveFormat`).
+//! - **Adding** an image (`addImageFromFile`, `addByteContentEntry`): bytes equal to an image
+//!   already held are not added again (that image's path is used); otherwise they must decode
+//!   as an image, and are named `images/` + `EcoreUtil.generateUUID()` + the file's extension.
+//!
+//! strata departs from Archi in one place, by decision (PLAN.md, Decisions): an archive that no
+//! longer refers to any image stays an archive (a ZIP holding `model.xml` alone), which Archi
+//! reads, instead of turning back into plain XML. A plain model that gains its first image is
+//! saved as an archive as Archi saves it (the app says so once), or, beside a `.git` folder, as
+//! plain XML with an `images` folder (the desktop app writes the folder).
 //!
 //! strata copies every kept image entry byte for byte (local header, compressed data and data
 //! descriptor) and rewrites only `model.xml`, deflated like Archi's. Archi makes a new
@@ -70,6 +78,71 @@ impl DosTime {
 /// Whether these bytes start like a ZIP file (an archive model, or not a model at all).
 pub fn looks_like_zip(bytes: &[u8]) -> bool {
     bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06")
+}
+
+/// The width and height an image's header gives (PNG, JPEG, GIF, BMP, ICO; TIFF is accepted
+/// at any size): `None` when the bytes do not decode as an image Archi shows (SWT's
+/// `ImageData` reads these formats). Only the header is read, not the pixels.
+pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let be16 = |at: usize| {
+        bytes
+            .get(at..at + 2)
+            .map(|s| u16::from_be_bytes([s[0], s[1]]) as u32)
+    };
+    let be32 = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .map(|s| u32::from_be_bytes([s[0], s[1], s[2], s[3]]))
+    };
+    let le16 = |at: usize| {
+        bytes
+            .get(at..at + 2)
+            .map(|s| u16::from_le_bytes([s[0], s[1]]) as u32)
+    };
+    let le32 = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .map(|s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+    };
+    let size = match media_type(bytes)? {
+        "image/png" if bytes.get(12..16) == Some(b"IHDR") => (be32(16)?, be32(20)?),
+        "image/gif" => (le16(6)?, le16(8)?),
+        "image/bmp" => (le32(18)?.unsigned_abs(), le32(22)?.unsigned_abs()),
+        "image/x-icon" => {
+            let (w, h) = (*bytes.get(6)? as u32, *bytes.get(7)? as u32);
+            (if w == 0 { 256 } else { w }, if h == 0 { 256 } else { h })
+        }
+        "image/tiff" => (1, 1),
+        "image/jpeg" => {
+            // The first start-of-frame marker holds the size.
+            let mut at = 2;
+            loop {
+                if *bytes.get(at)? != 0xff {
+                    return None;
+                }
+                let marker = *bytes.get(at + 1)?;
+                if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+                    break (be16(at + 7)?, be16(at + 5)?);
+                }
+                at += 2 + be16(at + 2)? as usize;
+            }
+        }
+        _ => return None,
+    };
+    (size.0 > 0 && size.1 > 0).then_some(size)
+}
+
+/// The extension Archi gives an image of this media type when the file name has none.
+pub fn extension(media_type: &str) -> &'static str {
+    match media_type {
+        "image/png" => ".png",
+        "image/jpeg" => ".jpg",
+        "image/gif" => ".gif",
+        "image/bmp" => ".bmp",
+        "image/x-icon" => ".ico",
+        "image/tiff" => ".tif",
+        _ => "",
+    }
 }
 
 /// The media type of an image's bytes, by its signature; `None` for anything else.
@@ -313,19 +386,24 @@ impl Archive {
         self.inflate(e).ok()
     }
 
-    /// The file to save for this model XML, as Archi decides it: an archive of `model.xml` and
-    /// the images `referenced` (by `imagePath`) that the archive holds, or the plain XML when
-    /// the model refers to none of them. Unchanged XML and images give the original bytes.
-    /// A changed `model.xml` is dated `now` (else it keeps its date); images keep theirs.
-    pub fn write(&self, xml: &[u8], referenced: &[String], now: Option<DosTime>) -> Vec<u8> {
+    /// The archive to save for this model XML: `model.xml`, the images `referenced` (by
+    /// `imagePath`) that the archive holds, then `added` images (new entries, written as Java's
+    /// `ZipOutputStream` writes them). An archive that refers to no image stays an archive (see
+    /// the module notes). Unchanged XML and images give the original bytes. A changed
+    /// `model.xml` and new entries are dated `now` (else `model.xml` keeps its date); images
+    /// keep theirs.
+    pub fn write(
+        &self,
+        xml: &[u8],
+        referenced: &[String],
+        added: &[(&str, &[u8])],
+        now: Option<DosTime>,
+    ) -> Vec<u8> {
         let images: Vec<&Entry> = self
             .entries
             .iter()
             .filter(|e| e.name.starts_with(IMAGES_PREFIX) && referenced.contains(&e.name))
             .collect();
-        if images.is_empty() {
-            return xml.to_vec();
-        }
         let model = &self.entries[self.model];
         let same_model = xml.len() == model.size
             && crc32(xml) == model.crc
@@ -336,7 +414,7 @@ impl Archive {
                 .iter()
                 .zip(&self.entries[1..])
                 .all(|(a, b)| a.name == b.name);
-        if same_model && same_entries {
+        if same_model && same_entries && added.is_empty() {
             return self.bytes.clone();
         }
 
@@ -376,7 +454,7 @@ impl Archive {
             put_u32(&mut record, 42, offset as u32);
             central.extend_from_slice(&record);
         }
-        let entries = (1 + images.len()) as u16;
+        let entries = 1 + images.len() + added.len();
         // Images: copied byte for byte; only their offsets in the central directory change.
         for e in images {
             let offset = out.len();
@@ -385,19 +463,81 @@ impl Archive {
             put_u32(&mut record, 42, offset as u32);
             central.extend_from_slice(&record);
         }
-        let cd_offset = out.len();
-        out.extend_from_slice(&central);
-        out.extend_from_slice(&END.to_le_bytes());
-        out.extend_from_slice(&[0, 0, 0, 0]); // this disk, the disk the directory starts on
-        out.extend_from_slice(&entries.to_le_bytes());
-        out.extend_from_slice(&entries.to_le_bytes());
-        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(cd_offset as u32).to_le_bytes());
+        let time = now.unwrap_or(DosTime {
+            time: u16_at(&self.bytes, model.local + 10).unwrap_or(0),
+            date: u16_at(&self.bytes, model.local + 12).unwrap_or(33),
+        });
+        for (name, data) in added {
+            java_entry(&mut out, &mut central, name, data, time);
+        }
         let (at, len) = self.comment;
-        out.extend_from_slice(&(len as u16).to_le_bytes());
-        out.extend_from_slice(&self.bytes[at..at + len]);
+        finish(&mut out, &central, entries, &self.bytes[at..at + len]);
         out
     }
+
+    /// A new archive, as Archi's `saveModelToArchiveFile` writes one: `model.xml`, then each
+    /// image, deflated, dated `now` (1980-01-01 when not given).
+    pub fn create(xml: &[u8], images: &[(&str, &[u8])], now: Option<DosTime>) -> Vec<u8> {
+        let time = now.unwrap_or(DosTime::new(1980, 1, 1, 0, 0, 0));
+        let mut out = Vec::with_capacity(xml.len() / 4);
+        let mut central = Vec::new();
+        java_entry(&mut out, &mut central, MODEL_ENTRY, xml, time);
+        for (name, data) in images {
+            java_entry(&mut out, &mut central, name, data, time);
+        }
+        finish(&mut out, &central, 1 + images.len(), &[]);
+        out
+    }
+}
+
+/// Appends one deflated entry as `java.util.zip.ZipOutputStream` writes it (version 20, UTF-8
+/// names and a data descriptor: flags `0x0808`, no extra field), and its central record.
+fn java_entry(out: &mut Vec<u8>, central: &mut Vec<u8>, name: &str, data: &[u8], at: DosTime) {
+    let deflated = miniz_oxide::deflate::compress_to_vec(data, LEVEL);
+    let crc = crc32(data);
+    let offset = out.len() as u32;
+    let flags = HAS_DESCRIPTOR | 0x0800;
+    let mut header = Vec::with_capacity(30 + name.len());
+    header.extend_from_slice(&LOCAL.to_le_bytes());
+    for v in [20, flags, DEFLATED, at.time, at.date] {
+        header.extend_from_slice(&v.to_le_bytes());
+    }
+    header.extend_from_slice(&[0; 12]); // crc and sizes: in the data descriptor
+    header.extend_from_slice(&(name.len() as u16).to_le_bytes());
+    header.extend_from_slice(&0u16.to_le_bytes());
+    header.extend_from_slice(name.as_bytes());
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&deflated);
+    for v in [DESCRIPTOR, crc, deflated.len() as u32, data.len() as u32] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    central.extend_from_slice(&CENTRAL.to_le_bytes());
+    for v in [20u16, 20, flags, DEFLATED, at.time, at.date] {
+        central.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in [crc, deflated.len() as u32, data.len() as u32] {
+        central.extend_from_slice(&v.to_le_bytes());
+    }
+    // Name length, extra and comment lengths, disk, internal and external attributes.
+    central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+    central.extend_from_slice(&[0; 12]);
+    central.extend_from_slice(&offset.to_le_bytes());
+    central.extend_from_slice(name.as_bytes());
+}
+
+/// Appends the central directory and its end record.
+fn finish(out: &mut Vec<u8>, central: &[u8], entries: usize, comment: &[u8]) {
+    let cd_offset = out.len();
+    let entries = entries as u16;
+    out.extend_from_slice(central);
+    out.extend_from_slice(&END.to_le_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0]); // this disk, the disk the directory starts on
+    out.extend_from_slice(&entries.to_le_bytes());
+    out.extend_from_slice(&entries.to_le_bytes());
+    out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(cd_offset as u32).to_le_bytes());
+    out.extend_from_slice(&(comment.len() as u16).to_le_bytes());
+    out.extend_from_slice(comment);
 }
 
 /// CRC-32 (IEEE 802.3), as ZIP stores it.

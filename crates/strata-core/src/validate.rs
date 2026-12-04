@@ -7,12 +7,16 @@
 //!   does not list in `targetConnections`, and concepts or views outside the folder Archi
 //!   expects. Archi's `ModelChecker` refuses to open a model with most of these.
 //! - Notes: empty views (Archi's `EmptyViewsChecker` advice).
+//! - Specializations, each with a repair the app offers ([`Fix`]): a reference to a missing
+//!   specialization and one of another concept type (errors: Archi's `ModelChecker` refuses
+//!   both), more than one on a concept (Archi's UI uses only the first), two with the same name
+//!   and type, an image the file does not hold (warnings), and an unused one (a note).
 //!
 //! Lines are counted in the document as it would be saved now, so they stay right after edits.
 
 use serde::Serialize;
 
-use crate::commands::display_name;
+use crate::commands::{Repair, display_name};
 use crate::metamodel::{FolderType, element_type};
 use crate::model::{Model, RefKind, ViewKind};
 use crate::query::ItemKind;
@@ -43,6 +47,22 @@ pub enum ProblemKind {
     /// A concept or view outside the top-level folder Archi keeps it in.
     WrongFolder,
     EmptyView,
+    /// A concept with more than one specialization.
+    ProfileCount,
+    /// A concept whose specialization is for another concept type.
+    ProfileType,
+    /// Two specializations with the same name (ignoring case) and concept type.
+    DuplicateProfile,
+    /// A specialization image the file does not hold.
+    ProfileImage,
+    UnusedProfile,
+}
+
+/// A repair for a problem: what the app's button says, and what it runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Fix {
+    pub label: &'static str,
+    pub repair: Repair,
 }
 
 /// One problem (`Problem` in `web/src/model.ts`).
@@ -60,6 +80,9 @@ pub struct Problem {
     pub view: Option<String>,
     /// Line in the file as it would be saved now, 1-based.
     pub line: usize,
+    /// What repairs it, when the app can.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix: Option<Fix>,
     #[serde(skip)]
     node: Option<NodeId>,
 }
@@ -107,8 +130,22 @@ impl Collect<'_> {
             id: m.id(node).map(|s| s.into_owned()),
             view,
             line: 0,
+            fix: None,
             node: Some(node),
         });
+    }
+
+    /// Like [`Collect::push`], with a repair.
+    fn push_fix(
+        &mut self,
+        kind: ProblemKind,
+        severity: Severity,
+        node: NodeId,
+        message: String,
+        fix: Fix,
+    ) {
+        self.push(kind, severity, node, message);
+        self.out.last_mut().expect("pushed").fix = Some(fix);
     }
 }
 
@@ -134,13 +171,20 @@ fn part_label(m: &Model, node: NodeId) -> String {
 }
 
 impl Model {
-    /// Validates the model: every problem, with counts.
+    /// Validates the model: every problem, with counts. Every specialization image counts as
+    /// held (see [`Model::validate_with`]).
     pub fn validate(&self) -> Report {
+        self.validate_with(&|_| true)
+    }
+
+    /// Validates the model, with `has_image` telling which images the file holds.
+    pub fn validate_with(&self, has_image: &dyn Fn(&str) -> bool) -> Report {
         let mut c = Collect {
             m: self,
             out: Vec::new(),
         };
         self.check_references(&mut c);
+        self.check_profiles(&mut c, has_image);
         let relationships = self.check_relationships(&mut c);
         self.check_connections(&mut c);
         self.check_folders(&mut c);
@@ -206,12 +250,27 @@ impl Model {
                     }
                 }
             };
-            c.push(
-                ProblemKind::DanglingReference,
-                Severity::Error,
-                *from,
-                format!("{label} refers to a missing {what} ({missing})"),
-            );
+            let message = format!("{label} refers to a missing {what} ({missing})");
+            match (kind, self.id(*from)) {
+                (RefKind::Profile, Some(concept)) => c.push_fix(
+                    ProblemKind::DanglingReference,
+                    Severity::Error,
+                    *from,
+                    message,
+                    Fix {
+                        label: "Remove reference",
+                        repair: Repair::RemoveProfileReferences {
+                            concept: concept.into_owned(),
+                        },
+                    },
+                ),
+                _ => c.push(
+                    ProblemKind::DanglingReference,
+                    Severity::Error,
+                    *from,
+                    message,
+                ),
+            }
         }
         for (id, nodes) in self.duplicates() {
             let lines = self.doc().lines_of(&nodes);
@@ -230,6 +289,135 @@ impl Model {
                         .join(", ")
                 ),
             );
+        }
+    }
+
+    fn check_profiles(&self, c: &mut Collect, has_image: &dyn Fn(&str) -> bool) {
+        let doc = self.doc();
+        let concepts = self
+            .elements
+            .iter()
+            .map(|e| (e.node, e.ty.name))
+            .chain(self.relationships.iter().map(|r| (r.node, r.ty.name)));
+        let mut concepts: Vec<(NodeId, &str)> = concepts.collect();
+        concepts.sort_unstable_by_key(|&(n, _)| n);
+        for (node, ty) in concepts {
+            let Some(list) = doc.attr_raw(node, "profiles") else {
+                continue;
+            };
+            let Some(id) = self.id(node).map(|s| s.into_owned()) else {
+                continue;
+            };
+            let what = display_name(self, node);
+            let mut valid = 0;
+            let mut wrong: Vec<String> = Vec::new();
+            for raw in list.split_whitespace() {
+                match self.by_id(raw) {
+                    Some(p) if self.is_profile(p) => {
+                        valid += 1;
+                        let wants = doc.attr(p, "conceptType").unwrap_or_default();
+                        if wants != ty {
+                            wrong.push(format!("“{}” ({wants})", self.name_of(p)));
+                        }
+                    }
+                    // A missing id is reported as a dangling reference.
+                    None => {}
+                    Some(_) => c.push_fix(
+                        ProblemKind::DanglingReference,
+                        Severity::Error,
+                        node,
+                        format!("{what} refers to {raw} as a specialization, which it is not"),
+                        Fix {
+                            label: "Remove reference",
+                            repair: Repair::RemoveProfileReferences {
+                                concept: id.clone(),
+                            },
+                        },
+                    ),
+                }
+            }
+            if !wrong.is_empty() {
+                c.push_fix(
+                    ProblemKind::ProfileType,
+                    Severity::Error,
+                    node,
+                    format!(
+                        "{what} is a {ty} but has the specialization {} of another type",
+                        wrong.join(", ")
+                    ),
+                    Fix {
+                        label: "Remove specialization",
+                        repair: Repair::RemoveMismatchedProfiles {
+                            concept: id.clone(),
+                        },
+                    },
+                );
+            }
+            if valid > 1 {
+                c.push_fix(
+                    ProblemKind::ProfileCount,
+                    Severity::Warning,
+                    node,
+                    format!("{what} has {valid} specializations; Archi uses only the first"),
+                    Fix {
+                        label: "Keep first",
+                        repair: Repair::KeepFirstProfile { concept: id },
+                    },
+                );
+            }
+        }
+        let mut seen: Vec<(String, String, NodeId)> = Vec::new();
+        for p in self.profiles.iter().map(|p| p.node) {
+            let Some(id) = self.id(p).map(|s| s.into_owned()) else {
+                continue;
+            };
+            let name = self.name_of(p);
+            let ty = doc.attr(p, "conceptType").unwrap_or_default().into_owned();
+            let key = (name.to_lowercase(), ty.clone());
+            match seen.iter().find(|s| (&s.0, &s.1) == (&key.0, &key.1)) {
+                Some(&(_, _, first)) => c.push_fix(
+                    ProblemKind::DuplicateProfile,
+                    Severity::Warning,
+                    p,
+                    format!("Two specializations of {ty} are named “{name}”"),
+                    Fix {
+                        label: "Merge into one",
+                        repair: Repair::MergeProfiles {
+                            keep: self.id(first).map(|s| s.into_owned()).unwrap_or_default(),
+                            remove: id.clone(),
+                        },
+                    },
+                ),
+                None => seen.push((key.0, key.1, p)),
+            }
+            if let Some(image) = doc.attr(p, "imagePath").filter(|i| !i.is_empty())
+                && !has_image(&image)
+            {
+                c.push_fix(
+                    ProblemKind::ProfileImage,
+                    Severity::Warning,
+                    p,
+                    format!("The image of specialization “{name}” ({image}) is not in the file"),
+                    Fix {
+                        label: "Choose image",
+                        repair: Repair::ChooseImage {
+                            profile: id.clone(),
+                        },
+                    },
+                );
+            }
+            if self.profile_users(p).is_empty() {
+                c.push_fix(
+                    ProblemKind::UnusedProfile,
+                    Severity::Info,
+                    p,
+                    format!("Specialization “{name}” ({ty}) is not used"),
+                    Fix {
+                        label: "Delete",
+                        repair: Repair::DeleteProfile { profile: id },
+                    },
+                );
+            }
         }
     }
 

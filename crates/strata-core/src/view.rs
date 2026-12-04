@@ -136,6 +136,13 @@ pub struct ViewNode {
     /// (absent: only when no image is drawn).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_visible: Option<i32>,
+    /// Archi's `labelExpression` feature, as stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label_expression: Option<String>,
+    /// The label drawn instead of `name`: the expression rendered as Archi renders it, when it
+    /// uses only what strata renders (see [`render_label`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub depth: u32,
     /// Other objects may be dropped in it ([`Model::holds_others`]).
     pub holds_others: bool,
@@ -161,6 +168,12 @@ pub struct ViewConnection {
     pub ty: String,
     /// The relationship's (or plain connection's) name.
     pub name: String,
+    /// Archi's `labelExpression` feature, as stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label_expression: Option<String>,
+    /// The label drawn instead of `name` (see [`ViewNode::label`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     /// As stored: offsets from the source and target centres.
     pub bendpoints: Vec<crate::model::Bendpoint>,
     /// The routed line in absolute coordinates: source anchor, bendpoints, target anchor.
@@ -236,6 +249,109 @@ fn feature(m: &Model, node: NodeId, name: &str) -> Option<String> {
     doc.elements(node)
         .find(|&f| doc.name(f) == "feature" && doc.attr(f, "name").as_deref() == Some(name))
         .and_then(|f| doc.attr(f, "value").map(|v| v.into_owned()))
+}
+
+/// The feature holding an object's or connection's label expression (Archi's
+/// `TextRenderer.FEATURE_NAME`).
+pub const LABEL_EXPRESSION: &str = "labelExpression";
+
+/// The one-click «specialization» label: the name, then the specialization in guillemets when
+/// there is one.
+pub const SPECIALIZATION_LABEL: &str = "${name}${if:${specialization}: «${specialization}»}";
+
+/// Renders a label expression as Archi's `TextRenderer` does, for what strata knows:
+/// `${name}`, `${specialization}` (the first specialization's name, or empty), `${if:…:…}`,
+/// `${if:…:…:…}` and `${nvl:…:…}`, `\n` for a new line and the escapes `\:` and `\\`.
+/// Renderers run over the text until it no longer changes, as Archi's do. `None` when the
+/// expression uses anything else (the app then draws the name, rather than a half-rendered
+/// label).
+pub fn render_label(expression: &str, name: &str, specialization: &str) -> Option<String> {
+    let mut text = expression.replace("\\n", "\n");
+    for _ in 0..10 {
+        let before = text.clone();
+        text = text
+            .replace("${name}", name)
+            .replace("${specialization}", specialization);
+        text = render_conditionals(&text);
+        if text == before {
+            break;
+        }
+    }
+    if has_expression(&text) {
+        return None;
+    }
+    Some(text.replace("\\:", ":").replace("\\\\", "\\"))
+}
+
+/// Whether `text` still holds an expression start: `$` and an optional prefix, then `{`.
+fn has_expression(text: &str) -> bool {
+    text.match_indices('$').any(|(i, _)| {
+        let rest = &text[i + 1..];
+        let prefix = rest.bytes().take_while(|b| b.is_ascii_lowercase()).count();
+        rest[prefix..].starts_with('{')
+    })
+}
+
+/// One pass of Archi's `IfRenderer`: each `${if:c:then}`, `${if:c:then:else}` and
+/// `${nvl:c:alt}` whose parts hold no other expression, replaced. A condition is true when it
+/// is not blank.
+fn render_conditionals(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    loop {
+        let start = [rest.find("${if:"), rest.find("${nvl:")]
+            .into_iter()
+            .flatten()
+            .min();
+        let Some(start) = start else {
+            out.push_str(rest);
+            return out;
+        };
+        let is_if = rest[start..].starts_with("${if:");
+        let body = &rest[start + if is_if { 5 } else { 6 }..];
+        // Parts split at unescaped `:`, up to an unescaped `}`.
+        let mut parts = vec![String::new()];
+        let mut end = None;
+        let mut chars = body.char_indices();
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '\\' => {
+                    let next = chars.next().map(|(_, n)| n);
+                    parts.last_mut().unwrap().push('\\');
+                    if let Some(n) = next {
+                        parts.last_mut().unwrap().push(n);
+                    }
+                }
+                ':' => parts.push(String::new()),
+                '}' => {
+                    end = Some(i + 1);
+                    break;
+                }
+                c => parts.last_mut().unwrap().push(c),
+            }
+        }
+        let whole = end.filter(|_| !parts.iter().any(|p| has_expression(p)));
+        let value = whole.and_then(|_| match (is_if, parts.as_slice()) {
+            (true, [c, then]) => Some(if c.trim().is_empty() { "" } else { then }.to_string()),
+            (true, [c, then, other]) => {
+                Some(if c.trim().is_empty() { other } else { then }.to_string())
+            }
+            (false, [c, alt]) => Some(if c.trim().is_empty() { alt } else { c }.to_string()),
+            _ => None,
+        });
+        out.push_str(&rest[..start]);
+        match (value, whole) {
+            (Some(v), Some(len)) => {
+                out.push_str(&v);
+                rest = &body[len..];
+            }
+            _ => {
+                // Not one Archi renders yet: keep it, and go on after its `$`.
+                out.push('$');
+                rest = &rest[start + 1..];
+            }
+        }
+    }
 }
 
 /// A feature read as a number, as Archi's `getInt` reads it: `None` when absent or not one.
@@ -676,6 +792,14 @@ impl Model {
                 }
             });
         let image = self.object_image(node, o.kind);
+        let label_expression = feature(self, node, LABEL_EXPRESSION).filter(|e| !e.is_empty());
+        let label = label_expression.as_deref().and_then(|e| {
+            let spec = concept
+                .and_then(|c| self.primary_profile(c))
+                .map(|p| self.name_of(p))
+                .unwrap_or_default();
+            render_label(e, &name, &spec)
+        });
         ViewNode {
             id: self.id(node).map(|s| s.into_owned()).unwrap_or_default(),
             parent: o
@@ -705,6 +829,8 @@ impl Model {
             }),
             image,
             icon_visible: int_feature(self, node, "iconVisible").filter(|&v| v != 0),
+            label_expression,
+            label,
             depth: o.depth,
             holds_others: self.holds_others(node),
             ghost: false,
@@ -849,6 +975,15 @@ impl Ctx<'_> {
             .and_then(|id| m.by_id(id));
         let rel_ty = rel.and_then(|r| m.type_name(r));
         let is_conn = |attr: &str| matches!(self.end(node, attr), Some(Ref::Conn(_)));
+        let name = rel.map_or_else(|| m.name_of(node), |r| m.name_of(r));
+        let label_expression = feature(m, node, LABEL_EXPRESSION).filter(|e| !e.is_empty());
+        let label = label_expression.as_deref().and_then(|e| {
+            let spec = rel
+                .and_then(|r| m.primary_profile(r))
+                .map(|p| m.name_of(p))
+                .unwrap_or_default();
+            render_label(e, &name, &spec)
+        });
         ViewConnection {
             id: m.id(node).map(|s| s.into_owned()).unwrap_or_default(),
             source: str_attr(m, node, "source").unwrap_or_default(),
@@ -857,7 +992,9 @@ impl Ctx<'_> {
             target_is_connection: is_conn("target"),
             relationship: rel.and_then(|r| m.id(r).map(|s| s.into_owned())),
             ty: rel_ty.unwrap_or("Connection").to_string(),
-            name: rel.map_or_else(|| m.name_of(node), |r| m.name_of(r)),
+            name,
+            label_expression,
+            label,
             bendpoints: m.bendpoints(node),
             points,
             style: style(m, node),

@@ -17,6 +17,7 @@
 use serde::Serialize;
 
 use crate::model::{Model, ObjectKind, RefKind};
+use crate::query::ItemRef;
 use crate::xml::NodeId;
 
 /// A specialization for the app (`ProfileData` in `web/src/model.ts`).
@@ -38,7 +39,8 @@ pub struct ProfileData {
 pub const DEFAULT_IMAGE_POSITION: i32 = 2;
 
 impl Model {
-    fn is_profile(&self, node: NodeId) -> bool {
+    /// Whether `node` is one of the model's specializations.
+    pub fn is_profile(&self, node: NodeId) -> bool {
         self.profiles
             .binary_search_by(|p| p.node.cmp(&node))
             .is_ok()
@@ -69,6 +71,18 @@ impl Model {
                 }
             })
             .collect()
+    }
+
+    /// The concepts that have the specialization `id`, in file order; `None` when `id` is not
+    /// a specialization.
+    pub fn profile_uses(&self, id: &str) -> Option<Vec<ItemRef>> {
+        let node = self.by_id(id).filter(|&n| self.is_profile(n))?;
+        Some(
+            self.profile_users(node)
+                .into_iter()
+                .filter_map(|c| self.item_ref(c))
+                .collect(),
+        )
     }
 
     /// A concept's specializations, in its `profiles` order; ids that are not a specialization

@@ -1837,6 +1837,7 @@ fn a_specialization_goes_from_the_child_to_the_parent() {
     run(
         &mut e,
         Command::CreateElement {
+            profile: None,
             element_type: "BusinessRole".into(),
             name: Some("Claimant".into()),
             place: Some(strata_core::commands::Place {

@@ -12,7 +12,7 @@ use super::{
 };
 use crate::geometry::{self, Point};
 use crate::metamodel::RelationshipType;
-use crate::model::{RefKind, ViewKind};
+use crate::model::{ObjectKind, RefKind, ViewKind};
 use crate::nesting;
 use crate::schema;
 use crate::xml::NodeId;
@@ -570,11 +570,60 @@ fn put_feature(
         (None, Some(v)) => {
             let before = schema::class_of(doc, node)
                 .and_then(|c| schema::child_before(doc, node, c, "feature"));
-            // Names are constants and values numbers or booleans: nothing to escape.
-            let xml = format!("<feature name=\"{name}\" value=\"{v}\"/>");
+            let xml = format!(
+                "<feature{}{}/>",
+                create::attr("name", name),
+                create::attr("value", v)
+            );
             tx.insert_xml(node, before, &xml).map(|_| ())
         }
     }
+}
+
+/// Sets the label expression of diagram objects and connections (Archi's Label section, the
+/// `labelExpression` feature), in one step; `None` or empty removes it. Archi offers it on
+/// objects showing a concept (not a junction), groups, notes, view references and connections
+/// (`TextRenderer.isSupportedObject`).
+pub fn set_label_expression(
+    tx: &mut Tx,
+    ids: &[String],
+    expression: Option<&str>,
+) -> Result<(), CommandError> {
+    if ids.is_empty() {
+        return refuse("nothing to change");
+    }
+    let mut nodes = Vec::with_capacity(ids.len());
+    for id in ids {
+        let node = node_of(tx.m, id)?;
+        let supported = match tx.doc().name(node) {
+            "child" => tx.m.object(node).is_some_and(|o| match o.kind {
+                ObjectKind::Element => o
+                    .target
+                    .and_then(|e| tx.m.element(e))
+                    .is_some_and(|e| e.ty.name != "Junction"),
+                ObjectKind::Group | ObjectKind::Note | ObjectKind::Reference => true,
+                ObjectKind::Other => false,
+            }),
+            "sourceConnection" => tx.m.connection(node).is_some(),
+            _ => false,
+        };
+        if !supported {
+            return refuse(format!("{} has no label", display_name(tx.m, node)));
+        }
+        nodes.push(node);
+    }
+    for &node in &nodes {
+        put_feature(tx, node, crate::view::LABEL_EXPRESSION, expression, "")?;
+    }
+    let what = match nodes.as_slice() {
+        [one] => label_name(tx.m, *one, false),
+        many => plural(many.len(), "object", "objects"),
+    };
+    tx.label(match expression.filter(|e| !e.is_empty()) {
+        Some(_) => format!("Change the label of {what}"),
+        None => format!("Remove the label expression of {what}"),
+    });
+    Ok(())
 }
 
 /// A connection by id, with its bendpoints in file order.

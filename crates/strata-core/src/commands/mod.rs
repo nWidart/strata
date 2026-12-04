@@ -11,6 +11,8 @@
 //! - [`create`]: create elements, relationships (checked against [`crate::rules`]), notes and
 //!   groups, and add existing concepts to a view.
 //! - [`paste`]: paste what [`Model::copy_snapshot`] copied, and duplicate elements and views.
+//! - [`profiles`]: create, rename, re-image and delete specializations, give a concept one, and
+//!   the repairs the problems panel offers.
 //!
 //! New attributes and elements follow [`crate::schema`], so they sit where Archi (EMF) would
 //! write them, and a value equal to EMF's default is removed rather than written, as EMF does.
@@ -21,6 +23,7 @@ pub mod align;
 pub mod concepts;
 pub mod create;
 pub mod paste;
+pub mod profiles;
 pub mod properties;
 pub mod reconnect;
 pub mod views;
@@ -33,6 +36,7 @@ use serde::{Deserialize, Serialize};
 pub use align::Alignment;
 pub use create::{NewEnd, Place};
 pub use paste::{Point, Snapshot};
+pub use profiles::Repair;
 pub use reconnect::End;
 pub use views::StyleEdit;
 
@@ -192,11 +196,14 @@ pub enum Command {
         ids: Vec<String>,
     },
     /// Create an element of `element_type` in its default folder (named after its type unless
-    /// `name` is given), and show it in a view when `place` is given.
+    /// `name` is given), and show it in a view when `place` is given. With `profile`, it has
+    /// that specialization (of its type), in the same undo step.
     CreateElement {
         element_type: String,
         name: Option<String>,
         place: Option<Place>,
+        #[serde(default)]
+        profile: Option<String>,
     },
     /// Show an existing concept in a view: an element as a new object (with connections for its
     /// relationships to elements already in the view, as Archi's drop does unless
@@ -210,7 +217,8 @@ pub enum Command {
     /// Create a relationship of `relationship_type` and its connection in `view`, from the
     /// diagram object or connection `source` to `target`. A missing end is `new_end`: a new
     /// element (or an existing concept) placed in the view first, in the same undo step.
-    /// Refused when ArchiMate 3.2 does not allow the relationship (see [`crate::rules`]).
+    /// Refused when ArchiMate 3.2 does not allow the relationship (see [`crate::rules`]). With
+    /// `profile`, the relationship has that specialization.
     Connect {
         view: String,
         source: Option<String>,
@@ -218,6 +226,8 @@ pub enum Command {
         new_end: Option<NewEnd>,
         relationship_type: String,
         name: Option<String>,
+        #[serde(default)]
+        profile: Option<String>,
     },
     /// Add a note (its text optional) to a view.
     AddNote {
@@ -228,6 +238,47 @@ pub enum Command {
     AddGroup {
         place: Place,
         name: Option<String>,
+    },
+    /// Create a specialization of `concept_type` (named "Specialization 1", … unless `name` is
+    /// given), with an image the session holds (see [`crate::Editor::add_image`]), and give it
+    /// to the concept `assign`, in one step. See [`profiles`].
+    CreateProfile {
+        name: Option<String>,
+        concept_type: String,
+        #[serde(default)]
+        image: Option<String>,
+        #[serde(default)]
+        assign: Option<String>,
+    },
+    /// Rename a specialization; refused when the name is blank or taken for its type.
+    RenameProfile {
+        id: String,
+        name: String,
+    },
+    /// Set or (with `null`) remove a specialization's image: elements other than a Junction only.
+    SetProfileImage {
+        id: String,
+        image: Option<String>,
+    },
+    /// Delete a specialization, removing it from every concept that has it first.
+    DeleteProfile {
+        id: String,
+    },
+    /// Give a concept (or the concept a diagram object or connection shows) exactly one
+    /// specialization, or none; refused when it is for another concept type.
+    SetConceptProfile {
+        concept: String,
+        profile: Option<String>,
+    },
+    /// Set (or, with `null`, remove) the label expression of diagram objects and connections,
+    /// Archi's `labelExpression` feature.
+    SetLabelExpression {
+        ids: Vec<String>,
+        expression: Option<String>,
+    },
+    /// Run a repair the problems panel offers.
+    Repair {
+        repair: Repair,
     },
 }
 
@@ -310,6 +361,7 @@ pub struct Created {
     pub connections: Vec<String>,
     pub concepts: Vec<String>,
     pub views: Vec<String>,
+    pub profiles: Vec<String>,
 }
 
 impl Created {
@@ -318,6 +370,7 @@ impl Created {
             && self.connections.is_empty()
             && self.concepts.is_empty()
             && self.views.is_empty()
+            && self.profiles.is_empty()
     }
 }
 
@@ -382,7 +435,14 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             element_type,
             name,
             place,
-        } => create::create_element(&mut tx, element_type, name.as_deref(), place.as_ref()),
+            profile,
+        } => create::create_element(
+            &mut tx,
+            element_type,
+            name.as_deref(),
+            place.as_ref(),
+            profile.as_deref(),
+        ),
         Command::AddToView {
             concept,
             place,
@@ -395,17 +455,45 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             new_end,
             relationship_type,
             name,
+            profile,
         } => create::connect(
             &mut tx,
-            view,
-            source.as_deref(),
-            target.as_deref(),
-            new_end.as_ref(),
-            relationship_type,
-            name.as_deref(),
+            create::Connection {
+                view,
+                source: source.as_deref(),
+                target: target.as_deref(),
+                new_end: new_end.as_ref(),
+                relationship_type,
+                name: name.as_deref(),
+                profile: profile.as_deref(),
+            },
         ),
         Command::AddNote { place, text } => create::add_note(&mut tx, place, text.as_deref()),
         Command::AddGroup { place, name } => create::add_group(&mut tx, place, name.as_deref()),
+        Command::CreateProfile {
+            name,
+            concept_type,
+            image,
+            assign,
+        } => profiles::create(
+            &mut tx,
+            name.as_deref(),
+            concept_type,
+            image.as_deref(),
+            assign.as_deref(),
+        ),
+        Command::RenameProfile { id, name } => profiles::rename(&mut tx, id, name),
+        Command::SetProfileImage { id, image } => {
+            profiles::set_image(&mut tx, id, image.as_deref())
+        }
+        Command::DeleteProfile { id } => profiles::delete(&mut tx, id),
+        Command::SetConceptProfile { concept, profile } => {
+            profiles::set_concept(&mut tx, concept, profile.as_deref())
+        }
+        Command::SetLabelExpression { ids, expression } => {
+            views::set_label_expression(&mut tx, ids, expression.as_deref())
+        }
+        Command::Repair { repair } => profiles::repair(&mut tx, repair),
     };
     match result {
         Ok(()) => Ok(tx.finish()),
@@ -788,6 +876,9 @@ pub struct Delta {
     /// The view the change was made in, to bring forward on undo and redo.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,
+    /// The specializations changed (one was added, removed, renamed or re-imaged, or a concept's
+    /// list changed): `profiles()` is read again.
+    pub profiles: bool,
 }
 
 /// Is this a model item with an id the app knows: folder, concept, view, diagram object or
@@ -829,6 +920,7 @@ pub fn delta(m: &Model, pairs: &[(Edit, Edit)]) -> Delta {
     }
     let mut items: BTreeSet<NodeId> = BTreeSet::new();
     let mut structural = false;
+    let mut profiles = false;
     let mut focus = None;
     let mut views: BTreeSet<NodeId> = BTreeSet::new();
     let view_of = |n: NodeId| {
@@ -837,6 +929,20 @@ pub fn delta(m: &Model, pairs: &[(Edit, Edit)]) -> Delta {
             .find(|&a| doc.name(a) == "element" && m.view_kind(a).is_some())
     };
     for &(t, children) in &touched {
+        // A specialization (or one inside it): every concept that has it is drawn anew.
+        if let Some(p) = std::iter::once(t)
+            .chain(doc.ancestors(t))
+            .find(|&a| doc.name(a) == "profile")
+        {
+            profiles = true;
+            for user in m.profile_users(p) {
+                items.insert(user);
+            }
+            continue;
+        }
+        if t == doc.root() && children {
+            profiles = true;
+        }
         let item = std::iter::once(t)
             .chain(doc.ancestors(t))
             .find(|&a| is_item(doc, a));
@@ -855,6 +961,7 @@ pub fn delta(m: &Model, pairs: &[(Edit, Edit)]) -> Delta {
         }
     }
     for &s in &subtrees {
+        profiles |= doc.name(s) == "profile";
         for n in std::iter::once(s).chain(doc.descendants(s)) {
             if is_item(doc, n) {
                 items.insert(n);
@@ -898,5 +1005,14 @@ pub fn delta(m: &Model, pairs: &[(Edit, Edit)]) -> Delta {
         .filter_map(|v| m.id(v).map(|s| s.into_owned()))
         .collect();
     delta.focus = focus.and_then(|v| m.id(v).map(|s| s.into_owned()));
+    delta.profiles = profiles
+        || pairs.iter().any(|&(a, b)| {
+            [a, b].iter().any(|e| match *e {
+                Edit::SetAttr { node, attr, .. } | Edit::AddAttr { node, attr, .. } => {
+                    doc.is_element(node) && doc.attr_name(&attr) == "profiles"
+                }
+                _ => false,
+            })
+        });
     delta
 }

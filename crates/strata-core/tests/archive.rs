@@ -1,6 +1,7 @@
 //! Archi's archive format (`fixtures/archi/model_zipped.archimate`: `model.xml` and two images):
 //! opening, saving unchanged byte for byte, edits saved into `model.xml` with images copied
-//! byte for byte, and Archi's choice between archive and plain XML when images go.
+//! byte for byte, images no longer used dropped (an archive with none left stays an archive, by
+//! decision), and images added to an archive or to a plain model.
 
 use strata_core::archive::{Archive, ArchiveImage, DosTime, MODEL_ENTRY, crc32};
 use strata_core::{Command, Editor, LoadError, Model};
@@ -92,7 +93,7 @@ fn model_xml_round_trips_byte_for_byte() {
     // Writing the same XML gives the archive back, even when it has to be rebuilt.
     let paths = model.image_paths();
     assert_eq!(paths, vec![PNG.to_string(), JPG.to_string()]);
-    assert_eq!(archive.write(&xml, &paths, None), ZIPPED);
+    assert_eq!(archive.write(&xml, &paths, &[], None), ZIPPED);
 }
 
 #[test]
@@ -142,7 +143,7 @@ fn edits_are_saved_into_model_xml_and_images_are_copied_unchanged() {
 }
 
 #[test]
-fn images_no_longer_shown_are_dropped_and_none_left_saves_plain_xml() {
+fn images_no_longer_shown_are_dropped_and_an_archive_stays_one() {
     let mut e = editor();
     e.execute(
         &Command::RemoveFromView {
@@ -167,12 +168,13 @@ fn images_no_longer_shown_are_dropped_and_none_left_saves_plain_xml() {
         0.0,
     )
     .unwrap();
-    let plain = e.save();
-    assert!(
-        plain.starts_with(b"<?xml"),
-        "no image left: plain XML, as Archi saves it"
-    );
-    assert_eq!(plain, e.model().save());
+    // Unlike Archi (which would save plain XML), an archive stays an archive: model.xml alone.
+    let alone = e.save();
+    let names: Vec<_> = raw_entries(&alone).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, [MODEL_ENTRY]);
+    let reopened = Editor::load(alone).unwrap();
+    assert!(reopened.is_archive());
+    assert_eq!(reopened.model().save(), e.model().save());
     // Undone, the images come back from the archive held in memory.
     e.undo().unwrap();
     e.undo().unwrap();
