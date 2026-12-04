@@ -4,7 +4,7 @@
 // runs an action from the registry, so it does what the same key or palette entry does. Only
 // the element types the view's viewpoint allows are offered, as in Archi's palette.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { action, hintOf, isEnabled, type ActionContext } from './actions';
+import { action, hintOf, isEnabled, matchesKey, type ActionContext } from './actions';
 import { GlyphTile, KindTile, ProfileTile, useDismissOutside } from './ElementPicker';
 import { Chevron, ConnectIcon, GroupIcon, NoteIcon } from './icons';
 import type { ElementType, ElementTypeName, Metamodel, ProfileData } from './model';
@@ -69,6 +69,13 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
   const onMenuKey = (e: KeyboardEvent) => {
     e.stopPropagation(); // single-key shortcuts must not fire while the menu has focus
     if (e.key === 'Escape') return close();
+    // The footer's hint: the picker's key leaves the menu for the picker.
+    const pick = action('create.element');
+    if (pick.keys?.some((k) => matchesKey(e.nativeEvent, k))) {
+      e.preventDefault();
+      setOpen(false);
+      return pick.run(context);
+    }
     const items = [...(more.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
     const i = items.indexOf(document.activeElement as HTMLElement);
     const step = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 } as Record<string, number>)[e.key];

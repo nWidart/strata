@@ -100,6 +100,19 @@ test('E opens the picker at the pointer; fuzzy search finds the type; Enter crea
   expect(await fileText(page)).toBe(CASES);
 });
 
+test('E in the dock popover leaves it for the picker, as its footer says', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await openView(page, 'Other view');
+  await page.getByRole('toolbar', { name: 'Create' }).getByRole('button', { name: 'All element types' }).click();
+  const menu = page.getByRole('menu', { name: 'All element types' });
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('e');
+  await expect(menu).toHaveCount(0);
+  const picker = page.getByRole('dialog', { name: 'Add element' });
+  await expect(picker.getByRole('combobox')).toBeFocused();
+  await expect(picker.getByRole('combobox')).toHaveValue('');
+});
+
 test('the picker adds an existing element instead of a duplicate', async ({ page }) => {
   await openFixture(page, 'viewer-cases');
   const spot = await emptySpot(page, 'Other view');
