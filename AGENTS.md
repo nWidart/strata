@@ -21,6 +21,8 @@ PLAN.md covers scope, milestones and the roadmap. Read both first.
 - Pick a free `PORT` for browser tests in a worktree (`PORT=5321 npm run test:e2e`). Locally
   Playwright reuses any server already on the port, so the default 5320 can silently test another
   checkout's code.
+- While iterating, run single specs headless (`npx playwright test e2e/edit.spec.ts:42`), not the
+  whole suite. Run the full suite once before committing.
 - Stay inside your worktree. Do not touch other worktrees or branches you did not create.
 - After the branch merges, remove the worktree and the branch:
   `git worktree remove ../strata-<branch> && git branch -d <branch>`.

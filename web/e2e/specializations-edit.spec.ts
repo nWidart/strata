@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { changed, expect, fileText, fixture, mod, node, openFixture, openView, test } from './helpers';
+import { changed, expect, fileText, fixture, keepName, mod, node, openFixture, openView, test } from './helpers';
 
 // Editing specializations (Phase 2, S2): the inspector's choice and its «specialization» label,
 // the manager, specializations as kinds to create, and the problems' repairs. Every edit goes
@@ -121,7 +121,7 @@ test('specializations are kinds to create, from the dock, the picker and the pal
   const menu = page.getByRole('menu', { name: 'All element types' });
   await expect(menu.getByRole('region', { name: 'Specializations' }).getByRole('menuitem')).toHaveCount(5);
   await menu.getByRole('menuitem', { name: /Azure Function/ }).click();
-  await page.keyboard.press('Enter');
+  await keepName(page);
   expect(await specializationsOf(page, await selected())).toEqual(['p-function']);
   // Then the dock offers it among the kinds used last.
   await expect(dock.getByRole('button', { name: 'New Azure Function' })).toBeVisible();
@@ -138,7 +138,7 @@ test('specializations are kinds to create, from the dock, the picker and the pal
   await expect(picker.locator('.picker-item', { hasText: 'Virtual Machine' })).toHaveCount(1);
   await picker.getByRole('combobox').fill('aks');
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
+  await keepName(page);
   expect(await specializationsOf(page, await selected())).toEqual(['p-aks']);
 
   // The palette: "New Virtual Machine", its type as the detail.
@@ -148,7 +148,7 @@ test('specializations are kinds to create, from the dock, the picker and the pal
   await expect(active.locator('.palette-label')).toHaveText('New Virtual MachineNode');
   await expect(active.locator('.palette-detail')).toHaveText('Node');
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
+  await keepName(page);
   expect(await specializationsOf(page, await selected())).toEqual(['p-vm']);
 });
 

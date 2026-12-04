@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, fileText, fixture, mod, openSample, openView, test } from './helpers';
+import { expect, fileText, fixture, keepName, mod, openSample, openView, test } from './helpers';
 
 // Specialization packs (Phase 2, S3): the bundled packs' kinds are offered before the model has
 // them and added on first use with their defaults, and "Import specializations…" copies chosen
@@ -99,7 +99,7 @@ test('a pack kind is created on first use with its defaults, in one step', async
   const azure = menu.getByRole('region', { name: 'Azure' });
   await expect(azure.getByRole('menuitem', { name: /Function App/ }).locator('img')).toBeVisible();
   await azure.getByRole('menuitem', { name: /Function App/ }).click();
-  await page.keyboard.press('Enter');
+  await keepName(page);
 
   const text = await xml(page);
   const profile = /<profile name="Function App" id="([^"]+)" imagePath="(images\/[^"]+)" conceptType="Node"\/>/.exec(text);
@@ -122,7 +122,7 @@ test('a pack kind is created on first use with its defaults, in one step', async
   await expect(first.locator('.picker-label')).toHaveText('Resource Group');
   await expect(first.locator('.picker-meta')).toHaveText('Grouping · Azure');
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
+  await keepName(page);
   expect(await xml(page)).toMatch(/<child xsi:type="archimate:DiagramObject" id="[^"]+"[^>]* fillColor="#e8f1fb" archimateElement=/);
 
   // ⌘K offers the kinds the model does not have yet, the pack after the type.
