@@ -1424,6 +1424,34 @@ a 5.0.0 model that Archi re-saves unchanged.
   per format written into this section.
 - *Accepted when:* you approve the mockup and the settings table; the decisions are recorded
   here; E1 to E4 refer to it instead of designing their own dialogs.
+- *(Status: done, approved 2026-12-05. The mockup is `docs/design/export-import.html` (open it in
+  a browser; it draws Archisurance's Business Process View and real CSV, workbook and Exchange
+  output). It settles the proposal above: one modal Export dialog (scope at the top, formats
+  left, settings middle, live preview right, destination and ⇧⌘E in the footer, progress,
+  error and done states) and a two-step Import dialog whose report resolves each problem in
+  place (the suggested fix or skip the row) or by Check again after fixing the files; Import
+  stays disabled until no problem is left. The settings per format:*
+
+  | Format | Setting | Archi | strata | |
+  |---|---|---|---|---|
+  | PNG | Scale | 100 %, 25–400 | 200 %, 25–400 | changed: sharp on high-density screens and slides |
+  | PNG | Margin | 10 px, fixed | 10 px, 0–60 | added |
+  | PNG, SVG | Background | White | White or transparent | added |
+  | Image | Colours | The model's | The model's (Paper) or the app's theme | added |
+  | Image | What | The open view | The view, the selection, or every view as a ZIP | added |
+  | SVG, PDF | Text | As shapes | As text (shapes offered) | changed: selectable, searchable, smaller |
+  | SVG, PDF | Embed fonts | Off | Off | same |
+  | SVG | viewBox fields | Editable | Automatic | dropped: the margin covers it |
+  | SVG, PDF | Text clipping workaround | Off | None | dropped: a Batik bug |
+  | PDF | Page | Fit to the view | Fit, A4 or Letter landscape | added |
+  | CSV | Delimiter, encoding, prefix, strip newlines, Excel compatible | Comma, UTF-8, none, off, off | The same | same |
+  | XLSX | Workbook | Paid plugin | Three sheets with Archi's CSV columns | added |
+  | Exchange | Organizations, language, validate, copy schemas, Dublin Core | On, system, on, off, 15 fields | The same; title and description prefilled | same |
+  | HTML | Form | A folder of pages | One self-contained file | changed |
+  | HTML | Views | PNG with image maps | SVG, every element a link | changed |
+  | HTML | Theme | Light | Follows the reader | added |
+  | HTML | `hide_from_export` | Honoured | Honoured | same |
+  | HTML | SQL query tab | Yes | No | dropped |
 
 **E1 — Image export (M)**
 - The Export dialog from E0, with the image formats; the standalone SVG drawing of a view; SVG
