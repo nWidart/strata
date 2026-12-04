@@ -1,11 +1,12 @@
 // The desktop app's host: files are read and watched by the Rust side (desktop/src-tauri), which
-// also keeps the recent files list, the menus and the window title; this side decides what to do
-// and asks the user. Each window runs its own app and host; Rust decides which window a file
+// also keeps the library folder, the recent files list, the menus and the window title; this side
+// decides what to do and asks the user. Each window runs its own app and host; Rust decides which window a file
 // opens in (see `request`). Loaded only inside the desktop app.
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { open, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { baseName, EXTENSIONS, type Host, type HostEvents, type OpenedFile } from './host';
+import type { Library, Listing } from './library';
 
 const FILTERS = [{ name: 'Archi model', extensions: EXTENSIONS }];
 
@@ -13,6 +14,39 @@ const FILTERS = [{ name: 'Archi model', extensions: EXTENSIONS }];
 async function read(path: string): Promise<OpenedFile> {
   const buffer = await invoke<ArrayBuffer>('read_file', { path });
   return { name: baseName(path), path, bytes: new Uint8Array(buffer) };
+}
+
+/** The library folder on disk (desktop/src-tauri/src/library.rs). Paths are relative to it. */
+function createLibrary(request: (path: string) => Promise<OpenedFile | null>): Library {
+  let root: string | null = null;
+  const absolute = (path: string) => {
+    if (root === null) throw new Error('The library is not ready.');
+    return `${root}/${path}`;
+  };
+  return {
+    trash: true,
+    list: async () => {
+      const listing = await invoke<Listing>('library_list');
+      root = listing.root;
+      return listing;
+    },
+    createFolder: (path) => invoke('library_create_folder', { path }),
+    // Raw bytes in the body; the names in headers, which must be ASCII.
+    createModel: (folder, name, bytes) =>
+      invoke<string>('library_create_model', bytes, { headers: { folder: encodeURIComponent(folder), name: encodeURIComponent(name) } }),
+    read: async (path) => (await read(absolute(path))).bytes,
+    open: (path) => request(absolute(path)),
+    rename: (from, to) => invoke('library_rename', { from, to }),
+    remove: (path) => invoke('library_trash', { path }),
+    setStarred: (path, starred) => invoke('library_set_starred', { path, starred }),
+    reveal: (path) => invoke('library_reveal', { path }),
+    changeLocation: async () => {
+      const path = await open({ directory: true, multiple: false, title: 'Choose the library folder' });
+      if (!path) return false;
+      await invoke('library_set_root', { path });
+      return true;
+    },
+  };
 }
 
 export async function createTauriHost(): Promise<Host> {
@@ -59,10 +93,11 @@ export async function createTauriHost(): Promise<Host> {
       if (e.payload === current) emit((ev) => ev.changedOnDisk(e.payload));
     }),
     win.listen<'close' | 'quit'>('close-requested', (e) => emit((ev) => ev.closeRequested(e.payload))),
+    // The app decides: the library imports the files, an open model gives way to the first.
     win.onDragDropEvent((e) => {
       if (e.payload.type === 'drop' && e.payload.paths.length) {
-        const [path] = e.payload.paths;
-        show(() => request(path));
+        const { paths } = e.payload;
+        emit((ev) => ev.dropped(paths));
       }
     }),
   ]);
@@ -73,6 +108,7 @@ export async function createTauriHost(): Promise<Host> {
 
   return {
     kind: 'desktop',
+    library: createLibrary(request),
     pickFile,
     openPath: read,
     request,

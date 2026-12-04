@@ -90,6 +90,16 @@ impl Windows {
         }
     }
 
+    /// Whether a window shows `path`, or a file inside it when it is a folder.
+    pub fn shows_within(&self, path: &Path) -> bool {
+        let path = canonical(path);
+        self.by_label.values().any(|w| {
+            w.doc
+                .path()
+                .is_some_and(|p| canonical(p).starts_with(&path))
+        })
+    }
+
     /// The first window with unsaved changes that has not been asked about them yet.
     pub fn next_unsaved(&self) -> Option<&str> {
         self.by_label
@@ -137,7 +147,7 @@ mod tests {
         let b = Path::new("/nowhere/b.archimate");
         let next = w.add(Some(b.into()));
         assert_eq!(w.route(b, Some("window-1")), Route::Focus(next));
-        // A window back on the start screen is free again.
+        // A window back in the library is free again.
         w.insert("main").open = false;
         assert_eq!(w.route(a, Some("main")), Route::Here);
     }
@@ -155,6 +165,24 @@ mod tests {
         assert_eq!(w.route(&via, Some(&other)), Route::Focus("main".into()));
         assert_eq!(w.route(&dir.join("n.archimate"), Some(&other)), Route::Here);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_shown_model_or_its_folder_is_in_use() {
+        let mut w = Windows::default();
+        showing(
+            &mut w,
+            "main",
+            Some(Path::new("/nowhere/lib/payments/a.archimate")),
+        );
+        assert!(w.shows_within(Path::new("/nowhere/lib/payments/a.archimate")));
+        assert!(w.shows_within(Path::new("/nowhere/lib/payments")));
+        assert!(w.shows_within(Path::new("/nowhere/lib")));
+        assert!(
+            !w.shows_within(Path::new("/nowhere/lib/pay")),
+            "whole names only"
+        );
+        assert!(!w.shows_within(Path::new("/nowhere/lib/payments/b.archimate")));
     }
 
     #[test]

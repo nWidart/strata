@@ -40,20 +40,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('the start screen offers to open a model, the sample and the notation sheet', async ({ page }) => {
-  await open(page);
-  await expect(page.getByRole('heading', { name: 'Open an ArchiMate model' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Open a model/ })).toBeVisible();
-  await expect(page.locator('.drop-zone')).toContainText('drop an .archimate file');
-  // The browser keeps no recent files.
-  await expect(page.locator('.recents')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Notation sheet' }).click();
-  await expect(page.locator('#elements [data-type]')).toHaveCount(61);
-  await page.getByRole('button', { name: 'Back' }).click();
-  await expect(page.getByRole('heading', { name: 'Open an ArchiMate model' })).toBeVisible();
-});
-
-test('a file that is not a model shows why on the start screen', async ({ page }) => {
+test('a file that is not a model shows why in the library', async ({ page }) => {
   await open(page);
   await page.evaluate((b) => window.__strata.openBytes!('bad.archimate', b), [...new TextEncoder().encode('<a><b></a>')]);
   await expect(page.locator('.start-error strong')).toHaveText('This file is not valid XML');
@@ -336,7 +323,7 @@ test('the sidebar and inspector toggle from the keyboard', async ({ page }) => {
   await expect(page.locator('.sidebar')).toBeVisible();
   await expect(page.locator('.inspector')).toBeVisible();
   await page.getByRole('button', { name: /Close model/ }).click();
-  await expect(page.getByRole('heading', { name: 'Open an ArchiMate model' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
 });
 
 /** Screen y of the horizontal Customer → Insurant assignment line. */

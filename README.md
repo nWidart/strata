@@ -84,8 +84,8 @@ crates/strata-wasm   wasm-bindgen bindings: a stateful Session (bytes in and out
 crates/strata-cli    `strata`: roundtrip, check, stats, bench, gen
 fixtures/archi/      Archi's test models (MIT), the round-trip corpus
 fixtures/            extra cases: viewer-cases, azure-aks, problems, specializations, specialization-problems
-web/                 React app: start screen, model tree, tabs, xyflow canvas, inspector
-desktop/             Tauri 2 app wrapping web/: file watching, recent files, menus
+web/                 React app: library, model tree, tabs, xyflow canvas, inspector
+desktop/             Tauri 2 app wrapping web/: the library folder, file watching, recent files, menus
 presets/packs/       specialization packs: manifests, icons and the built .archimate files
 ```
 

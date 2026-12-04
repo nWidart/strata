@@ -40,7 +40,7 @@ async function dragBy(page: Page, from: { x: number; y: number }, dx: number, dy
 
 test('the demo script: open, browse, edit, create, connect, undo, save, check', async ({ page }, info) => {
   test.setTimeout(240_000);
-  // 1. Open Archisurance from the start screen.
+  // 1. Open Archisurance from the library.
   await openSample(page);
 
   // 2. Browse the tree: the model's folders, an element in them, its details in the inspector.
