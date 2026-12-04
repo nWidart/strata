@@ -76,9 +76,10 @@ mod tests {
             let _ = tx.send(());
         })
         .unwrap();
-        // Some backends start delivering only after a short delay.
+        // Some backends start delivering only after a short delay, and may still report the
+        // write above (late under load): wait until things are quiet.
         thread::sleep(Duration::from_millis(300));
-        while rx.try_recv().is_ok() {}
+        while wait_for(&rx, Duration::from_millis(600)) {}
 
         fs::write(dir.path().join("other.archimate"), "x").unwrap();
         assert!(
