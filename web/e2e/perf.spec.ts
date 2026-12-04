@@ -1,18 +1,19 @@
 import { readFileSync } from 'node:fs';
-import { expect, open, test } from './helpers';
+import { card, expect, fixture, importFiles, open, test } from './helpers';
 
-// The command gate on a large model (PLAN.md §3: under 5 ms per command on the synthetic
-// 20 MB model). Opt-in, since it needs the model and times the machine it runs on:
+// The gates on a large model: under 5 ms per command (PLAN.md §3) and its library card filling
+// in without blocking the page (§9, L1), on the synthetic 20 MB model. Opt-in, since they need
+// the model and time the machine they run on:
 //
 //   cargo run --release -p strata-cli -- gen --elements 24000 --views 240 --out /tmp/big.archimate
 //   STRATA_PERF_MODEL=/tmp/big.archimate npm run test:e2e -- perf
 //
-// It prints, per command, the core's time (wasm, JSON in and out) and the time from the key or
-// the call to the next frame (the app applying the outcome and React drawing it).
+// The command gate prints, per command, the core's time (wasm, JSON in and out) and the time from
+// the key or the call to the next frame (the app applying the outcome and React drawing it).
 
 const MODEL = process.env.STRATA_PERF_MODEL;
 
-test.skip(!MODEL, 'set STRATA_PERF_MODEL to a large model to time commands');
+test.skip(!MODEL, 'set STRATA_PERF_MODEL to a large model to time it');
 
 test('commands on a large model stay under 5 ms', async ({ page }) => {
   test.setTimeout(180_000);
@@ -72,4 +73,36 @@ test('commands on a large model stay under 5 ms', async ({ page }) => {
     console.log(`  ${label.padEnd(34)} ${t.core.toFixed(2).padStart(8)} ${t.coreWorst.toFixed(2).padStart(8)}        ${t.frame.toFixed(1).padStart(8)} ${t.frameWorst.toFixed(1).padStart(8)}`);
   }
   for (const [label, t] of Object.entries(times)) if (!label.startsWith('validate')) expect(t.core, label).toBeLessThan(5);
+});
+
+// L1 (PLAN.md §9): a large model's library card fills in from the overview worker while the page
+// keeps drawing frames. Imported with a small model, so neither opens.
+test('a large model’s card fills in without blocking the page', async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page);
+  await importFiles(page, [
+    { name: 'Large.archimate', buffer: readFileSync(MODEL!) },
+    { name: 'Small.archimate', buffer: Buffer.from(fixture('archi/Archisurance')) },
+  ]);
+  const counts = card(page, 'Large').locator('.card-meta').first();
+  await expect(counts).toBeVisible();
+  await expect(counts).not.toContainText('elements');
+  // From the card showing to its counts, only the worker reads the file: the longest frame.
+  await page.evaluate(() => {
+    let worst = 0;
+    let last = performance.now();
+    let running = true;
+    const tick = (t: number) => {
+      worst = Math.max(worst, t - last);
+      last = t;
+      if (running) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    (window as unknown as { stopFrames: () => number }).stopFrames = () => { running = false; return worst; };
+  });
+  const t = Date.now();
+  await expect(counts).toContainText('elements', { timeout: 120_000 });
+  const worst = await page.evaluate(() => (window as unknown as { stopFrames: () => number }).stopFrames());
+  console.log(`large card: filled in after ${Date.now() - t} ms; longest frame meanwhile ${worst.toFixed(1)} ms`);
+  expect(worst).toBeLessThan(100);
 });

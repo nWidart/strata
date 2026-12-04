@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, mod, node, open, openView, test } from './helpers';
+import { REPO, STARTERS, card, closeModel, expect, mod, node, open, openView, test } from './helpers';
 
 // New models and starters (Phase 2, S4; the library, PLAN.md §9): the library's New model
 // dialog offers Blank (Archi's empty model) and the starter cards; the model is made in the
@@ -11,8 +11,6 @@ import { expect, mod, node, open, openView, test } from './helpers';
 // Archi templates (.architemplate) import the same way, or open unsaved with Open…; and the
 // Phase 2 demo script (PLAN.md §7) runs end to end. Each test starts with an empty library.
 
-const REPO = new URL('../../', import.meta.url).pathname;
-const STARTERS: { id: string; name: string }[] = JSON.parse(readFileSync(join(REPO, 'presets/starters/starters.json'), 'utf8'));
 
 /** A model file's XML: the file itself, or an archive's model.xml. */
 function modelXml(path: string) {
@@ -24,9 +22,6 @@ const ids = (xml: string) => [...xml.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]
 /** The open model's XML (without its images). */
 const xml = (page: Page) => page.evaluate(() => new TextDecoder().decode(window.__strata.model!()!.savePlain().xml));
 const docName = (page: Page) => page.locator('.ws-toolbar .doc-name');
-const card = (page: Page, name: string) => page.locator('.card', { has: page.locator('.card-name', { hasText: new RegExp(`^${name.replace(/[()]/g, '\\$&')}$`) }) });
-/** Back to the library from an open model. */
-const closeModel = (page: Page) => page.evaluate(() => window.__strata.hostEvent!('command', 'close-model'));
 
 /** Lines removed and added between two texts: the longest common subsequence of lines. */
 function lineDiff(before: string, after: string) {

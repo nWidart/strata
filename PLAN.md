@@ -526,10 +526,12 @@ Sizes are relative (S/M/L), not dates.
 - Accounts and workspaces, hosted models with versions, comments, concurrent editing with
   automatic merges, and share links, in the web app and the desktop app alike. No Git in the
   product. Planned in section 8. coArchi is dropped for now (decision 7 of 2026-12-04).
+- *(Status: on hold until strata shows adoption, share links included (decision 19).)*
 
 **Library (alongside Phase 2)**
 - A library of models in place of the start screen: folders, model cards with thumbnails,
   stars, status and owner, and search across every model. Planned in section 9.
+- *(Status: L1 and L2 done; see section 9.)*
 
 **Phase 4 — Archi parity for data exchange**
 - Open Exchange Format import and export, CSV import and export, image export (PNG, SVG, PDF), an HTML report, Sketch and Canvas views, older model versions via a port of `ModelCompatibility`.
@@ -1118,12 +1120,24 @@ cached `overview`, extended with element and view names and types, so search nev
   the browser reopens with the edit; a 20 MB model's card fills in without blocking the page;
   thumbnails are checked in both themes; the demo script above runs in Playwright (browser) and
   by hand on the desktop build.
+- *(Status: done in the browser and the desktop code. `web/e2e/library.spec.ts` runs the demo
+  script in the browser; `library.rs` has the Rust tests for paths, names and stars following
+  renames; `docs/library-*.png` show the page in both themes. The opt-in gate in
+  `web/e2e/perf.spec.ts` imports the synthetic 20 MB model and checks that no frame takes
+  100 ms or more while its card fills in (about 0.8 s, frames at 17 ms). Not yet done: the demo
+  script by hand on the desktop build. Follow-ups: resolve library paths in Rust (Windows
+  separators), keep a model's cached overview across a rename, compute overviews natively and
+  copy files in Rust on the desktop, prune the overview cache.)*
 
 **L2 — Metadata and search (M)**
 - Status, owner and tags; status filter and list columns; search across models, views and
   elements. (New model in the library came with S4.)
 - *Accepted when:* editing status changes one `property` element in `git diff`; Archi opens the
   file and shows the properties; search over 50 models answers within 50 ms from the cache.
+- *(Status: done. `library.spec.ts` checks the one-line diff, and times search over 50 models
+  reloaded from the cache, keystroke to frame: 18 ms median. The oracle has Archi re-save a model
+  whose status, owner and tags were set, changed and removed, unchanged. Still to check by hand:
+  the properties in Archi's Properties view.)*
 
 ### Risks and questions
 
@@ -1225,3 +1239,5 @@ Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3
 18. The library comes in two steps: L1 (folders, cards, list, star, rename, move, Trash, import)
     and L2 (status and owner, search across models). New model with starters (S4) lands in the
     library's header.
+19. Phase 3 is on hold until strata shows adoption. That includes share links, hosted or not.
+    The relationship matrix comes next.
