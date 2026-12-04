@@ -1,0 +1,75 @@
+{
+  "name": "Generic",
+  "description": "Vendor-neutral building blocks: what you provision is a Node, an API others call a Technology Interface.",
+  "defaults": {
+    "labelExpression": "${name}${if:${specialization}: «${specialization}»}"
+  },
+  "entries": [
+    {
+      "name": "Web App",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "web-app.svg"
+    },
+    {
+      "name": "Worker",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "worker.svg"
+    },
+    {
+      "name": "API",
+      "conceptType": "TechnologyInterface",
+      "category": "Networking",
+      "icon": "api.svg"
+    },
+    {
+      "name": "Database",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "database.svg"
+    },
+    {
+      "name": "Cache",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "cache.svg"
+    },
+    {
+      "name": "File Store",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "file-store.svg"
+    },
+    {
+      "name": "Queue",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "queue.svg"
+    },
+    {
+      "name": "Topic",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "topic.svg"
+    },
+    {
+      "name": "Identity Provider",
+      "conceptType": "Node",
+      "category": "Identity",
+      "icon": "identity-provider.svg"
+    },
+    {
+      "name": "Gateway",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "gateway.svg"
+    },
+    {
+      "name": "CDN",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "cdn.svg"
+    }
+  ]
+}

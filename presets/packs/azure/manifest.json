@@ -1,0 +1,607 @@
+{
+  "name": "Azure",
+  "description": "Azure resources as specializations: what you provision is a Node, networks and links are Communication Networks and Paths, endpoints are Technology Interfaces, what you deploy is an Artifact and subscriptions, resource groups and regions are Groupings.",
+  "propertyKey": "azure.resourceType",
+  "iconSource": {
+    "name": "Azure_Public_Service_Icons",
+    "version": "V25",
+    "url": "https://learn.microsoft.com/en-us/azure/architecture/icons/"
+  },
+  "defaults": {
+    "labelExpression": "${name}${if:${specialization}: «${specialization}»}"
+  },
+  "entries": [
+    {
+      "name": "Virtual Machine",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "virtual-machine.png",
+      "vendorIcon": "Virtual-Machine",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Compute/virtualMachines"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Virtual Machine Scale Set",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "virtual-machine-scale-set.png",
+      "vendorIcon": "VM-Scale-Sets",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Compute/virtualMachineScaleSets"
+          }
+        ]
+      }
+    },
+    {
+      "name": "App Service",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "app-service.png",
+      "vendorIcon": "App-Services",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Web/sites"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AKS Cluster",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "aks-cluster.png",
+      "vendorIcon": "Kubernetes-Services",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.ContainerService/managedClusters"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Container App",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "container-app.png",
+      "vendorIcon": "Worker-Container-App",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.App/containerApps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Container Instances",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "container-instances.png",
+      "vendorIcon": "Container-Instances",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.ContainerInstance/containerGroups"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Container Registry",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "container-registry.png",
+      "vendorIcon": "Container-Registries",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.ContainerRegistry/registries"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Function App",
+      "conceptType": "Node",
+      "category": "Serverless",
+      "icon": "function-app.png",
+      "vendorIcon": "Function-Apps",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Web/sites"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Logic App",
+      "conceptType": "Node",
+      "category": "Serverless",
+      "icon": "logic-app.png",
+      "vendorIcon": "Logic-Apps",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Logic/workflows"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Azure SQL Database",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "azure-sql-database.png",
+      "vendorIcon": "SQL-Database",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Sql/servers/databases"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Azure Cosmos DB",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "azure-cosmos-db.png",
+      "vendorIcon": "Azure-Cosmos-DB",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.DocumentDB/databaseAccounts"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Azure Database for PostgreSQL",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "azure-database-for-postgresql.png",
+      "vendorIcon": "Azure-Database-PostgreSQL-Server",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.DBforPostgreSQL/flexibleServers"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Azure Cache for Redis",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "azure-cache-for-redis.png",
+      "vendorIcon": "Cache-Redis",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Cache/redis"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Storage Account",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "storage-account.png",
+      "vendorIcon": "Storage-Accounts",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Storage/storageAccounts"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Stream Analytics Job",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "stream-analytics-job.png",
+      "vendorIcon": "Stream-Analytics-Jobs",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.StreamAnalytics/streamingjobs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Service Bus",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "service-bus.png",
+      "vendorIcon": "Azure-Service-Bus",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.ServiceBus/namespaces"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Event Hubs",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "event-hubs.png",
+      "vendorIcon": "Event-Hubs",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.EventHub/namespaces"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Event Grid Topic",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "event-grid-topic.png",
+      "vendorIcon": "Event-Grid-Topics",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.EventGrid/topics"
+          }
+        ]
+      }
+    },
+    {
+      "name": "API Management",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "api-management.png",
+      "vendorIcon": "API-Management-Services",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.ApiManagement/service"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Front Door",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "front-door.png",
+      "vendorIcon": "Front-Door-and-CDN-Profiles",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Cdn/profiles"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Application Gateway",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "application-gateway.png",
+      "vendorIcon": "Application-Gateways",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/applicationGateways"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Azure Load Balancer",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "azure-load-balancer.png",
+      "vendorIcon": "Load-Balancers",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/loadBalancers"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Azure Firewall",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "azure-firewall.png",
+      "vendorIcon": "Firewalls",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/azureFirewalls"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Virtual Network",
+      "conceptType": "CommunicationNetwork",
+      "category": "Networking",
+      "icon": "virtual-network.png",
+      "vendorIcon": "Virtual-Networks",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/virtualNetworks"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Azure Subnet",
+      "conceptType": "CommunicationNetwork",
+      "category": "Networking",
+      "icon": "azure-subnet.png",
+      "vendorIcon": "Subnet",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/virtualNetworks/subnets"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VNet Peering",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "vnet-peering.png",
+      "vendorIcon": "Peerings",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VPN Gateway Connection",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "vpn-gateway-connection.png",
+      "vendorIcon": "Connections",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/connections"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ExpressRoute Circuit",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "expressroute-circuit.png",
+      "vendorIcon": "ExpressRoute-Circuits",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/expressRouteCircuits"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Private Endpoint",
+      "conceptType": "TechnologyInterface",
+      "category": "Networking",
+      "icon": "private-endpoint.png",
+      "vendorIcon": "Private-Endpoints",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/privateEndpoints"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Public IP Address",
+      "conceptType": "TechnologyInterface",
+      "category": "Networking",
+      "icon": "public-ip-address.png",
+      "vendorIcon": "Public-IP-Addresses",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Network/publicIPAddresses"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Key Vault",
+      "conceptType": "Node",
+      "category": "Identity",
+      "icon": "key-vault.png",
+      "vendorIcon": "Key-Vaults",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.KeyVault/vaults"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Managed Identity",
+      "conceptType": "Node",
+      "category": "Identity",
+      "icon": "managed-identity.png",
+      "vendorIcon": "Managed-Identities",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.ManagedIdentity/userAssignedIdentities"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Log Analytics Workspace",
+      "conceptType": "Node",
+      "category": "Monitoring",
+      "icon": "log-analytics-workspace.png",
+      "vendorIcon": "Log-Analytics-Workspaces",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.OperationalInsights/workspaces"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Application Insights",
+      "conceptType": "Node",
+      "category": "Monitoring",
+      "icon": "application-insights.png",
+      "vendorIcon": "Application-Insights",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Insights/components"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SQL Server Engine",
+      "conceptType": "SystemSoftware",
+      "category": "Software",
+      "icon": "sql-server-engine.png",
+      "vendorIcon": "SQL-Server"
+    },
+    {
+      "name": "VM Image",
+      "conceptType": "SystemSoftware",
+      "category": "Software",
+      "icon": "vm-image.png",
+      "vendorIcon": "Images",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Compute/images"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Azure Container Image",
+      "conceptType": "Artifact",
+      "category": "Deployment",
+      "icon": "azure-container-image.svg"
+    },
+    {
+      "name": "Function Package",
+      "conceptType": "Artifact",
+      "category": "Deployment",
+      "icon": "function-package.svg"
+    },
+    {
+      "name": "ARM/Bicep Template",
+      "conceptType": "Artifact",
+      "category": "Deployment",
+      "icon": "arm-bicep-template.png",
+      "vendorIcon": "Templates"
+    },
+    {
+      "name": "Azure Subscription",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "azure-subscription.png",
+      "vendorIcon": "Subscriptions",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Resources/subscriptions"
+          }
+        ],
+        "fillColor": "#e8f1fb"
+      }
+    },
+    {
+      "name": "Resource Group",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "resource-group.png",
+      "vendorIcon": "Resource-Groups",
+      "defaults": {
+        "properties": [
+          {
+            "key": "azure.resourceType",
+            "value": "Microsoft.Resources/resourceGroups"
+          }
+        ],
+        "fillColor": "#e8f1fb"
+      }
+    },
+    {
+      "name": "Azure Region",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "azure-region.svg",
+      "defaults": {
+        "fillColor": "#e8f1fb"
+      }
+    }
+  ]
+}

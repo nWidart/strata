@@ -1,0 +1,593 @@
+{
+  "name": "AWS",
+  "description": "AWS resources as specializations, by the same rule as the other packs: what you provision is a Node, networks and links are Communication Networks and Paths, endpoints are Technology Interfaces, what you deploy is an Artifact and accounts and regions are Groupings.",
+  "propertyKey": "aws.resourceType",
+  "iconSource": {
+    "name": "AWS Architecture Icons (Icon-package)",
+    "version": "07312026",
+    "url": "https://aws.amazon.com/architecture/icons/"
+  },
+  "defaults": {
+    "labelExpression": "${name}${if:${specialization}: «${specialization}»}"
+  },
+  "entries": [
+    {
+      "name": "EC2 Instance",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "ec2-instance.png",
+      "vendorIcon": "Arch_Amazon-EC2",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EC2::Instance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Auto Scaling Group",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "auto-scaling-group.png",
+      "vendorIcon": "Arch_Amazon-EC2-Auto-Scaling",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::AutoScaling::AutoScalingGroup"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Elastic Beanstalk Environment",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "elastic-beanstalk-environment.png",
+      "vendorIcon": "Arch_AWS-Elastic-Beanstalk",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::ElasticBeanstalk::Environment"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EKS Cluster",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "eks-cluster.png",
+      "vendorIcon": "Arch_Amazon-Elastic-Kubernetes-Service",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EKS::Cluster"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ECS Cluster",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "ecs-cluster.png",
+      "vendorIcon": "Arch_Amazon-Elastic-Container-Service",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::ECS::Cluster"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ECS Service",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "ecs-service.png",
+      "vendorIcon": "Res_Amazon-Elastic-Container-Service_Service",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::ECS::Service"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ECR Repository",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "ecr-repository.png",
+      "vendorIcon": "Arch_Amazon-Elastic-Container-Registry",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::ECR::Repository"
+          }
+        ]
+      }
+    },
+    {
+      "name": "App Runner Service",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "app-runner-service.png",
+      "vendorIcon": "Arch_AWS-App-Runner",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::AppRunner::Service"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Lambda Function",
+      "conceptType": "Node",
+      "category": "Serverless",
+      "icon": "lambda-function.png",
+      "vendorIcon": "Arch_AWS-Lambda",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::Lambda::Function"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Step Functions State Machine",
+      "conceptType": "Node",
+      "category": "Serverless",
+      "icon": "step-functions-state-machine.png",
+      "vendorIcon": "Arch_AWS-Step-Functions",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::StepFunctions::StateMachine"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RDS DB Instance",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "rds-db-instance.png",
+      "vendorIcon": "Arch_Amazon-RDS",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::RDS::DBInstance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Aurora DB Cluster",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "aurora-db-cluster.png",
+      "vendorIcon": "Arch_Amazon-Aurora",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::RDS::DBCluster"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DynamoDB Table",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "dynamodb-table.png",
+      "vendorIcon": "Arch_Amazon-DynamoDB",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::DynamoDB::Table"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ElastiCache Cluster",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "elasticache-cluster.png",
+      "vendorIcon": "Arch_Amazon-ElastiCache",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::ElastiCache::CacheCluster"
+          }
+        ]
+      }
+    },
+    {
+      "name": "S3 Bucket",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "s3-bucket.png",
+      "vendorIcon": "Arch_Amazon-Simple-Storage-Service",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::S3::Bucket"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EFS File System",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "efs-file-system.png",
+      "vendorIcon": "Arch_Amazon-EFS",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EFS::FileSystem"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SQS Queue",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "sqs-queue.png",
+      "vendorIcon": "Arch_Amazon-Simple-Queue-Service",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::SQS::Queue"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SNS Topic",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "sns-topic.png",
+      "vendorIcon": "Arch_Amazon-Simple-Notification-Service",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::SNS::Topic"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EventBridge Event Bus",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "eventbridge-event-bus.png",
+      "vendorIcon": "Arch_Amazon-EventBridge",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::Events::EventBus"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Kinesis Data Stream",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "kinesis-data-stream.png",
+      "vendorIcon": "Arch_Amazon-Kinesis-Data-Streams",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::Kinesis::Stream"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Amazon API Gateway",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "amazon-api-gateway.png",
+      "vendorIcon": "Arch_Amazon-API-Gateway",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::ApiGateway::RestApi"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CloudFront Distribution",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "cloudfront-distribution.png",
+      "vendorIcon": "Arch_Amazon-CloudFront",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::CloudFront::Distribution"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Application Load Balancer",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "application-load-balancer.png",
+      "vendorIcon": "Res_Elastic-Load-Balancing_Application-Load-Balancer",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::ElasticLoadBalancingV2::LoadBalancer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Route 53 Hosted Zone",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "route-53-hosted-zone.png",
+      "vendorIcon": "Res_Amazon-Route-53-Hosted-Zone",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::Route53::HostedZone"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NAT Gateway",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "nat-gateway.png",
+      "vendorIcon": "Res_Amazon-VPC_NAT-Gateway",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EC2::NatGateway"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VPC",
+      "conceptType": "CommunicationNetwork",
+      "category": "Networking",
+      "icon": "vpc.png",
+      "vendorIcon": "Arch_Amazon-Virtual-Private-Cloud",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EC2::VPC"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AWS Subnet",
+      "conceptType": "CommunicationNetwork",
+      "category": "Networking",
+      "icon": "aws-subnet.png",
+      "vendorIcon": "Private-subnet",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EC2::Subnet"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VPC Peering Connection",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "vpc-peering-connection.png",
+      "vendorIcon": "Res_Amazon-VPC_Peering-Connection",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EC2::VPCPeeringConnection"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Transit Gateway Attachment",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "transit-gateway-attachment.png",
+      "vendorIcon": "Res_AWS-Transit-Gateway_Attachment",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EC2::TransitGatewayAttachment"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Direct Connect Connection",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "direct-connect-connection.png",
+      "vendorIcon": "Arch_AWS-Direct-Connect"
+    },
+    {
+      "name": "VPC Endpoint",
+      "conceptType": "TechnologyInterface",
+      "category": "Networking",
+      "icon": "vpc-endpoint.png",
+      "vendorIcon": "Res_Amazon-VPC_Endpoints",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::EC2::VPCEndpoint"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cognito User Pool",
+      "conceptType": "Node",
+      "category": "Identity",
+      "icon": "cognito-user-pool.png",
+      "vendorIcon": "Arch_Amazon-Cognito",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::Cognito::UserPool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Secrets Manager Secret",
+      "conceptType": "Node",
+      "category": "Identity",
+      "icon": "secrets-manager-secret.png",
+      "vendorIcon": "Arch_AWS-Secrets-Manager",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::SecretsManager::Secret"
+          }
+        ]
+      }
+    },
+    {
+      "name": "KMS Key",
+      "conceptType": "Node",
+      "category": "Identity",
+      "icon": "kms-key.png",
+      "vendorIcon": "Arch_AWS-Key-Management-Service",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::KMS::Key"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CloudWatch Log Group",
+      "conceptType": "Node",
+      "category": "Monitoring",
+      "icon": "cloudwatch-log-group.png",
+      "vendorIcon": "Res_Amazon-CloudWatch_Logs",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::Logs::LogGroup"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CloudTrail Trail",
+      "conceptType": "Node",
+      "category": "Monitoring",
+      "icon": "cloudtrail-trail.png",
+      "vendorIcon": "Arch_AWS-CloudTrail",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::CloudTrail::Trail"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AWS Container Image",
+      "conceptType": "Artifact",
+      "category": "Deployment",
+      "icon": "aws-container-image.png",
+      "vendorIcon": "Res_Amazon-Elastic-Container-Registry_Image"
+    },
+    {
+      "name": "Lambda Deployment Package",
+      "conceptType": "Artifact",
+      "category": "Deployment",
+      "icon": "lambda-deployment-package.svg"
+    },
+    {
+      "name": "CloudFormation Template",
+      "conceptType": "Artifact",
+      "category": "Deployment",
+      "icon": "cloudformation-template.png",
+      "vendorIcon": "Res_AWS-CloudFormation_Template"
+    },
+    {
+      "name": "AWS Account",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "aws-account.png",
+      "vendorIcon": "AWS-Account",
+      "defaults": {
+        "properties": [
+          {
+            "key": "aws.resourceType",
+            "value": "AWS::Organizations::Account"
+          }
+        ],
+        "fillColor": "#fdf3e7"
+      }
+    },
+    {
+      "name": "AWS Region",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "aws-region.png",
+      "vendorIcon": "Region",
+      "defaults": {
+        "fillColor": "#fdf3e7"
+      }
+    }
+  ]
+}
