@@ -1,7 +1,11 @@
 // Connections on the canvas: one edge type drawing the line the core routed (Archi's anchors and
-// bendpoints), with the notation's line style and end markers from relationships.tsx.
+// bendpoints), with the notation's line style and end markers from relationships.tsx. A selected
+// connection shows Archi's bendpoint handles: a solid one on each bendpoint, to move it (or drag
+// it onto the line through its neighbours to remove it), and a hollow one in the middle of each
+// segment, to drag out a new bendpoint there.
 import { memo, type CSSProperties } from 'react';
-import { BaseEdge, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, useStore, type EdgeProps } from '@xyflow/react';
+import { useCanvasEdit, type BendHandle } from './canvasEdit';
 import type { Point } from './model';
 import type { Head } from './relationships';
 import { parseFont } from './diagramNodes';
@@ -20,6 +24,36 @@ function labelAt(points: Point[], position: number): Point {
   const ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
   const along = Math.min(24, len / 2);
   return { x: p.x + ux * along - uy * 10, y: p.y + uy * along + ux * 10 };
+}
+
+/** A selected connection's bendpoint handles (none where bendpoints are not edited). They stay
+ *  the same size on screen whatever the zoom. */
+function BendHandles({ id, points }: { id: string; points: Point[] }) {
+  const edit = useCanvasEdit();
+  const zoom = useStore((s) => s.transform[2]);
+  if (!edit.bendable) return null;
+  const handles: (BendHandle & Point)[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i], b = points[i + 1];
+    handles.push({ kind: 'create', index: i, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    if (i + 2 < points.length) handles.push({ kind: 'move', index: i, x: b.x, y: b.y });
+  }
+  return (
+    <g className="bend-handles">
+      {handles.map((h) => (
+        <circle
+          key={`${h.kind}:${h.index}`}
+          className={`bend-handle ${h.kind} nodrag nopan`}
+          data-bend={`${h.kind}:${h.index}`}
+          cx={h.x}
+          cy={h.y}
+          r={4 / zoom}
+          strokeWidth={1.25 / zoom}
+          onPointerDown={(e) => edit.bendStart(id, h, e)}
+        />
+      ))}
+    </g>
+  );
 }
 
 export const ConnectionEdgeView = memo(function ConnectionEdgeView({ id, data, selected }: EdgeProps<ConnectionEdge>) {
@@ -62,6 +96,7 @@ export const ConnectionEdgeView = memo(function ConnectionEdgeView({ id, data, s
           {label}
         </text>
       )}
+      {selected && <BendHandles id={id} points={conn.points} />}
     </>
   );
 });

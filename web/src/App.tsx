@@ -218,7 +218,7 @@ export function App({ host }: { host: Host }) {
       ...base, openGoTo: none, toggleSidebar: none, toggleInspector: none, toggleProblems: none, setSidebarMode: none,
       openView: none, closeTab: none, closeOtherTabs: none, cycleTab: none, togglePaper: none, fit: none, zoomTo: none, zoomBy: none,
       selectAll: none, clearSelection: none, revealInView: none, revealInTree: none, viewsShowing: () => [],
-      undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteFromModel: none,
+      undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteBendpoints: none, deleteFromModel: none,
       addElement: none, addNote: none, addGroup: none, connect: none,
     };
     return {

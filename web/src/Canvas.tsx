@@ -12,18 +12,23 @@
 // - While an object moves, its connections follow: the core routes the ones that move
 //   (`OpenModel.routes`, Archi's geometry in Rust) once per animation frame. Nothing is written
 //   until the drop, which is one command; the core's delta then redraws the view.
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+// - Bendpoints (Archi's ManualBendpointEditPolicy): a selected connection's handles drag a
+//   bendpoint, or drag out a new one from the middle of a segment. The point snaps to the grid
+//   (⌥ to place freely); a bendpoint dropped on the line through its neighbours, within 7 px on
+//   screen, is removed (GEF's BendpointEditPolicy). The core routes the connection, and those
+//   ending on it, as for a move.
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Background, ReactFlow, ReactFlowProvider, SelectionMode, applyEdgeChanges, applyNodeChanges, useReactFlow,
   type EdgeChange, type NodeChange, type Viewport,
 } from '@xyflow/react';
-import { CanvasEditContext, type CanvasEdit } from './canvasEdit';
+import { CanvasEditContext, type BendHandle, type CanvasEdit } from './canvasEdit';
 import { useCreate } from './canvasCreate';
 import { CanvasDock, EmptyCanvas } from './CanvasDock';
 import { edgeTypes } from './diagramEdges';
 import { nodeTypes } from './diagramNodes';
 import { InlineEdit } from './InlineEdit';
-import type { BoundsChange, BoundsOverride, ElementTypeName, Point, ViewData, ViewNode } from './model';
+import type { BendpointsOverride, BoundsChange, BoundsOverride, Command, ElementTypeName, Point, ViewData, ViewNode } from './model';
 import { MarkerDefs } from './relationships';
 import { useStore } from './store';
 import { useTheme } from './theme';
@@ -55,6 +60,17 @@ function distanceToLine(p: Point, points: Point[]): number {
     best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
   }
   return best;
+}
+
+/** GEF's BendpointEditPolicy.lineContainsPoint: whether `p` lies on the segment `a`–`b`, within
+ *  `tolerance` (inside the segment's box grown by it, and that close to the line). */
+export function onLine(a: Point, b: Point, p: Point, tolerance: number): boolean {
+  if (p.x < Math.min(a.x, b.x) - tolerance || p.x > Math.max(a.x, b.x) + tolerance) return false;
+  if (p.y < Math.min(a.y, b.y) - tolerance || p.y > Math.max(a.y, b.y) + tolerance) return false;
+  if (a.x === b.x || a.y === b.y) return true;
+  const vx = b.x - a.x, vy = b.y - a.y;
+  const cross = (p.x - a.x) * vy - vx * (p.y - a.y);
+  return (cross * cross) / (vx * vx + vy * vy) <= tolerance * tolerance;
 }
 
 export type CanvasTarget = { kind: 'node' | 'edge' | 'pane'; id: string | null; x: number; y: number };
@@ -101,6 +117,19 @@ interface Drag {
   starts: Map<string, { x: number; y: number }>;
   dx: number;
   dy: number;
+}
+
+/** A bendpoint handle being dragged. */
+interface Bend {
+  id: string;
+  handle: BendHandle;
+  /** The connection's route when the drag started: anchors and bendpoints, absolute. */
+  route: Point[];
+  /** Where the pointer went down, on screen: a press that does not move is not a drag. */
+  down: { x: number; y: number };
+  /** The bendpoint's place now, once the pointer moved; whether it would be removed there. */
+  at: Point | null;
+  removing: boolean;
 }
 
 interface Resize {
@@ -167,14 +196,14 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
 
   // ---- live routes while objects move ---------------------------------------------------------
 
-  const pending = useRef<BoundsOverride[] | null>(null);
+  const pending = useRef<{ moved: BoundsOverride[]; bent: BendpointsOverride[] } | null>(null);
   const frame = useRef(0);
   const flushRoutes = useCallback(() => {
     frame.current = 0;
-    const moved = pending.current;
+    const next = pending.current;
     pending.current = null;
-    if (!moved?.length) return;
-    const updates = new Map(model.routes(view.id, moved).map((r) => [r.id, r.points]));
+    if (!next || (!next.moved.length && !next.bent.length)) return;
+    const updates = new Map(model.routes(view.id, next.moved, next.bent).map((r) => [r.id, r.points]));
     if (!updates.size) return;
     putEdges(edgesRef.current.map((e) => {
       const points = updates.get(e.id);
@@ -188,8 +217,8 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
       }));
     }
   }, [model, view.id, putEdges, putNodes]);
-  const scheduleRoutes = useCallback((moved: BoundsOverride[]) => {
-    pending.current = moved;
+  const scheduleRoutes = useCallback((moved: BoundsOverride[], bent: BendpointsOverride[]) => {
+    pending.current = { moved, bent };
     if (!frame.current) frame.current = requestAnimationFrame(flushRoutes);
   }, [flushRoutes]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
@@ -226,7 +255,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
       const s = c.type === 'position' && c.position ? d.starts.get(c.id) : undefined;
       if (s && c.type === 'position') c.position = { x: s.x + d.dx, y: s.y + d.dy };
     }
-    scheduleRoutes([...d.starts].map(([id, s]) => ({ id, x: s.x + d.dx, y: s.y + d.dy })));
+    scheduleRoutes([...d.starts].map(([id, s]) => ({ id, x: s.x + d.dx, y: s.y + d.dy })), []);
   }, [viewNodes, scheduleRoutes]);
 
   /** Snaps the edges a resize moves to the grid, in view coordinates. */
@@ -257,7 +286,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
       if (c.type === 'position' && c.id === r.id && c.position) c.position = { x, y };
       if (c.type === 'dimensions' && c.id === r.id && c.dimensions) c.dimensions = { width, height };
     }
-    scheduleRoutes([{ id: r.id, x, y, width, height }]);
+    scheduleRoutes([{ id: r.id, x, y, width, height }], []);
   }, [scheduleRoutes]);
 
   const onNodesChange = useCallback((changes: NodeChange<CanvasNode>[]) => {
@@ -277,17 +306,83 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     publish(nodesRef.current, next);
   }, [publish, putEdges]);
 
-  /** Commits bounds after a drag or resize; on refusal the view is drawn as it was. */
-  const commit = useCallback((items: BoundsChange[]) => {
+  /** Runs the command that ends a drag (none: the drag changed nothing); when there is none or
+   *  it is refused, the view is drawn as it was. */
+  const commit = useCallback((command: Command | null) => {
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     pending.current = null;
-    if (!items.length || !run({ type: 'setBounds', items })) {
+    if (!command || !run(command)) {
       shown.current = viewGraph(view, mm);
       putNodes(shown.current.nodes.map((n) => (store.get().selection.includes(n.id) ? { ...n, selected: true } : n)));
       putEdges(shown.current.edges.map((e) => (store.get().selection.includes(e.id) ? { ...e, selected: true } : e)));
     }
   }, [run, view, mm, store, putNodes, putEdges]);
+  const commitBounds = useCallback((items: BoundsChange[]) => commit(items.length ? { type: 'setBounds', items } : null), [commit]);
+
+  // ---- bendpoints -----------------------------------------------------------------------------
+
+  const bend = useRef<Bend | null>(null);
+  const bendStart = useCallback((id: string, handle: BendHandle, e: ReactPointerEvent) => {
+    if (e.button !== 0 || bend.current) return;
+    const conn = edgesRef.current.find((x) => x.id === id)?.data?.conn;
+    if (!conn) return;
+    e.stopPropagation();
+    e.preventDefault();
+    bend.current = {
+      id,
+      handle: { kind: handle.kind, index: handle.index },
+      route: conn.points,
+      down: { x: e.clientX, y: e.clientY },
+      at: null,
+      removing: false,
+    };
+    surface.current?.classList.add('bending');
+    const move = (ev: PointerEvent) => {
+      const b = bend.current;
+      if (!b) return;
+      if (!b.at && Math.hypot(ev.clientX - b.down.x, ev.clientY - b.down.y) < 3) return;
+      const raw = flow.screenToFlowPosition({ x: ev.clientX, y: ev.clientY });
+      const p = ev.altKey ? { x: Math.round(raw.x), y: Math.round(raw.y) } : { x: snap(raw.x), y: snap(raw.y) };
+      b.at = p;
+      const { kind, index } = b.handle;
+      const list = b.route.slice(1, -1);
+      if (kind === 'create') list.splice(index, 0, p);
+      else {
+        // Dropped on the line through its neighbours, a bendpoint goes.
+        b.removing = onLine(b.route[index], b.route[index + 2], p, 7 / flow.getZoom());
+        if (b.removing) list.splice(index, 1);
+        else list[index] = p;
+      }
+      scheduleRoutes([], [{ id: b.id, points: list }]);
+    };
+    const end = (ev: Event) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      removeEventListener('keydown', cancel, true);
+      surface.current?.classList.remove('bending');
+      const b = bend.current;
+      bend.current = null;
+      if (!b) return;
+      const { id: conn, handle: { kind, index } } = b;
+      const at = ev.type === 'pointerup' ? b.at : null;
+      commit(!at ? null
+        : kind === 'create' ? { type: 'createBendpoint', id: conn, index, x: at.x, y: at.y }
+        : b.removing ? { type: 'deleteBendpoint', id: conn, index }
+        : { type: 'moveBendpoint', id: conn, index, x: at.x, y: at.y });
+    };
+    const cancel = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      end(ev);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+    addEventListener('keydown', cancel, true);
+  }, [flow, scheduleRoutes, commit]);
 
   const create = useCreate({ view, mm, ws, flow, surface, edges: edgesRef });
   const connectStart = useRef(create.connectStart);
@@ -295,6 +390,8 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
 
   const edit: CanvasEdit = useMemo(() => ({
     editable: true,
+    bendable: view.router !== 2,
+    bendStart,
     connectStart: (id, e) => connectStart.current(id, e),
     resizeStart: (id) => {
       const n = viewNodes.get(id);
@@ -319,9 +416,9 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
       // A dimension the resize left alone keeps its stored value (Archi's default size stays).
       if (width !== Math.round(r.start.width)) item.width = width;
       if (height !== Math.round(r.start.height)) item.height = height;
-      commit(Object.keys(item).length > 1 ? [item] : []);
+      commitBounds(Object.keys(item).length > 1 ? [item] : []);
     },
-  }), [viewNodes, commit]);
+  }), [viewNodes, commitBounds, bendStart, view.router]);
 
   const fit = useCallback((duration = 200) => flow.fitView({ padding: FIT_PADDING, duration, maxZoom: 1.5 }), [flow]);
   api.current = {
@@ -343,7 +440,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     const under = document.elementsFromPoint(clientX, clientY).filter((el) => root.contains(el));
     const overNode = under.some((el) => el.closest('.react-flow__node:not(.react-flow__node-anchor)'));
     // An object's connect knob always wins: connections often leave a box right where it sits.
-    const onKnob = under.some((el) => el.classList.contains('dn-connect'));
+    const onKnob = under.some((el) => el.classList.contains('dn-connect') || el.classList.contains('bend-handle'));
     let yieldEdges = overNode;
     if (overNode && !onKnob) {
       const p = flow.screenToFlowPosition({ x: clientX, y: clientY });
@@ -478,7 +575,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
             const d = drag.current;
             drag.current = null;
             if (!d || (d.dx === 0 && d.dy === 0)) return;
-            commit([...d.starts].map(([id, s]) => ({ id, x: s.x + d.dx, y: s.y + d.dy })));
+            commitBounds([...d.starts].map(([id, s]) => ({ id, x: s.x + d.dx, y: s.y + d.dy })));
           }}
           onNodeDoubleClick={(_, n) => {
             const ref = n.type === 'reference' ? (n as DiagramNode).data.node.viewRef : undefined;

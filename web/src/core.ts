@@ -1,7 +1,7 @@
 // The only caller of the wasm core. Call `initCore` once before anything else here.
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
-  ArchiveImage, BoundsOverride, Command, ConceptData, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, Outcome,
+  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, Outcome,
   Report, RouteUpdate, SearchHit, TreeItem, ViewData,
 } from './model';
 
@@ -63,8 +63,9 @@ export interface OpenModel {
   /** What `save()` returned is now on disk (or downloaded): the model is clean. */
   markSaved(): HistoryState;
   deleteImpact(ids: string[]): DeleteImpact;
-  /** Routes of the connections that move while objects are dragged (no change to the model). */
-  routes(view: string, moved: BoundsOverride[]): RouteUpdate[];
+  /** Routes of the connections that move while objects are dragged, or a connection's
+   *  bendpoints are (no change to the model). */
+  routes(view: string, moved: BoundsOverride[], bent: BendpointsOverride[]): RouteUpdate[];
   /** The file's bytes; identical to the opened bytes until something is edited. */
   save(): Uint8Array;
   /** Changes so far; `subscribe` is told about each. */
@@ -165,7 +166,7 @@ export function openModel(bytes: Uint8Array): OpenModel {
       return h;
     },
     deleteImpact: (ids) => JSON.parse(session.deleteImpact(JSON.stringify(ids))),
-    routes: (view, moved) => JSON.parse(session.routes(view, JSON.stringify(moved))),
+    routes: (view, moved, bent) => JSON.parse(session.routes(view, JSON.stringify(moved), JSON.stringify(bent))),
     save: () => {
       // An archive's rewritten model.xml is dated with the save time, in local time, as Archi's
       // ZipOutputStream dates it.

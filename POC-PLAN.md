@@ -400,6 +400,14 @@ Sizes are relative (S/M/L), not dates.
   alternate figure (`SetFigure`). Anchors follow `OrthogonalAnchor.getCornerDimension`, so a
   Service's pill and a Value's ellipse round their corners. Gradients, alpha and line styles are
   not applied to alternate figures yet; they belong to appearance editing.)*
+- *(Status: bendpoint editing done, ported from Archi's `ManualBendpointEditPolicy` and its
+  Create, Move and Delete Bendpoint commands. A selected connection shows a solid handle on each
+  bendpoint and a hollow one in the middle of each segment; a drag snaps to the grid (⌥ places
+  freely), and a bendpoint dropped on the line through its neighbours, within 7 px, is removed,
+  as GEF's `BendpointEditPolicy` does. Delete bendpoints (Archi's `DeleteBendpointsAction`) is in
+  the connection's menu. A new bendpoint is stored as its offsets from the two ends' reference
+  points, so it lands where it was dropped; a view with the Manhattan router offers no handles.
+  The core routes the connection, and those ending on it, every frame of the drag.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.

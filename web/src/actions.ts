@@ -59,6 +59,8 @@ export interface AppCommands {
   /** Moves the selected objects by (dx, dy) px: one undo entry for a run of quick nudges. */
   nudge(dx: number, dy: number): void;
   removeFromView(ids: string[]): void;
+  /** Removes every bendpoint of the connections, so they run straight. */
+  deleteBendpoints(ids: string[]): void;
   /** Asks (listing what else goes and where), then deletes from the model. */
   deleteFromModel(ids: string[]): void;
   // Creating (in the active view)
@@ -126,6 +128,10 @@ const hasView = (c: ActionContext) => c.view !== null && c.view.kind === 'archim
 const concept = (c: ActionContext) => (c.subject && (c.subject.kind === 'element' || c.subject.kind === 'relationship') ? c.subject : null);
 /** Selected diagram objects (not connections) in the active view. */
 const selectedObjects = (c: ActionContext) => (c.view ? c.view.nodes.filter((n) => c.selection.includes(n.id)) : []);
+
+/** Selected connections with bendpoints in the active view. */
+const bentConnections = (c: ActionContext) =>
+  c.view ? c.view.connections.filter((e) => e.bendpoints.length > 0 && c.selection.includes(e.id)).map((e) => e.id) : [];
 
 /** Keys go to the model tree (it has the focus): its item, not the canvas selection, is acted on. */
 const inTree = () => typeof document !== 'undefined' && !!document.activeElement?.closest('.tree');
@@ -206,6 +212,10 @@ export const ACTIONS: Action[] = [
     id: 'edit.removeFromView', group: 'Edit', keys: ['Backspace', 'Delete'], name: 'Remove from view',
     label: (c) => (c.selection.length > 1 ? `Remove ${c.selection.length} from view` : 'Remove from view'),
     enabled: (c) => hasView(c) && c.selection.length > 0 && !inTree(), run: (c) => c.app.removeFromView(c.selection),
+  },
+  {
+    id: 'edit.deleteBendpoints', group: 'Edit', label: 'Delete bendpoints',
+    enabled: (c) => hasView(c) && bentConnections(c).length > 0, run: (c) => c.app.deleteBendpoints(bentConnections(c)),
   },
   {
     // ⌫ in the model tree deletes the item from the model (after asking), as in Archi's tree.
@@ -372,7 +382,7 @@ export type MenuSpec = string | '-' | { label: string; items: MenuSpec[] | ((c: 
 /** Right-click menus, by target. */
 export const MENUS = {
   node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
-  edge: ['edit.rename', 'create.connect', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
+  edge: ['edit.rename', 'create.connect', 'item.revealInTree', '-', 'edit.deleteBendpoints', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
   pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
   tree: [
     'edit.rename',

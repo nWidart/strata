@@ -1,8 +1,10 @@
-//! Diagram commands: move and resize objects, remove objects and connections from a view.
+//! Diagram commands: move and resize objects, choose their figure, edit connections'
+//! bendpoints, remove objects and connections from a view.
 
 use std::collections::BTreeSet;
 
 use super::{BoundsChange, CommandError, Tx, label_name, node_of, plural, refuse};
+use crate::geometry::{self, Point};
 use crate::model::RefKind;
 use crate::schema;
 use crate::xml::NodeId;
@@ -93,6 +95,151 @@ pub fn set_figure(tx: &mut Tx, ids: &[String], figure: i32) -> Result<(), Comman
         many => format!(
             "Change the figure of {}",
             plural(many.len(), "element", "elements")
+        ),
+    };
+    tx.label(label);
+    Ok(())
+}
+
+/// A connection by id, with its bendpoints in file order.
+fn bent_connection(tx: &Tx, id: &str) -> Result<(NodeId, Vec<NodeId>), CommandError> {
+    let node = node_of(tx.m, id)?;
+    let doc = tx.doc();
+    if doc.name(node) != "sourceConnection" {
+        return refuse(format!("{id} is not a connection"));
+    }
+    let bendpoints = doc
+        .elements(node)
+        .filter(|&b| doc.name(b) == "bendpoint")
+        .collect();
+    Ok((node, bendpoints))
+}
+
+/// The stored form of a bendpoint at `x`, `y` on `connection` (see [`geometry::offsets`]).
+/// Refused in a view drawn with the Manhattan router, where Archi offers no bendpoint handles.
+fn offsets_at(
+    tx: &Tx,
+    connection: NodeId,
+    x: i32,
+    y: i32,
+) -> Result<(i32, i32, i32, i32), CommandError> {
+    let manhattan =
+        tx.m.connection(connection)
+            .is_some_and(|c| tx.m.router(c.view) == 2);
+    if manhattan {
+        return refuse("this view routes its connections automatically (Manhattan router)");
+    }
+    let Some((source, target)) = tx.m.connection_references(connection) else {
+        return refuse("the connection is missing an end");
+    };
+    Ok(geometry::offsets(
+        Point::new(x as f64, y as f64),
+        source,
+        target,
+    ))
+}
+
+const BENDPOINT_ATTRS: [&str; 4] = ["startX", "startY", "endX", "endY"];
+
+/// Adds a bendpoint at `index` (Archi's `CreateBendpointCommand`).
+pub fn create_bendpoint(
+    tx: &mut Tx,
+    id: &str,
+    index: usize,
+    x: i32,
+    y: i32,
+) -> Result<(), CommandError> {
+    let (node, bendpoints) = bent_connection(tx, id)?;
+    if index > bendpoints.len() {
+        return refuse(format!(
+            "the connection has {} bendpoints",
+            bendpoints.len()
+        ));
+    }
+    let (sx, sy, ex, ey) = offsets_at(tx, node, x, y)?;
+    // Values of 0 are EMF's default and are not written.
+    let attrs: String = BENDPOINT_ATTRS
+        .iter()
+        .zip([sx, sy, ex, ey])
+        .filter(|&(_, v)| v != 0)
+        .map(|(name, v)| format!(" {name}=\"{v}\""))
+        .collect();
+    let before = match bendpoints.get(index) {
+        Some(&b) => Some(b),
+        None => {
+            let doc = tx.doc();
+            schema::class_of(doc, node)
+                .and_then(|c| schema::child_before(doc, node, c, "bendpoint"))
+        }
+    };
+    tx.insert_xml(node, before, &format!("<bendpoint{attrs}/>"))?;
+    tx.label(format!(
+        "Add a bendpoint to {}",
+        label_name(tx.m, node, false)
+    ));
+    Ok(())
+}
+
+/// Moves bendpoint `index` (Archi's `MoveBendpointCommand`).
+pub fn move_bendpoint(
+    tx: &mut Tx,
+    id: &str,
+    index: usize,
+    x: i32,
+    y: i32,
+) -> Result<(), CommandError> {
+    let (node, bendpoints) = bent_connection(tx, id)?;
+    let Some(&b) = bendpoints.get(index) else {
+        return refuse(format!("the connection has no bendpoint {index}"));
+    };
+    let (sx, sy, ex, ey) = offsets_at(tx, node, x, y)?;
+    for (name, v) in BENDPOINT_ATTRS.iter().zip([sx, sy, ex, ey]) {
+        tx.put_attr(b, name, Some(&v.to_string()))?;
+    }
+    tx.label(format!(
+        "Move a bendpoint of {}",
+        label_name(tx.m, node, false)
+    ));
+    Ok(())
+}
+
+/// Removes bendpoint `index` (Archi's `DeleteBendpointCommand`).
+pub fn delete_bendpoint(tx: &mut Tx, id: &str, index: usize) -> Result<(), CommandError> {
+    let (node, bendpoints) = bent_connection(tx, id)?;
+    let Some(&b) = bendpoints.get(index) else {
+        return refuse(format!("the connection has no bendpoint {index}"));
+    };
+    tx.detach(b)?;
+    tx.label(format!(
+        "Remove a bendpoint from {}",
+        label_name(tx.m, node, false)
+    ));
+    Ok(())
+}
+
+/// Removes every bendpoint of the connections (Archi's `DeleteBendpointsAction`). Connections
+/// without bendpoints are skipped; refused when none has any.
+pub fn delete_bendpoints(tx: &mut Tx, ids: &[String]) -> Result<(), CommandError> {
+    let mut bent = Vec::new();
+    for id in ids {
+        let (node, bendpoints) = bent_connection(tx, id)?;
+        if !bendpoints.is_empty() {
+            bent.push((node, bendpoints));
+        }
+    }
+    if bent.is_empty() {
+        return refuse("no bendpoints to remove");
+    }
+    for (_, bendpoints) in &bent {
+        for &b in bendpoints {
+            tx.detach(b)?;
+        }
+    }
+    let label = match bent.as_slice() {
+        [(one, _)] => format!("Remove the bendpoints of {}", label_name(tx.m, *one, false)),
+        many => format!(
+            "Remove the bendpoints of {}",
+            plural(many.len(), "connection", "connections")
         ),
     };
     tx.label(label);
