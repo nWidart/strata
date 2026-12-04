@@ -597,7 +597,9 @@ In scope:
 
 Out of Phase 2:
 - More than one specialization per concept. The file allows a list, Archi's UI sets one; strata
-  shows and keeps a list but edits only the first, as Archi does *(unverified)*.
+  shows and keeps a list but edits only the first, as Archi does *(verified: Archi 5.5.0's
+  `SetProfileCommand` clears the list and adds one; drawing, labels and properties use the first,
+  `getPrimaryProfile`)*.
 - Online pack gallery or updates; packs ship with the app or come from a file.
 - Defining viewpoints from a "toolbox" view of allowed elements and specializations (an idea from
   Archi's maintainers, [#900](https://github.com/archimatetool/archi/issues/900)); it fits "any
@@ -614,27 +616,51 @@ Facts from the vendored `archimate.ecore` *(verified)*:
   as a space-separated id list attribute, like `targetConnections`.
 - A diagram object has `imagePath` and `imagePosition` (default 2).
 
-To check against Archi's source before code depends on them *(unverified)*:
-- How a diagram object chooses its specialization's image over its own (`imageSource`, probably a
-  `<feature>` child) and the numbering of `imagePosition`. Archi's `IconicDelegate` and
-  `ImageSourceSection`.
+Checked for S1 against Archi 5.5.0's source (the installed Archi, used as the oracle)
+*(verified)*:
+- **Image source.** Only an object showing an element has a choice, the `imageSource` feature
+  (`<feature name="imageSource" value="1"/>` after `<bounds>`; 0 "From Specialization" is the
+  default and never written, 1 "Custom"). With 0 it draws its first specialization's image, or
+  nothing: its own `imagePath` is ignored even when set. With any other value it draws its own
+  (`IconicDelegate.getImagePath`, `DiagramModelArchimateObject.useProfileImage`). Groups, notes,
+  view references and image objects always draw their own `imagePath`.
+- **Image position.** `imagePosition` 0–8 is top-left, top-centre, top-right, middle-left, … ,
+  bottom-right; 9 fills the figure (cover fit, centred and cropped); the default is 2, top right
+  (`IIconic`). A value out of range draws at the draw area's top-left without offsets.
+- **Image size.** Drawn at pixel size, unscaled, clipped to the figure (`IconicDelegate`
+  without a maximum size, as every ArchiMate figure, group and note creates it). The draw area
+  is the figure, inset by some figures: 2 px for rounded boxes, 5 px for motivation's cut
+  corners, a Node's 3D box its front face; a group moves top positions below its tab. An image
+  object (`DiagramModelImage`) stretches its image to its bounds.
+- **Type icon.** The `iconVisible` feature: 0 (default) draws the type's icon only when no
+  image is drawn, 1 always, 2 never (`AbstractDiagramModelObjectFigure.isIconVisible`). So by
+  default an image replaces the corner icon; strata follows Archi, so views match side by side.
+- **Tree icon.** Archi 5.5.0 shows no specialization image in the model tree; later versions
+  have a preference for it (`showSpecializationIconsInModelTree`), off by default, elements
+  only, scaled to fit 16 × 16. strata shows the image and the specialization's name.
+- **Relationships and junctions** cannot have a specialization image: Archi's specializations
+  manager offers none for them (`ProfilesManagerDialog`).
+
+Still to check before S2 *(unverified)*:
 - Names: unique per `(name, conceptType)`, case-insensitive or not. Archi's
   `SpecializationsManagerDialog`.
 - Deleting a used specialization: does Archi clear it from concepts, refuse, or ask?
-- The tree icon: Archi 5.8 can show the specialization image as the concept's icon, as a
-  preference ([#1080](https://github.com/archimatetool/archi/issues/1080)). Check its default.
-- Image size: Archi draws images at their pixel size
-  ([#705](https://github.com/archimatetool/archi/issues/705), an old comment); check whether 5.x
-  scales them.
 - How Archi names an added image in `images/` (`ArchiveManager.addImageFromFile`: a hash?), so a
   pack image imported twice is stored once.
-- Whether a model with images but no archive is saved as an archive. M5 found Archi keeps plain
-  XML with an `images` folder next to a `.git` folder; strata keeps an archive an archive and must
-  choose what a plain model becomes when its first image arrives.
 
-Core today: `model.rs` indexes `<profile>` and `RefKind::Profile`, `validate.rs` reports dangling
-specialization references, `archive.rs` copies images byte for byte, and `view.rs` reports
-`imagePath`. None of it is shown or edited yet.
+Open: what a plain-XML model becomes when its first image arrives. Archi 5.5.0
+(`ArchiveManager.saveModel`, `useArchiveFormat`) saves an archive (a ZIP: `model.xml` first, then
+the images the model refers to) whenever the model refers to an image it holds, unless a `.git`
+folder sits next to the file; then it saves plain XML and the images as files in an `images`
+folder beside it, and reads them back from there on load. With no image referred to, it saves
+plain XML. strata keeps an archive an archive and saves plain XML once no image is referred to;
+the rule for a plain model gaining an image is decided with `AddImage` in S2, never switching
+format without telling the user.
+
+Core after S1: `model.rs` indexes `<profile>` and `RefKind::Profile`, `profiles.rs` lists the
+specializations with their use counts and resolves the image each object draws, `validate.rs`
+reports dangling specialization references, and `archive.rs` copies images byte for byte. The
+app shows them (canvas, tree, inspector); nothing edits them yet.
 
 ### Design
 
@@ -661,9 +687,10 @@ specialization references, `archive.rs` copies images byte for byte, and `view.r
 **UI:**
 - Inspector: a "Specialization" row under the type, a select of the specializations for this type
   plus "None" and "New specialization…". Shown on elements and relationships.
-- Canvas: the image drawn at its `imagePosition`, at Archi's size, over the type glyph's place;
-  the glyph stays when there is no image, so the type is never hidden. Alternate figures draw the
-  image the way Archi does.
+- Canvas: the image drawn at its `imagePosition`, at Archi's size, in Archi's draw area. As in
+  Archi (`iconVisible`), the type glyph gives way to an image unless the object asks for it; the
+  inspector and tree still name the type. Box forms and the Node's 3D box use Archi's draw areas;
+  other alternate figures use the whole box (Archi insets some of them).
 - Tree, dock, picker, ⌘K: a specialization appears as "Azure Function" with its image and the base
   type as a muted suffix ("Node"). Fuzzy search matches both ("func" and "node" find it).
   Specializations group under their pack name in the dock's layer popover.
@@ -770,7 +797,7 @@ version string at the vendored commit)*.
 - `profiles()`, `image()`, image keys on view objects; drawing on canvas, tree, inspector.
 - A fixture `fixtures/specializations.archimate` (archive: element and relationship
   specializations, with and without images, at several image positions, plus an object image),
-  made in Archi.
+  written in Archi's form and saved by Archi's command line, which re-saves it unchanged.
 - *Accepted when:* the fixture round-trips byte-identical; its views match Archi side by side in
   both themes; every unverified fact above that S1 relies on is checked.
 
@@ -802,7 +829,7 @@ version string at the vendored commit)*.
 | Vendor icon licences forbid bundling | Checked before S3; fallback icons keep packs useful |
 | Users disagree with the mapping (is App Service a Node or a Technology Service?) | One rule, written down above; packs are data, and users rename or replace their copies |
 | Images grow files and slow large models | Images decoded lazily, once per model; the 500-node gate includes images |
-| A plain-XML model gains its first image | Decide in S1, after checking Archi's rule; never silently switch format without telling the user |
+| A plain-XML model gains its first image | Archi's rule checked in S1 (File format, "Open"); decided with `AddImage` in S2; never silently switch format without telling the user |
 | Pack updates change ids | Packs merge by name and type, never by id, so a newer pack does not duplicate |
 | Archi's UI allows one specialization per concept | Show a list, edit the first; confirm in S1 |
 

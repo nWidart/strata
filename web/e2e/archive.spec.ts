@@ -1,12 +1,12 @@
 import { expect, fixture, openFixture, openView, test } from './helpers';
 
 // Archi's archive format (M5): a ZIP with model.xml and images opens like any model, objects
-// with an image show a placeholder, and saving writes the archive back (byte-identical while
+// draw their images, and saving writes the archive back (byte-identical while
 // nothing changed, the images copied unchanged after an edit).
 
 const ORIGINAL = fixture('archi/model_zipped');
 
-test('an archive model opens, shows image placeholders and saves back as an archive', async ({ page }) => {
+test('an archive model opens, draws its images and saves back as an archive', async ({ page }) => {
   await openFixture(page, 'archi/model_zipped');
   await expect(page.locator('.ws-toolbar .doc-name')).toHaveText('Zip Test');
   const info = await page.evaluate(() => {
@@ -17,10 +17,13 @@ test('an archive model opens, shows image placeholders and saves back as an arch
   expect(info.images.map((i) => i.path)).toEqual(['images/_F9Ip0Jb1EeOiBL92y1mEug.jpg', 'images/_Mpy0QJbjEeOMRJdWZYcr1g.png']);
   expect(info.same).toEqual(ORIGINAL);
 
+  // The notes draw the PNG filling them (imagePosition 9).
   await openView(page, 'View1');
-  const placeholders = page.locator('.canvas-surface .dn-image');
-  await expect(placeholders).toHaveCount(2);
-  await expect(placeholders.first()).toHaveAttribute('data-image', 'images/_Mpy0QJbjEeOMRJdWZYcr1g.png');
+  const images = page.locator('.canvas-surface .dn-img[data-position="9"] img');
+  await expect(images).toHaveCount(2);
+  const png = await page.evaluate(() => window.__strata.model!()!.imageUrl('images/_Mpy0QJbjEeOMRJdWZYcr1g.png'));
+  await expect(images.first()).toHaveAttribute('src', png!);
+  await expect.poll(() => images.first().evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   // The inspector says where the image is kept.
   await page.locator('.react-flow__node').first().click();
   const section = page.locator('.inspector .insp-section', { hasText: 'Image' });

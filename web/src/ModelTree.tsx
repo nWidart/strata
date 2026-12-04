@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import type { Subject } from './actions';
 import { Chevron, DiagramIcon, FileIcon, FolderIcon, PaperIcon } from './icons';
-import type { ElementTypeName, RelationshipTypeName, TreeItem } from './model';
+import type { ElementTypeName, ProfileData, RelationshipTypeName, TreeItem } from './model';
 import { TREE_DRAG } from './canvasCreate';
 import { InlineEdit } from './InlineEdit';
 import { RelationshipGlyph } from './RelationshipGlyph';
@@ -40,6 +40,21 @@ export function ItemIcon({ kind, type }: { kind: TreeItem['kind']; type?: string
   return <span className="item-icon other"><FileIcon /></span>;
 }
 
+/** A specialization's image (an archive entry) as an icon, scaled to fit 16 px (as Archi's
+ *  tree draws it); nothing when the file does not hold it. */
+export function SpecializationImage({ path }: { path: string }) {
+  const url = useWorkspace().model.imageUrl(path);
+  return url && <span className="item-icon spec-image"><img src={url} alt="" draggable={false} /></span>;
+}
+
+/** The model's specializations by id, read again when an edit may change them. */
+export function useProfiles(): Map<string, ProfileData> {
+  const { model } = useWorkspace();
+  useModelRev(model);
+  const list = model.profiles();
+  return useMemo(() => new Map(list.map((p) => [p.id, p])), [list]);
+}
+
 /** A relationship's label when it has no name: its ends. */
 export const itemLabel = (item: Pick<TreeItem, 'name' | 'kind' | 'source' | 'target'>) =>
   item.name || (item.kind === 'relationship' ? `${item.source ?? '?'} → ${item.target ?? '?'}` : '');
@@ -58,6 +73,7 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
   const subject = useStore(store, (s) => s.subject);
   const active = useStore(store, (s) => s.active);
   const reveal = useStore(store, (s) => s.treeReveal);
+  const profiles = useProfiles();
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
@@ -207,6 +223,7 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
           const isFolder = item.kind === 'folder';
           const open = isFolder && expanded.has(item.id);
           const label = itemLabel(item);
+          const spec = item.specialization ? profiles.get(item.specialization) : undefined;
           return (
             <div
               key={item.id}
@@ -255,7 +272,7 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
               >
                 {isFolder && item.hasChildren && <Chevron open={open} />}
               </span>
-              <ItemIcon kind={item.kind} type={item.type} />
+              {spec?.image && model.imageUrl(spec.image) ? <SpecializationImage path={spec.image} /> : <ItemIcon kind={item.kind} type={item.type} />}
               {renaming?.where === 'tree' && renaming.id === item.id ? (
                 <InlineEdit
                   className="inline-edit tree-rename"
@@ -271,6 +288,7 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
               ) : (
                 <span className="tree-name">{label || <em>Unnamed</em>}</span>
               )}
+              {spec && <span className="tree-spec">{spec.name}</span>}
               {isFolder && item.count > 0 && <span className="tree-count">{item.count}</span>}
             </div>
           );

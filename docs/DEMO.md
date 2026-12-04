@@ -82,8 +82,11 @@ are what it cannot cover: native dialogs, saving in place, the close prompt and 
   a click elsewhere keeps what you typed. Renaming something that already existed, Esc gives up
   and keeps the old name.
 - **Archive models.** Open `fixtures/archi/model_zipped.archimate` (a ZIP with images): its notes
-  show an image placeholder, the inspector says the image is kept in the archive, and saving
-  writes the archive back with the images unchanged.
+  draw their image, the inspector says it is kept in the archive, and saving writes the archive
+  back with the images unchanged.
+- **Specializations.** Open `fixtures/specializations.archimate`: objects draw their
+  specialization's image where Archi puts it (every position, and filled), the tree names each
+  concept's specialization, and the inspector shows it under the type.
 - **Refusals.** `fixtures/archi/compatibility_test2.archimate` (an Archi 1.x model) is refused
   with a note on how to convert it; a damaged file shows the line and column, and is not touched.
 - **Dark theme.** The sun, moon and screen buttons top right. In dark theme, a view's explicit

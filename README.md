@@ -13,6 +13,7 @@ The proof of concept is complete. Phase 1 (finish the editor) is in progress and
 [docs/DEMO.md](docs/DEMO.md) for a 15-minute click-through.
 
 - Open plain XML models, Archi archives (with images) or the bundled Archisurance sample.
+- See specializations: objects draw their image as Archi does, and the tree and inspector name them.
 - Browse views and concepts; move, resize, rename, edit documentation and properties.
 - Add, move and remove a connection's bendpoints with Archi's handles, or remove them all.
 - Drag a connection's end onto another object or connection; the relationship and its other views follow, as in Archi.
@@ -74,7 +75,7 @@ crates/strata-core   lossless XML arena, model index, metamodel, relationship ru
 crates/strata-wasm   wasm-bindgen bindings: a stateful Session (bytes in and out, JSON out)
 crates/strata-cli    `strata`: roundtrip, check, stats, bench, gen
 fixtures/archi/      Archi's test models (MIT), the round-trip corpus
-fixtures/            extra cases: viewer-cases, azure-aks, problems
+fixtures/            extra cases: viewer-cases, azure-aks, problems, specializations
 web/                 React app: start screen, model tree, tabs, xyflow canvas, inspector
 desktop/             Tauri 2 app wrapping web/: file watching, recent files, menus
 ```
@@ -104,7 +105,10 @@ desktop/             Tauri 2 app wrapping web/: file watching, recent files, men
   `web/src/figures.tsx` ports each alternate figure from Archi's draw2d code, and the core's
   anchors follow its outline (a Service's pill, a Value's ellipse).
 - **Archives** (`archive.rs`): Archi's ZIP format with `model.xml` and `images/`. strata saves it as
-  Archi would; an unchanged archive saves byte-identical. Images show as placeholders.
+  Archi would; an unchanged archive saves byte-identical.
+- **Specializations** (`profiles.rs`): Archi's profiles, listed with their use counts. The core
+  picks the image each object draws as Archi does (a specialization's, or the object's own), and
+  the canvas draws it at Archi's size and position.
 - **Validation** (`validate.rs`) reports refused relationships, broken references, duplicate ids,
   misplaced concepts and empty views, each with its line. About 100 ms on a 20 MB model, so it runs
   when edits pause.

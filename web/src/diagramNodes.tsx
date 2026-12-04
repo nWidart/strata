@@ -1,16 +1,19 @@
 // Diagram objects on the canvas, drawn in the M0 notation (shapes.tsx, archimateIcons.tsx and the
 // layer tokens in styles.css). Sizes come from the file. Explicit colours become CSS variables;
 // styles.css shows them exactly in light theme and on Paper, darkened in dark theme (Decision 7).
-import { memo, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { memo, useContext, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { useCanvasEdit } from './canvasEdit';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { AlternateFigure, alternateTextPad, type TextPad } from './figures';
 import { DiagramIcon, ImageIcon } from './icons';
-import type { Style, ViewNode } from './model';
+import type { ElementType, Style, ViewNode } from './model';
 import type { AnchorNode, DiagramNode } from './viewGraph';
+import { WorkspaceContext } from './workspaceState';
 
 const LINE = 15 / 12;
+/** Where a tabbed group's tab ends: images at the top go below it (Archi's `setTopOffset`). */
+const GROUP_TAB = 28;
 
 /** xyflow joins edges to handles; ours are invisible, since the core routes every line. */
 const Ends = () => (
@@ -194,16 +197,50 @@ function Label({ text, style, height, pad, defaults, glyph }: {
   );
 }
 
-/** Where an object's image goes: images are kept in the file (an archive model holds their
- *  bytes) but not drawn yet, so a quiet placeholder names the image instead. */
-function ImagePlaceholder({ path, full }: { path: string; full?: boolean }) {
-  const name = path.slice(path.lastIndexOf('/') + 1);
+/** The blob URL of the image an object draws; null when it has none or the file lacks it. */
+function useImageUrl(node: ViewNode): string | null {
+  const model = useContext(WorkspaceContext)?.model;
+  return (node.image && model?.imageUrl(node.image)) || null;
+}
+
+/** Archi's `imagePosition` 0–8 as CSS `object-position` keywords, row by row. */
+const IMAGE_X = ['left', 'center', 'right'];
+const IMAGE_Y = ['top', 'center', 'bottom'];
+
+/** The draw area's insets from the figure's edges: top, right, bottom, left. */
+type Insets = [number, number, number, number];
+
+/**
+ * An object's image as Archi's IconicDelegate draws it: at its pixel size, at its position in
+ * the draw area (the figure less `area`; `top` moves top positions down, below a group's tab),
+ * clipped; position 9 covers the whole figure, centred and cropped. A position out of range
+ * draws at the top left, without offsets, as Archi does.
+ */
+function NodeImage({ url, position, area = [0, 0, 0, 0], top = 0 }: { url: string; position: number; area?: Insets; top?: number }) {
+  if (position === 9) {
+    return <span className="dn-img" data-position={9}><img src={url} alt="" draggable={false} style={{ objectFit: 'cover' }} /></span>;
+  }
+  const known = Number.isInteger(position) && position >= 0 && position <= 8;
+  const p = known ? position : 0;
+  const [t, r, b, l] = known ? area : [0, 0, 0, 0];
+  const shift = known && p < 3 ? top : 0;
   return (
-    <div className={`dn-image${full ? ' full' : ''}`} title={`Image ${name}: kept in the file, not shown yet`} data-image={path}>
-      <ImageIcon size={full ? 20 : 16} />
-      <span className="dn-image-label">Image</span>
-    </div>
+    <span className="dn-img" data-position={position} style={{ inset: `${t + shift}px ${r}px ${b}px ${l}px` }}>
+      <img src={url} alt="" draggable={false} style={{ objectPosition: `${IMAGE_X[p % 3]} ${IMAGE_Y[Math.floor(p / 3)]}` }} />
+    </span>
   );
+}
+
+/** Whether the type's icon shows (Archi's `isIconVisible`): by default only without an image. */
+const iconVisible = (node: ViewNode, url: string | null) => (node.iconVisible === 1 ? true : node.iconVisible === 2 ? false : !url);
+
+/** The image's draw area, as Archi's figure delegates give it: in box form, rounded
+ *  (behaviour) boxes inset 2 px and motivation's cut corners 5 px; a Node's 3D box its front
+ *  face. Other alternate figures use the whole box here (Archi insets some of them). */
+function imageArea(t: ElementType, alternate: boolean): Insets {
+  if (alternate) return t.name === 'Node' ? [14, 14, 0, 0] : [0, 0, 0, 0];
+  const inset = t.aspect === 'behavior' ? 2 : t.aspect === 'motivation' ? 5 : 0;
+  return [inset, inset, inset, inset];
 }
 
 /** The object's size: the live one while it is resized, else the stored one. */
@@ -218,6 +255,7 @@ export const ElementBox = memo(function ElementBox({ id, selected, width, height
   const c = colourProps(node.style);
   const w = width ?? node.bounds.width, h = height ?? node.bounds.height;
   const alternate = node.figure === 1;
+  const url = useImageUrl(node);
   return (
     <>
       <Resizer id={id} selected={selected} />
@@ -234,8 +272,8 @@ export const ElementBox = memo(function ElementBox({ id, selected, width, height
         {alternate && (
           <AlternateFigure type={t!.name} width={w} height={h} textPosition={node.style.textPosition} textAlignment={node.style.textAlignment} gradient={node.style.gradient} />
         )}
-        {node.image && <ImagePlaceholder path={node.image} />}
-        {!alternate && <ArchimateGlyph type={t!.name} className="am-glyph" />}
+        {url && <NodeImage url={url} position={node.imagePosition!} area={imageArea(t!, alternate)} />}
+        {!alternate && iconVisible(node, url) && <ArchimateGlyph type={t!.name} className="am-glyph" />}
         <Label
           text={node.name}
           style={node.style}
@@ -274,12 +312,13 @@ export const GroupingFrame = memo(function GroupingFrame({ id, selected, width, 
 export const GroupFrame = memo(function GroupFrame({ id, selected, width, height, data: { node } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
   const tabbed = (node.style.borderType ?? 0) === 0;
+  const url = useImageUrl(node);
   return (
     <>
       <Resizer id={id} selected={selected} />
       <div className={`dn am-frame am-group${tabbed ? '' : ' plain'}`} style={box(node, { width, height }, c.style)} data-shape="group" {...c.attrs}>
         <Ends />
-        {node.image && <ImagePlaceholder path={node.image} />}
+        {url && <NodeImage url={url} position={node.imagePosition!} top={tabbed ? GROUP_TAB : 0} />}
         <div
           className="am-frame-tab"
           title={node.name}
@@ -296,12 +335,13 @@ export const GroupFrame = memo(function GroupFrame({ id, selected, width, height
 export const NoteBox = memo(function NoteBox({ id, selected, width, height, data: { node } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
   const border = ['fold', 'rect', 'none'][node.style.borderType ?? 0] ?? 'fold';
+  const url = useImageUrl(node);
   return (
     <>
       <Resizer id={id} selected={selected} />
       <div className={`dn dn-note border-${border}`} style={box(node, { width, height }, c.style)} data-shape="note" {...c.attrs}>
         <Ends />
-        {node.image && <ImagePlaceholder path={node.image} />}
+        {url && <NodeImage url={url} position={node.imagePosition!} />}
         <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 8, bottom: 6, left: 10, right: 10 }} defaults={{ align: 1 }} />
       </div>
     </>
@@ -311,12 +351,14 @@ export const NoteBox = memo(function NoteBox({ id, selected, width, height, data
 /** View reference: a card naming the view it opens. */
 export const ReferenceCard = memo(function ReferenceCard({ id, selected, width, height, data: { node } }: NodeProps<DiagramNode>) {
   const c = colourProps(node.style);
+  const url = useImageUrl(node);
   return (
     <>
       <Resizer id={id} selected={selected} />
       <div className="dn dn-ref" style={box(node, { width, height }, c.style)} data-shape="view-reference" {...c.attrs}>
         <Ends />
-        <span className="dn-ref-icon"><DiagramIcon /></span>
+        {url && <NodeImage url={url} position={node.imagePosition!} />}
+        {iconVisible(node, url) && <span className="dn-ref-icon"><DiagramIcon /></span>}
         <Label text={node.name || 'Missing view'} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, left: 3, right: 3 }} glyph="left" />
       </div>
     </>
@@ -342,11 +384,15 @@ export const JunctionDot = memo(function JunctionDot({ id, width, height, data: 
 
 /** Sketch, canvas or unknown objects inside an ArchiMate view: a placeholder, kept on save. */
 export const OtherBox = memo(function OtherBox({ data: { node } }: NodeProps<DiagramNode>) {
+  const url = useImageUrl(node);
   if (node.type === 'DiagramModelImage') {
+    // Archi stretches an image object's image to its bounds; without one, a placeholder.
     return (
       <div className="dn dn-other image" style={box(node, {})} data-shape="image">
         <Ends />
-        <ImagePlaceholder path={node.image ?? ''} full />
+        {url
+          ? <img className="dn-image-object" src={url} alt="" draggable={false} />
+          : <div className="dn-image" title={node.image ? `${node.image} is not in this file` : 'No image'}><ImageIcon size={20} /></div>}
       </div>
     );
   }
