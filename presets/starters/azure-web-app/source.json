@@ -1,0 +1,32 @@
+{
+  "from": "fixtures/azure-aks.archimate",
+  "purpose": "A starter: an online shop moving from VMs to Azure Kubernetes Service, with Azure Service Bus for orders and Azure Event Hubs for the clickstream. Its Azure resources are specializations from strata's Azure pack (icons: Azure_Public_Service_Icons, under Microsoft's terms).",
+  "kinds": [
+    ["n-frontdoor", "Front Door", "shop-frontdoor"],
+    ["n-appgw", "Application Gateway", "shop-appgw"],
+    ["net-hub", "Virtual Network", "hub-vnet"],
+    ["net-spoke", "Virtual Network", "aks-spoke-vnet"],
+    ["n-aks", "AKS Cluster", "shop-aks"],
+    ["n-sysp", "Virtual Machine Scale Set", "system node pool"],
+    ["n-userp", "Virtual Machine Scale Set", "user node pool"],
+    ["n-acr", "Container Registry", "shopacr"],
+    ["n-func", "Function App", "notify-func"],
+    ["n-sb", "Service Bus", "shop-servicebus"],
+    ["n-eh", "Event Hubs", "shop-eventhubs"],
+    ["n-asa", "Stream Analytics Job", "clickstream-asa"],
+    ["n-cosmos", "Azure Cosmos DB", "catalog-cosmos"],
+    ["n-sql", "Azure SQL Database", "orders-sql"],
+    ["n-redis", "Azure Cache for Redis", "basket-redis"],
+    ["n-adls", "Storage Account", "clickstream-adls"],
+    ["n-kv", "Key Vault", "shop-kv"],
+    ["n-monitor", "Log Analytics Workspace", "shop-logs"],
+    ["n-vms", "Virtual Machine Scale Set", "legacy IIS scale set"],
+    ["art-img-storefront", "Azure Container Image"],
+    ["art-img-catalog", "Azure Container Image"],
+    ["art-img-basket", "Azure Container Image"],
+    ["art-img-order", "Azure Container Image"],
+    ["art-img-payment", "Azure Container Image"],
+    ["art-img-fulfil", "Azure Container Image"],
+    ["art-func", "Function Package"]
+  ]
+}

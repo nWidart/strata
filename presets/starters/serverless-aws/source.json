@@ -1,0 +1,130 @@
+{
+  "purpose": "A starter: an order API built from AWS serverless services. API Gateway calls a Lambda function that stores orders in DynamoDB and queues payments in SQS; a second function takes payments and publishes to SNS, which triggers a third that sends the receipt. AWS resources are specializations from strata's AWS pack (icons: AWS Architecture Icons, under AWS's terms).",
+  "elements": [
+    { "id": "customer", "type": "BusinessActor", "name": "Customer" },
+    { "id": "web", "type": "ApplicationComponent", "name": "Web shop", "documentation": "Single-page app served from S3 through CloudFront." },
+    { "id": "api", "type": "ApplicationInterface", "name": "Orders API (REST)", "properties": [["path", "/orders"]] },
+    { "id": "orders", "type": "ApplicationComponent", "name": "Order handler", "properties": [["runtime", "nodejs22.x"]] },
+    { "id": "payments", "type": "ApplicationComponent", "name": "Payment handler", "properties": [["runtime", "python3.13"]] },
+    { "id": "receipts", "type": "ApplicationComponent", "name": "Receipt sender", "properties": [["runtime", "nodejs22.x"]] },
+    { "id": "order", "type": "DataObject", "name": "Order" },
+    { "id": "cdn", "type": "Node", "name": "shop-cdn", "kind": "CloudFront Distribution" },
+    { "id": "site", "type": "Node", "name": "shop-site", "kind": "S3 Bucket" },
+    { "id": "users", "type": "Node", "name": "shop-customers", "kind": "Cognito User Pool" },
+    { "id": "gateway", "type": "Node", "name": "orders-api", "kind": "Amazon API Gateway" },
+    { "id": "fn-create", "type": "Node", "name": "create-order", "kind": "Lambda Function" },
+    { "id": "fn-pay", "type": "Node", "name": "process-payment", "kind": "Lambda Function" },
+    { "id": "fn-receipt", "type": "Node", "name": "send-receipt", "kind": "Lambda Function" },
+    { "id": "table", "type": "Node", "name": "orders", "kind": "DynamoDB Table", "properties": [["billingMode", "PAY_PER_REQUEST"]] },
+    { "id": "queue", "type": "Node", "name": "payments", "kind": "SQS Queue" },
+    { "id": "topic", "type": "Node", "name": "order-paid", "kind": "SNS Topic" },
+    { "id": "secret", "type": "Node", "name": "payment-provider-key", "kind": "Secrets Manager Secret" },
+    { "id": "pkg-create", "type": "Artifact", "name": "create-order.zip", "kind": "Lambda Deployment Package" },
+    { "id": "pkg-pay", "type": "Artifact", "name": "process-payment.zip", "kind": "Lambda Deployment Package" },
+    { "id": "pkg-receipt", "type": "Artifact", "name": "send-receipt.zip", "kind": "Lambda Deployment Package" },
+    {
+      "id": "sam",
+      "type": "Artifact",
+      "name": "template.yaml",
+      "kind": "CloudFormation Template",
+      "documentation": "The SAM template that deploys the API, the functions, the table, the queue and the topic."
+    },
+    { "id": "account", "type": "Grouping", "name": "shop-prod", "kind": "AWS Account" },
+    { "id": "region", "type": "Grouping", "name": "eu-west-1", "kind": "AWS Region" }
+  ],
+  "relationships": [
+    ["web", "Serving", "customer"],
+    ["api", "Serving", "web"],
+    ["orders", "Composition", "api"],
+    ["orders", "Flow", "payments", "payment requested"],
+    ["payments", "Flow", "receipts", "order paid"],
+    ["orders", "Access:write", "order"],
+    ["payments", "Access:readwrite", "order"],
+    ["receipts", "Access:read", "order"],
+    ["site", "Serving", "cdn"],
+    ["cdn", "Serving", "web"],
+    ["users", "Serving", "gateway"],
+    ["gateway", "Flow", "fn-create"],
+    ["fn-create", "Flow", "queue"],
+    ["queue", "Flow", "fn-pay"],
+    ["fn-pay", "Flow", "topic"],
+    ["topic", "Flow", "fn-receipt"],
+    ["table", "Serving", ["fn-create", "fn-pay"]],
+    ["secret", "Serving", "fn-pay"],
+    ["fn-create", "Assignment", "pkg-create"],
+    ["fn-pay", "Assignment", "pkg-pay"],
+    ["fn-receipt", "Assignment", "pkg-receipt"],
+    ["pkg-create", "Realization", "orders"],
+    ["pkg-pay", "Realization", "payments"],
+    ["pkg-receipt", "Realization", "receipts"],
+    ["sam", "Association", ["fn-create", "fn-pay", "fn-receipt"], "deploys"],
+    ["account", "Aggregation", ["cdn", "users", "region"]],
+    ["region", "Aggregation", ["site", "gateway", "fn-create", "fn-pay", "fn-receipt", "table", "queue", "topic", "secret"]]
+  ],
+  "views": [
+    {
+      "name": "Serverless architecture",
+      "documentation": "What runs where: global services in the account, the rest in one region.",
+      "nodes": [
+        {
+          "e": "account",
+          "x": 12,
+          "y": 12,
+          "w": 924,
+          "h": 420,
+          "in": [
+            { "e": "cdn", "x": 24, "y": 48 },
+            { "e": "users", "x": 24, "y": 264 },
+            {
+              "e": "region",
+              "x": 180,
+              "y": 36,
+              "w": 720,
+              "h": 360,
+              "in": [
+                { "e": "site", "x": 24, "y": 48 },
+                { "e": "gateway", "x": 24, "y": 228 },
+                { "e": "fn-create", "x": 204, "y": 228 },
+                { "e": "table", "x": 204, "y": 48 },
+                { "e": "queue", "x": 384, "y": 228 },
+                { "e": "fn-pay", "x": 384, "y": 48 },
+                { "e": "secret", "x": 564, "y": 48 },
+                { "e": "topic", "x": 564, "y": 138 },
+                { "e": "fn-receipt", "x": 564, "y": 264 }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Order flow",
+      "viewpoint": "application_cooperation",
+      "documentation": "The application behind the API: one function per step, the order passed along.",
+      "nodes": [
+        { "e": "web", "x": 24, "y": 24 },
+        { "e": "api", "x": 228, "y": 24 },
+        { "e": "orders", "x": 432, "y": 24 },
+        { "e": "payments", "x": 636, "y": 24 },
+        { "e": "receipts", "x": 840, "y": 24 },
+        { "e": "order", "x": 636, "y": 168 }
+      ]
+    },
+    {
+      "name": "Deployment",
+      "documentation": "Which package each function runs and what the SAM template creates.",
+      "nodes": [
+        { "e": "orders", "x": 24, "y": 24 },
+        { "e": "payments", "x": 204, "y": 24 },
+        { "e": "receipts", "x": 384, "y": 24 },
+        { "e": "pkg-create", "x": 24, "y": 132 },
+        { "e": "pkg-pay", "x": 204, "y": 132 },
+        { "e": "pkg-receipt", "x": 384, "y": 132 },
+        { "e": "fn-create", "x": 24, "y": 240 },
+        { "e": "fn-pay", "x": 204, "y": 240 },
+        { "e": "fn-receipt", "x": 384, "y": 240 },
+        { "e": "sam", "x": 204, "y": 360 }
+      ]
+    }
+  ]
+}

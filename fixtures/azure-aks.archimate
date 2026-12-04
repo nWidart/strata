@@ -409,7 +409,6 @@
   <folder name="Views" id="f-diagrams" type="diagrams">
     <folder name="Deployment" id="f-views-deployment">
       <element xsi:type="archimate:ArchimateDiagramModel" name="AKS deployment" id="v-deploy" viewpoint="technology">
-        <documentation>Nested: region, spoke network, cluster, node pools, then what runs on each pool.</documentation>
         <child xsi:type="archimate:DiagramObject" id="d5-n-frontdoor" archimateElement="n-frontdoor">
           <bounds x="448" y="24" width="220" height="60"/>
           <sourceConnection xsi:type="archimate:Connection" id="c5-n-frontdoor-n-appgw" source="d5-n-frontdoor" target="d5-n-appgw" archimateRelationship="r-n-frontdoor-n-appgw"/>
@@ -510,9 +509,9 @@
             <bounds x="710" y="516" width="170" height="60"/>
           </child>
         </child>
+        <documentation>Nested: region, spoke network, cluster, node pools, then what runs on each pool.</documentation>
       </element>
       <element xsi:type="archimate:ArchimateDiagramModel" name="Messaging and events" id="v-messaging" viewpoint="technology_usage">
-        <documentation>Service Bus carries orders between services; Event Hubs carries the clickstream to analytics.</documentation>
         <child xsi:type="archimate:DiagramObject" id="d6-ac-order" targetConnections="c6-ts-queue-ac-order" archimateElement="ac-order">
           <bounds x="24" y="24" width="120" height="55"/>
         </child>
@@ -577,10 +576,10 @@
           <content>Queue &quot;orders&quot;: one consumer, sessions off, dead-lettering on.
 Topic &quot;order-events&quot;: one subscription per consumer.</content>
         </child>
+        <documentation>Service Bus carries orders between services; Event Hubs carries the clickstream to analytics.</documentation>
       </element>
     </folder>
     <element xsi:type="archimate:ArchimateDiagramModel" name="Motivation and strategy" id="v-motivation" viewpoint="goal_realization">
-      <documentation>Why the shop moves to AKS, and the constraints it has to meet.</documentation>
       <child xsi:type="archimate:DiagramObject" id="d1-drv-peaks" archimateElement="drv-peaks">
         <bounds x="114" y="24" width="150" height="55"/>
         <sourceConnection xsi:type="archimate:Connection" id="c1-drv-peaks-goal-scale" source="d1-drv-peaks" target="d1-goal-scale" archimateRelationship="r-drv-peaks-goal-scale"/>
@@ -633,6 +632,7 @@ Topic &quot;order-events&quot;: one subscription per consumer.</content>
       <child xsi:type="archimate:DiagramObject" id="d1-loc-weu" targetConnections="c1-con-eu-loc-weu" archimateElement="loc-weu">
         <bounds x="654" y="384" width="170" height="55"/>
       </child>
+      <documentation>Why the shop moves to AKS, and the constraints it has to meet.</documentation>
     </element>
     <element xsi:type="archimate:ArchimateDiagramModel" name="Business context" id="v-business" viewpoint="business_process_cooperation">
       <child xsi:type="archimate:DiagramObject" id="d2-act-customer" archimateElement="act-customer">
@@ -694,7 +694,6 @@ Topic &quot;order-events&quot;: one subscription per consumer.</content>
       </child>
     </element>
     <element xsi:type="archimate:ArchimateDiagramModel" name="Application cooperation" id="v-app" viewpoint="application_cooperation">
-      <documentation>The services, the APIs between them and the data each one owns.</documentation>
       <child xsi:type="archimate:DiagramObject" id="d3-ai-web" targetConnections="c3-ac-storefront-ai-web" archimateElement="ai-web">
         <bounds x="24" y="24" width="120" height="55"/>
       </child>
@@ -758,9 +757,9 @@ Topic &quot;order-events&quot;: one subscription per consumer.</content>
         <bounds x="744" y="444" width="150" height="55"/>
         <sourceConnection xsi:type="archimate:Connection" id="c3-ac-notify-do-ordermsg" source="d3-ac-notify" target="d3-do-ordermsg" archimateRelationship="r-ac-notify-do-ordermsg"/>
       </child>
+      <documentation>The services, the APIs between them and the data each one owns.</documentation>
     </element>
     <element xsi:type="archimate:ArchimateDiagramModel" name="Order flow" id="v-orderflow">
-      <documentation>An order is stored, published once and consumed by two subscribers.</documentation>
       <child xsi:type="archimate:DiagramObject" id="d4-ac-order" archimateElement="ac-order">
         <bounds x="24" y="24" width="120" height="55"/>
         <sourceConnection xsi:type="archimate:Connection" id="c4-ac-order-ap-submit" source="d4-ac-order" target="d4-ap-submit" archimateRelationship="r-ac-order-ap-submit"/>
@@ -804,6 +803,7 @@ Topic &quot;order-events&quot;: one subscription per consumer.</content>
       <child xsi:type="archimate:DiagramObject" id="d4-do-order" targetConnections="c4-ap-ship-do-order" archimateElement="do-order">
         <bounds x="544" y="304" width="120" height="55"/>
       </child>
+      <documentation>An order is stored, published once and consumed by two subscribers.</documentation>
     </element>
     <element xsi:type="archimate:ArchimateDiagramModel" name="Layered overview" id="v-layered" viewpoint="layered">
       <child xsi:type="archimate:Group" id="d7-1" name="Business" textAlignment="1" fillColor="#fffcd7">

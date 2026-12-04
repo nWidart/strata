@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Builds presets/starters/<id>.archimate and its thumbnail <id>.svg from
+# presets/starters/<id>/source.json and the packs (presets/starters/starters.json lists the
+# cards). The builder is the test in crates/strata-core/tests/starters.rs, which also fails when a
+# built starter or thumbnail is stale. Build the packs first when they changed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+STRATA_UPDATE_STARTERS=1 cargo test -p strata-core --test starters built_starters_are_up_to_date
+cargo test -p strata-core --test starters

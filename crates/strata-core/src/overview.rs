@@ -132,7 +132,8 @@ impl Model {
         out
     }
 
-    fn cover(&self, view: &str) -> Option<Cover> {
+    /// The view `view` as a cover: its boxes and lines; `None` when it draws nothing.
+    pub fn cover(&self, view: &str) -> Option<Cover> {
         let data = self.view(view)?;
         if data.nodes.is_empty() {
             return None;
