@@ -179,12 +179,12 @@ fn roundtrip(file: &str, time: bool) -> Result<String, String> {
     let editor = Editor::load(bytes).map_err(|e| format!("{file}: {e}"))?;
     let model = editor.model();
     let open_ms = ms(t);
-    let open_peak = PEAK.load(Ordering::Relaxed) - base;
-    let held = CURRENT.load(Ordering::Relaxed) - base;
+    let open_peak = PEAK.load(Ordering::Relaxed).saturating_sub(base);
+    let held = CURRENT.load(Ordering::Relaxed).saturating_sub(base);
     let t = Instant::now();
     let saved = editor.save();
     let save_ms = ms(t);
-    let total_peak = PEAK.load(Ordering::Relaxed) - base;
+    let total_peak = PEAK.load(Ordering::Relaxed).saturating_sub(base);
 
     if saved != original {
         let at = saved
