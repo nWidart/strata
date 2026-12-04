@@ -603,9 +603,9 @@ export type Command =
   /** The tree's Duplicate: copies of elements and views, named "… (copy)". */
   | { type: 'duplicate'; ids: string[] }
   | { type: 'deleteFromModel'; ids: string[] }
-  /** In its default folder; shown in a view when `place` is given. Named after its
-   *  specialization (as Archi names it), else its type, unless `name` is given. `preset`: a
-   *  pack's kind (its specialization, added on first use, and defaults), not with `profile`. */
+  /** In its default folder; shown in a view when `place` is given. Named `name`, else after its
+   *  specialization `profile` (as Archi names it), else its type. `preset`: a pack's kind (its
+   *  specialization, added on first use, and defaults), not with `profile`; named after its type. */
   | { type: 'createElement'; elementType: ElementTypeName; name?: string; place?: Place; profile?: string; preset?: Preset }
   /** An element as a new object (with connections for its relationships to what the view shows,
    *  unless `connections` is false), a relationship as a connection, a view as a reference. */

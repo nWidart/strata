@@ -195,11 +195,10 @@ pub enum Command {
     DeleteFromModel {
         ids: Vec<String>,
     },
-    /// Create an element of `element_type` in its default folder (named after its
-    /// specialization, else its type, unless `name` is given), and show it in a view when
-    /// `place` is given. With `profile`, it has that specialization (of its type); with
-    /// `preset`, a pack's kind: its specialization, added on first use, and its defaults. All
-    /// in one undo step.
+    /// Create an element of `element_type` in its default folder (named `name`, else after its
+    /// specialization `profile`, else its type), and show it in a view when `place` is given.
+    /// With `profile`, it has that specialization (of its type); with `preset`, a pack's kind:
+    /// its specialization, added on first use, and its defaults. All in one undo step.
     CreateElement {
         element_type: String,
         name: Option<String>,

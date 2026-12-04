@@ -104,8 +104,10 @@ test('a pack kind is created on first use with its defaults, in one step', async
   const text = await xml(page);
   const profile = /<profile name="Function App" id="([^"]+)" imagePath="(images\/[^"]+)" conceptType="Node"\/>/.exec(text);
   expect(profile).not.toBeNull();
-  const element = new RegExp(`<element xsi:type="archimate:Node" name="Function App" id="([^"]+)" profiles="${profile![1]}">`).exec(text);
+  // Named after its type: the label shows the kind once.
+  const element = new RegExp(`<element xsi:type="archimate:Node" name="Node" id="([^"]+)" profiles="${profile![1]}">`).exec(text);
   expect(element).not.toBeNull();
+  await expect(page.locator('.dn-label', { hasText: '«Function App»' })).toHaveText('Node «Function App»');
   expect(text).toContain('<property key="azure.resourceType" value="Microsoft.Web/sites"/>');
   expect(text).toContain('<feature name="labelExpression" value="${name}${if:${specialization}: «${specialization}»}"/>');
   // The dock now offers it among the kinds used last.
