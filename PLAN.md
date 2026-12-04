@@ -1,8 +1,8 @@
 # Plan: strata, an ArchiMate modelling app that reads and writes Archi's `.archimate`
 
 Sections 1 to 5 are the proof-of-concept plan. The PoC is complete (M5) and those sections stay as
-the record of how strata is built. Section 6 is the roadmap, section 7 the plan for Phase 2, section 8 the plan for Phase 3 and
-section 9 the plan for the library.
+the record of how strata is built. Section 6 is the roadmap, section 7 the plan for Phase 2, section 8 the plan for Phase 3,
+section 9 the plan for the library, section 10 the relationship matrix and section 11 the plan for Phase 4.
 From Phase 2 on strata is a product, not a PoC: new work is planned and described as such.
 
 Archi facts marked *(verified)* were checked against `archimatetool/archi` master; *(unverified)*
@@ -528,9 +528,10 @@ Sizes are relative (S/M/L), not dates.
   product. Planned in section 8. coArchi is dropped for now (decision 7 of 2026-12-04).
 - *(Status: on hold until strata shows adoption, share links included (decision 19).)*
 
-**Relationship matrix (next)**
+**Relationship matrix**
 - Elements × elements with the relationships between them, filtered by type, folder and
   relationship type, and editable. Planned in section 10.
+- *(Status: X1 and X2 done; see section 10.)*
 
 **Library (alongside Phase 2)**
 - A library of models in place of the start screen: folders, model cards with thumbnails,
@@ -538,7 +539,7 @@ Sizes are relative (S/M/L), not dates.
 - *(Status: L1 and L2 done; see section 9.)*
 
 **Phase 4 — Archi parity for data exchange**
-- Open Exchange Format import and export, CSV import and export, image export (PNG, SVG, PDF), an HTML report, Sketch and Canvas views, older model versions via a port of `ModelCompatibility`.
+- Open Exchange Format import and export, CSV import and export, image export (PNG, SVG, PDF), an HTML report, Sketch and Canvas views, older model versions via a port of `ModelCompatibility`. Planned in section 11, with XLSX.
 
 **Phase 5 — Analysis parity**
 - Validator (Archi's "hammer" rules), Navigator, Visualiser (the graph around a concept), derived relationships, "model relations" analysis.
@@ -1248,7 +1249,252 @@ Phase 4.
 | A relationship on no view surprises Archi users | It is ordinary in Archi's model tree; the inspector's Analysis lists it, and the tree shows it in Relations |
 | Matrix settings lost when the app's storage is cleared | Only the layout is lost, never model data; saving a matrix in the file is not planned |
 
-## 11. Open questions and risks
+## 11. Phase 4: data exchange
+
+Archi users move models in and out of Archi in five ways: pictures of views for documents and
+slides, CSV for spreadsheets and scripts, the Open Group Exchange Format for other tools, an
+HTML report for readers who do not model, and models older than Archi 4 or drawn on Sketch and
+Canvas views. strata has none of these yet. A user who depends on any one of them keeps Archi
+installed, so each one is a reason not to switch. This phase reaches parity with Archi on all
+five, adds XLSX (Archi's Excel export is a paid plugin; see section 6), and keeps strata's rule:
+the `.archimate` file is the source of truth, and an import changes it only by minimal edits.
+
+The Archi facts below were read in `archimatetool/archi` master (2026-12-05) *(verified)*, with
+the source file named; facts not read in the source are marked *(unverified)*.
+
+**Demo script:** on Archisurance, export the Business Process view as SVG and PNG at 200 %, and
+the PNG matches Archi's export side by side; export the model as CSV, change a name and add an
+element in a spreadsheet, and import the CSV back: one undo step, and the file differs by those
+two changes only; import a CSV with an invalid relationship and get a report of every problem
+before anything changes; export the model to the Exchange Format, which validates against the
+Open Group's XSD, and import it back into a new model that Archi's own import matches byte for
+byte; write the HTML report and open it from the disk; open a model with a Sketch view and a
+Canvas view, and both draw as in Archi and can be edited; open an Archi 3 model and save it as
+a 5.0.0 model that Archi re-saves unchanged.
+
+### What Archi does
+
+- **Image export** (`editor/diagram/actions/ExportAsImageAction.java`, `ImageExportProvider.java`,
+  `com.archimatetool.export.svg`): the active view only. PNG, BMP and JPEG with one option,
+  scale 25–400 %, and a fixed 10 px margin, no transparent background. SVG and PDF (Batik and
+  FOP) with "Set viewBox bounds", "Render text as shapes" (on by default), "Embed fonts" (off)
+  and a text-clipping workaround.
+- **CSV** (`com.archimatetool.csv`): three files, `<prefix>elements.csv`, `relations.csv` and
+  `properties.csv`, always all three. Headers `"ID","Type","Name","Documentation","Specialization"`,
+  `"ID","Type","Name","Documentation","Source","Target","Specialization"` and `"ID","Key","Value"`;
+  the model itself is the first row of `elements.csv` (type `ArchimateModel`). Types are class
+  names (`BusinessActor`, `AssignmentRelationship`). Influence strength, access type, directed
+  and junction type travel as pseudo-properties (`Influence_Strength`, `Access_Type`,
+  `Directed`, `Junction_Type`). Every field quoted, CRLF, no trailing newline, rows sorted by
+  type then name. Options: comma, semicolon or tab; UTF-8, UTF-8 with BOM or the platform
+  encoding; strip newlines; "Excel compatible" (leading zeros and formula characters escaped).
+  Import reads UTF-8, guesses the delimiter, matches by id (a known id updates name,
+  documentation and specialization, an unknown one creates), refuses an invalid relationship
+  ("Invalid relationship"), and merges the result into the open model as one undoable
+  "Import Model" through `com.archimatetool.modelimporter`. It stops at the first error.
+- **Open Exchange Format** (`org.opengroup.archimate.xmlexchange`): namespace
+  `http://www.opengroup.org/xsd/archimate/3.0/`, schema 3.1, bundled XSDs. Export writes
+  elements, relationships, property definitions (`propid-N`), organizations (optional),
+  Dublin Core metadata, one language, ArchiMate views with nodes, connections, absolute bounds
+  and bendpoints, colours and fonts; notes become labels, groups containers. It drops sketch and
+  canvas views, images, gradients, text alignment, specialization images (the specialization
+  name travels as a property) and three viewpoints with no mapping. Ids starting with a digit
+  get `id-`. Import always validates against the XSD, always makes a new model, keeps ids, and
+  does not check relationship rules (`XMLModelImporter.java`).
+- **HTML report** (`com.archimatetool.reports`): a folder: `index.html` with the model tree, an
+  element page and a view page per concept and view, view PNGs with clickable image maps, tabs
+  for documentation, properties and analysis, a tree filter, and an SQL query tab (alasql). It
+  uses StringTemplate, jQuery and Bootstrap 3, all bundled, so it opens from the disk
+  *(unverified: no remote dependency was found)*. The Jasper report (HTML, PDF, DOCX, PPTX,
+  RTF, ODT) is out of scope.
+- **Sketch views** (`archimate:SketchModel`): Actor, Sticky (8 colours, holds children), Group
+  and four line kinds (`type` bitmask on `sourceConnection`); a background (none, brown paper,
+  cork). **Canvas views** (namespace `canvas`, `com.archimatetool.canvas/model/canvas.ecore`):
+  Block, Sticky (with notes), Image and connections, objects that can be locked, a hint title and
+  content, and canvas templates (`.archicanvas`).
+- **Older models** (`editor/model/compatibility/`, `model/util/ConverterExtendedMetadata.java`):
+  Archi writes `version="5.0.0"`. At parse time it renames ArchiMate 2 types (`UsedByRelationship`
+  to Serving, `Network` to Communication Network, `AndJunction` to Junction and others); then
+  handlers run by version: default sizes (< 3.0.0), ArchiMate 2 to 3 folders (< 4.0.0), group text
+  alignment (< 4.4.0), outline opacity (4.0.1 and 4.4.0), and the swapped default and alternate
+  figures of 13 element types (< 5.0.0, `Archimate32Handler`).
+
+### Design
+
+- **Exchange lives in the core.** Every format is read and written by `strata-core`, so the
+  browser, the desktop app and the CLI share one implementation, and Rust tests and the Archi
+  oracle check it. The web app only picks files and shows reports. Image export is the
+  exception: it draws with the web app's notation (below).
+- **Imports are edits, and every import reports before it changes anything.** An import into
+  the open model (CSV, XLSX, another `.archimate` model) is planned in full first: the core
+  returns what it would add, update and refuse, every problem at once, not the first. The user
+  reviews the report and applies it, or cancels; applied, it is one undo step of ordinary
+  commands, so the file changes only where the import changed something, and nothing else is
+  reformatted. This is the "validation report that must be acknowledged" of section 6. An
+  invalid relationship is refused as Archi refuses it.
+- **An import that makes a new model writes it in Archi's form.** The Exchange Format import
+  builds a new `.archimate` the way `template::empty_model` builds a new model, element by
+  element in Archi's order and formatting, so the oracle can compare it with Archi's own import
+  byte for byte.
+- **Exports match Archi's bytes where Archi has a format.** CSV and the Exchange Format follow
+  Archi's writers exactly (quoting, order, line endings, ids), so a script or a diff that works
+  on Archi's output works on strata's. The oracle runs Archi's CLI exports (`csv.export`,
+  `xmlexchange.export`) on the same models and compares.
+- **Where it is in the app:** ⌘K and the desktop's File menu get Export… and Import…. How
+  export and import look and behave is designed in E0 before any of it is built; the proposal
+  to start E0 from is below. Every format offers Archi's options with Archi's defaults. The browser
+  downloads a file (a ZIP when there are several, written by `archive.rs`); the desktop asks
+  where to save. The CLI gets `strata export <file> --format csv|xlsx|oef|html|svg|png` and
+  `strata import`, for scripts and CI.
+- **Export and import UI (proposal for E0):**
+  - **A modal dialog with a live preview, not a side panel.** Export is a task done once and
+    left: it needs the full window for a preview at the chosen size, and it must not take the
+    inspector's place or stay open while the user edits. One dialog, Export, for every format:
+    the format on the left (Image: SVG, PNG, PDF; Data: CSV, XLSX, Open Exchange Format;
+    Report: HTML), that format's settings in the middle, and on the right a preview (the
+    image at its scale, the first rows of each CSV file, the report's first page) with the
+    output's size and file names. Nothing is written until Export.
+  - **What it exports** heads the dialog: the active view, the selection, every view (images, as
+    a ZIP or a folder), or the whole model (data and report). The dialog opens on what fits the
+    focus: a view tab offers the view, the library or the tree offers the model.
+  - **Settings are remembered** per model and per format, and ⌘K "Export again" (⇧⌘E) repeats
+    the last export with no dialog, for the edit-export-paste loop of documents and slides.
+    Copy as image (⇧⌘C) puts a PNG on the clipboard with the last image settings.
+  - **Import is a second dialog** in two steps: pick the file or files (or drop them on the
+    window), then the report: counts of what is added, updated and refused, the rows grouped by
+    problem, each one linked to its line in the file and to the concept it touches. Import is
+    disabled while any problem is unresolved, unless the format allows keeping it (Exchange).
+  - **Keyboard and states:** every setting reachable by keyboard; the preview updates as
+    settings change without blocking typing; long exports show progress in the dialog and can
+    be cancelled; an error says which object or row failed.
+- **Image export (SVG, PNG, PDF):** a view is drawn to a standalone SVG by the same shapes,
+  glyphs and colours as the canvas (`figures.tsx`, `shapes.tsx`, `archimateIcons.tsx`), with
+  labels laid out into `<text>` lines by measuring with the canvas's font, since the canvas's
+  HTML labels cannot go into an SVG file. Options: scale, margin (Archi's 10 px), transparent
+  or white background, the selection only or the whole view, and Paper colours or the theme's.
+  PNG draws that SVG into an `OffscreenCanvas`. PDF: the SVG converted to vector PDF; the
+  library is chosen in E4 (see the risks). Text stays text (searchable, smaller), unlike Archi's
+  default of text as shapes. Copy as image (PNG and SVG on the clipboard) comes free.
+- **CSV and XLSX:** CSV is Archi's three files and options exactly. XLSX holds the same three
+  tables as three sheets of one workbook, written and read by the core (a ZIP of SpreadsheetML,
+  no new dependency), with Excel's own types instead of Archi's "Excel compatible" escaping.
+  Import takes Archi's CSV files (any one of the three picks the others by prefix) or the
+  workbook. The relationship matrix exports its grid as CSV and XLSX (section 10).
+- **Open Exchange Format:** export with Archi's options (organizations, language, Dublin Core
+  metadata, validation); import into a new model. strata does not ship an XSD validator; the
+  core checks what the importer relies on and reports it, and Rust tests validate the exports
+  against the bundled XSDs with `xmllint` *(test-time only; the XSDs are the Open Group's and
+  their licence must be checked before they are committed)*. Unlike Archi, the import reports
+  relationships the rules forbid; they are kept, flagged in Problems, because refusing them
+  would lose another tool's model.
+- **HTML report:** one self-contained `index.html` (data, SVG views and a small script inlined),
+  rather than Archi's folder of pages: it can be mailed, opened from the disk or put on any web
+  server, and it needs no library. Content follows Archi's: the model tree, a page per concept
+  and view with documentation (Markdown rendered, as Archi does), properties and relationships,
+  views drawn as SVG where every element and view reference is a link, and a search over names.
+  Archi's SQL query tab is left out. The views come from the image exporter, so the report is
+  built in the web app (and the desktop), not in the CLI, until the drawing moves out of React.
+- **Sketch and Canvas views:** drawn and edited like ArchiMate views, with their own docks:
+  Sketch's Actor, Sticky in Archi's 8 colours, Group and the four line kinds, and its
+  background; Canvas's Block, Sticky with notes, Image, lines, locking and the hint. New sketch
+  and canvas views from the tree and ⌘K. Canvas templates are not ported. Today strata lists
+  these views as not supported and keeps them byte for byte; that stays true for everything
+  this does not edit.
+- **Older models:** strata opens 4.0.0 and later today and refuses older files. Two parts:
+  - **4.x files (4.0.0 to 4.9):** drawn as Archi draws them after its handlers (the swapped
+    figures before 5.0.0, group text alignment before 4.4.0, outline opacity in 4.0.1 and 4.4.0)
+    *(to check: strata draws 4.x figures as 5.0.0 ones today)*. The file is not rewritten on
+    open; an edit that depends on the version (setting a figure) writes the value the file's
+    version means.
+  - **ArchiMate 2 files (before 4.0.0):** opened through a conversion, a port of Archi's
+    renames and handlers done as core commands, so the converted model differs from the file
+    only where Archi's conversion changes it. It opens as a new, unsaved model ("Converted from
+    Archi 3"), never written over the original; the oracle compares it with Archi's conversion.
+
+### Milestones
+
+**E0 — Design export and import (S)**
+- The interaction and visual design of the Export and Import dialogs before any format is
+  built: the panel-or-dialog decision, the layout of format, settings and preview, what each
+  format's settings are (Archi's options, which ones strata adds or drops, and their defaults),
+  remembered settings and "Export again", the import report, and the empty, progress, error
+  and cancelled states, for both the browser and the desktop.
+- Delivered as an interactive mockup (HTML, in strata's design tokens, both themes) with every
+  format's settings and the import report on Archisurance's real data, plus the settings table
+  per format written into this section.
+- *Accepted when:* you approve the mockup and the settings table; the decisions are recorded
+  here; E1 to E4 refer to it instead of designing their own dialogs.
+
+**E1 — Image export (M)**
+- The Export dialog from E0, with the image formats; the standalone SVG drawing of a view; SVG
+  and PNG export with scale, margin, background and selection; copy as image; export again; ⌘K and the desktop menu; `strata export --format svg|png` waits for
+  the drawing to leave React and is not part of E1.
+- *Accepted when:* every view of Archisurance and the notation sheet export to SVG and PNG; the
+  PNGs match Archi's exports side by side in both Paper and theme colours (a screenshot test per
+  figure kind); an exported SVG opens in a browser, Inkscape and PowerPoint with its text as text;
+  the 20 MB synthetic model's largest view exports in under 2 s.
+
+**E2 — CSV and XLSX (M)**
+- Export with Archi's options; import into the open model with the report and one undo step;
+  XLSX both ways; the matrix's grid as CSV and XLSX; `strata export|import --format csv|xlsx`.
+- *Accepted when:* strata's CSV export of Archisurance and of the fixtures equals Archi's
+  `csv.export` byte for byte for every option; Archi's CSV test files (`tests/com.archimatetool.
+  csv.tests/testdata`) import as Archi imports them; an import then undo gives the original bytes;
+  an import changes only the lines of what it changed in `git diff`; a CSV with an invalid
+  relationship, an unknown type and a missing id reports all three and changes nothing; Archi
+  re-saves an imported model unchanged (oracle).
+
+**E3 — Open Exchange Format (M)**
+- Export with organizations, language, metadata and validation; import into a new model, with
+  the report; `strata export|import --format oef`.
+- *Accepted when:* strata's export of Archisurance equals Archi's `xmlexchange.export` byte for
+  byte and validates against the XSD; Archi's exchange test files import into the same model
+  Archi's import makes, byte for byte (oracle); export then import keeps every concept, property,
+  folder and view Archi's round trip keeps.
+
+**E4 — PDF and the HTML report (M)**
+- PDF export of a view; the single-file HTML report from ⌘K and the desktop menu.
+- *Accepted when:* a view's PDF has selectable text and matches its SVG; the report of
+  Archisurance opens from the disk with no network, every element and view has its page, every
+  view's elements link to their pages, and search finds by name (Playwright on the written
+  file); the 20 MB model's report is written in under 10 s and opens in under 3 s.
+
+**E5 — Sketch and Canvas views (M)**
+- Drawing every sketch and canvas object and line; the two docks; editing (move, resize, text,
+  colours, lines, lock, hint); new sketch and canvas views.
+- *Accepted when:* a fixture with every sketch and canvas object, written by Archi, draws as in
+  Archi side by side in both themes; each new command, then undo, gives the original bytes;
+  Archi re-saves a model edited this way unchanged (oracle); the notation sheet shows them.
+
+**E6 — Older models (S)**
+- 4.x drawn as Archi draws it; the ArchiMate 2 conversion as a new, unsaved model.
+- *Accepted when:* Archi's `compatibility_test1-3` and older fixtures open; each converted model
+  equals what Archi saves after opening the same file (oracle), and a 4.x model draws its swapped
+  figures as Archi does (screenshot against Archi).
+
+**E7 — Import an Archi model (S, optional)**
+- Archi's "Import model" (`com.archimatetool.modelimporter`): another `.archimate` merged into
+  the open one by id, with "update existing objects", as one undo step with the report. It is
+  what E2's import is built on, so it is cheap once E2 is done; it is in the roadmap only if you
+  want it.
+
+Order: E0 first (one design for every format), then E1 (smallest, most asked for, and the drawing E4 needs), then E2 and E3 (the data
+formats, sharing the import report), then E4, E5 and E6. Each milestone is its own branch and
+pull request.
+
+### Risks and questions
+
+| Risk or question | Plan |
+|---|---|
+| PDF needs a library or the platform: the browser's print gives a page, not a view-sized PDF, and Tauri's print is *(unverified)* | Decide in E4: a pinned vector library (for example `svg2pdf.js` with `jsPDF`, MIT) or a small PDF writer in the core for the shapes strata draws |
+| Text measured in the web app differs from Archi's SWT layout, so labels wrap differently | Same font and size as the canvas; screenshot tests against Archi per figure; an exact match is not a goal, readable labels are |
+| Archi's exchange XSDs may not be redistributable | Check the Open Group's licence before committing them; otherwise the tests download them, and only CI validates |
+| A large CSV import (thousands of rows) as one transaction | The core plans it without the UI; the performance gate is 10,000 rows in under 1 s |
+| Archi refuses imports with invalid relationships; another tool's Exchange file often has some | CSV refuses as Archi does; the Exchange import keeps them and flags them in Problems (above) |
+| The HTML report as one file grows large for big models | Measure in E4 on the 20 MB model; fall back to a folder with one data file if it is over 50 MB |
+| A 4.x model edited in strata keeps its old version | It stays a valid 4.x file that Archi upgrades on its next save; strata never upgrades the version silently |
+
+## 12. Open questions and risks
 
 Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3 have their own in sections 7 and 8.
 
