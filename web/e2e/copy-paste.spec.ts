@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { canvasNodes, expect, fileText, fixture, mod, node, openSample, openView, test } from './helpers';
+import { expect, fileText, fixture, mod, node, openSample, openView, test } from './helpers';
 
 // Copy, cut, paste and duplicate, ported from Archi's CopySnapshot, PasteAction and
 // DuplicateCommandHandler: a paste into a view that already shows the copied concepts copies
@@ -10,7 +10,7 @@ const ARCHISURANCE = new TextDecoder().decode(new Uint8Array(fixture('archi/Arch
 
 interface Pasted { id: string; concept: string | null; name: string; x: number; y: number }
 
-/** The objects of the active view, by id. */
+/** The objects of the active view, from the model (the canvas renders only those in sight). */
 const objects = (page: Page) =>
   page.evaluate(() => {
     const s = window.__strata;
@@ -27,11 +27,11 @@ async function pasted(page: Page): Promise<Pasted[]> {
 test('copy and paste into the same view copies the concepts, 10 px further each time', async ({ page }) => {
   await openSample(page);
   await openView(page, 'Actor Cooperation view');
-  const before = await canvasNodes(page).count();
+  const before = (await objects(page)).length;
   await node(page, '4196').click();
   await page.keyboard.press(`${mod}+c`);
   await page.keyboard.press(`${mod}+v`);
-  await expect(canvasNodes(page)).toHaveCount(before + 1);
+  await expect.poll(async () => (await objects(page)).length).toBe(before + 1);
   const [first] = await pasted(page);
   expect(first).toMatchObject({ name: 'Intermediary (copy)', x: 860, y: 84 });
   expect(first.concept).not.toBe('507');
@@ -43,7 +43,7 @@ test('copy and paste into the same view copies the concepts, 10 px further each 
   await page.keyboard.press(`${mod}+z`);
   await page.keyboard.press(`${mod}+z`);
   expect(await fileText(page)).toBe(ARCHISURANCE);
-  await expect(canvasNodes(page)).toHaveCount(before);
+  await expect.poll(async () => (await objects(page)).length).toBe(before);
 });
 
 test('a paste into another view shows the same concepts, where the canvas was pressed', async ({ page }) => {
@@ -75,11 +75,11 @@ test('a paste into another view shows the same concepts, where the canvas was pr
 test('cut removes the objects from the view and a paste brings them back', async ({ page }) => {
   await openSample(page);
   await openView(page, 'Actor Cooperation view');
-  const before = await canvasNodes(page).count();
+  const before = (await objects(page)).length;
   await node(page, '4196').click();
   await page.keyboard.press(`${mod}+x`);
   await expect(node(page, '4196')).toHaveCount(0);
-  await expect(canvasNodes(page)).toHaveCount(before - 1);
+  await expect.poll(async () => (await objects(page)).length).toBe(before - 1);
   // Intermediary is still in the model, and no longer in the view: the paste shows it again.
   await page.keyboard.press(`${mod}+v`);
   const [p] = await pasted(page);
