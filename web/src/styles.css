@@ -195,11 +195,13 @@ button { font: inherit; cursor: pointer; }
 /* ---- Elements in box form ---- */
 .am-node {
   --tint: var(--layer-tint);
-  --node-fill: color-mix(in srgb, var(--layer) var(--tint), var(--layer-fill-base));
+  /* Fill opacity (`alpha`) and line opacity (`lineAlpha`) mix the colours with transparency. */
+  --node-fill: color-mix(in srgb, color-mix(in srgb, var(--layer) var(--tint), var(--layer-fill-base)) var(--fill-alpha, 100%), transparent);
   --node-border: color-mix(in srgb, var(--layer) var(--layer-border), var(--layer-fill-base));
+  --node-stroke: color-mix(in srgb, var(--node-border) var(--line-alpha, 100%), transparent);
   position: relative; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden;
   padding: 18px 8px 3px; text-align: center; font: 500 12px/15px var(--sans); color: var(--text-primary);
-  background: var(--node-fill); border: 1px solid var(--node-border); border-radius: 2px;
+  background: var(--node-fill); border: var(--line-width, 1px) solid var(--node-stroke); border-radius: 2px;
 }
 .am-node[data-layer='business'] { --tint: var(--layer-tint-business); }
 .am-node[data-layer='strategy'] { --tint: var(--layer-tint-strategy); }
@@ -208,7 +210,7 @@ button { font: inherit; cursor: pointer; }
 /* Cut corners: the border colour clipped to an octagon, the fill one pixel inside it (the inner cut
    is 10 - (2 - √2) px so the diagonal edges are as thick as the straight ones). */
 .am-node.aspect-motivation {
-  border: 0; background: var(--node-border);
+  border: 0; background: var(--node-stroke);
   clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
 }
 .am-node.aspect-motivation::before {
@@ -225,13 +227,15 @@ button { font: inherit; cursor: pointer; }
 .am-node.alt-figure, .am-node.alt-figure.aspect-motivation { background: none; border: 0; border-radius: 0; clip-path: none; overflow: visible; }
 .am-node.alt-figure { --node-shade: color-mix(in oklab, var(--node-fill) 72%, var(--node-border)); }
 .am-node.alt-figure::before { content: none; }
-.am-figure { position: absolute; inset: 0; overflow: hidden; pointer-events: none; stroke-width: 1; stroke-linejoin: miter; }
-.am-figure .fig-body { fill: var(--node-fill); stroke: var(--node-border); }
-.am-figure .fig-fill { fill: var(--node-fill); stroke: none; }
-.am-figure .fig-line { fill: none; stroke: var(--node-border); }
-.am-figure .fig-dark { fill: var(--node-shade); stroke: var(--node-border); }
+/* Line width, line opacity and Archi's gradient (an SVG gradient in --fig-fill) apply here as
+   on the box. */
+.am-figure { position: absolute; inset: 0; overflow: hidden; pointer-events: none; stroke-width: var(--line-width, 1px); stroke-linejoin: miter; }
+.am-figure .fig-body { fill: var(--fig-fill, var(--node-fill)); stroke: var(--node-stroke); }
+.am-figure .fig-fill { fill: var(--fig-fill, var(--node-fill)); stroke: none; }
+.am-figure .fig-line { fill: none; stroke: var(--node-stroke); }
+.am-figure .fig-dark { fill: var(--node-shade); stroke: var(--node-stroke); }
 .am-figure .fig-shade { fill: var(--node-shade); stroke: none; }
-.am-figure .fig-ink { fill: var(--node-border); stroke: none; }
+.am-figure .fig-ink { fill: var(--node-stroke); stroke: none; }
 .am-node.alt-figure .alt-label { position: absolute; inset: 0; display: block; text-align: center; font: 500 12px/15px var(--sans); }
 /* Previews of the two forms (notation sheet, inspector): pictures, not controls. */
 .figure-preview { position: relative; flex: none; pointer-events: none; }
@@ -611,6 +615,28 @@ body.resizing * { pointer-events: none; }
 }
 .insp-figure-option:hover { border-color: var(--border-strong); }
 .insp-figure-option.on { background: var(--surface-elevated); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* Appearance: Archi's Fill, Line, Font and Text sections, one row per setting. */
+.insp-style { display: flex; flex-direction: column; gap: 6px; }
+.insp-style-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; min-height: 28px; font-size: 12.5px; }
+.insp-style-controls { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.insp-section .insp-style .btn.small { margin-top: 0; height: 24px; padding: 0 8px; }
+.insp-colour { width: 34px; height: 24px; padding: 2px; border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--surface-sunken); cursor: pointer; }
+.insp-colour:disabled { opacity: 0.45; cursor: default; }
+.insp-colour::-webkit-color-swatch-wrapper { padding: 0; }
+.insp-colour::-webkit-color-swatch { border: 0; border-radius: 4px; }
+.insp-select, .insp-number, .insp-font-name {
+  height: 24px; font: inherit; font-size: 12.5px; color: var(--text-primary); background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle); border-radius: 6px; padding: 0 6px;
+}
+.insp-number { width: 64px; font-variant-numeric: tabular-nums; }
+.insp-number.small { width: 48px; }
+.insp-font-name { flex: 1 1 100%; min-width: 0; }
+.insp-font { row-gap: 6px; padding: 2px 0; }
+.insp-select:focus-visible, .insp-number:focus-visible, .insp-font-name:focus-visible, .insp-colour:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.icon-btn.insp-toggle { width: 24px; height: 24px; font-size: 12.5px; color: var(--text-secondary); }
+.icon-btn.insp-toggle.on { background: var(--surface-elevated); color: var(--text-primary); box-shadow: 0 0 0 1px var(--border-strong); }
+.insp-check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.insp-style .segmented button { padding: 0 8px; font-size: 12px; }
 .insp-sub { margin: 2px 0 2px; font-size: 11.5px; color: var(--text-tertiary); }
 .insp-rel-group + .insp-rel-group { margin-top: 8px; }
 .insp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -748,6 +774,18 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
   --node-border: color-mix(in oklab, var(--fill) var(--explicit-border-mix), var(--explicit-border-base));
 }
 .dn.am-node[data-line], .dn[data-line] { --node-border: color-mix(in oklab, var(--line) var(--explicit-stroke-mix), var(--border-strong)); }
+/* Archi's gradient (`gradient` 0–3): the fill at one side fading to white (the dark base in dark
+   theme) 15% beyond the other, at the fill's opacity. */
+.dn { --gradient-end: color-mix(in srgb, var(--explicit-base) var(--fill-alpha, 100%), transparent); }
+.dn[data-gradient='top'] { --gradient-dir: to bottom; }
+.dn[data-gradient='left'] { --gradient-dir: to right; }
+.dn[data-gradient='right'] { --gradient-dir: to left; }
+.dn[data-gradient='bottom'] { --gradient-dir: to top; }
+.dn.am-node[data-gradient]:not(.alt-figure):not(.aspect-motivation), .dn.am-node.aspect-motivation[data-gradient]:not(.alt-figure)::before {
+  background: linear-gradient(var(--gradient-dir), var(--node-fill), var(--gradient-end) 115%);
+}
+.dn.am-node.aspect-motivation::before { inset: var(--line-width, 1px); }
+.dn-note[data-gradient]::before { background: linear-gradient(var(--gradient-dir), var(--n-fill), var(--gradient-end) 115%); }
 
 /* Group: a frame with its name in a tab (explicit fills shown faintly in dark theme). */
 .dn.am-group { overflow: visible; }

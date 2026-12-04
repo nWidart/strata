@@ -1,7 +1,10 @@
-//! Diagram commands: move and resize objects, move them into and out of others, choose their figure, edit connections'
-//! bendpoints, remove objects and connections from a view.
+//! Diagram commands: move and resize objects, move them into and out of others, choose their
+//! figure and appearance, edit connections' bendpoints, remove objects and connections from a
+//! view.
 
 use std::collections::BTreeSet;
+
+use serde::Deserialize;
 
 use super::{
     BoundsChange, CommandError, NestedRelationship, Placement, Tx, create, display_name,
@@ -9,7 +12,7 @@ use super::{
 };
 use crate::geometry::{self, Point};
 use crate::metamodel::RelationshipType;
-use crate::model::RefKind;
+use crate::model::{RefKind, ViewKind};
 use crate::nesting;
 use crate::schema;
 use crate::xml::NodeId;
@@ -262,6 +265,292 @@ pub fn set_figure(tx: &mut Tx, ids: &[String], figure: i32) -> Result<(), Comman
     };
     tx.label(label);
     Ok(())
+}
+
+/// One appearance setting of diagram objects or connections (`StyleEdit` in
+/// `web/src/model.ts`), as Archi's Properties view edits it. `None` is "Default": the attribute
+/// or feature is removed, as EMF drops a value equal to its default.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "key", content = "value", rename_all = "camelCase")]
+pub enum StyleEdit {
+    /// `fillColor`, `#rrggbb` (Archi's `FillColorCommand`).
+    FillColor(Option<String>),
+    /// `alpha`, the fill opacity 0–255 (default 255, `DiagramModelObjectAlphaCommand`).
+    Alpha(Option<i32>),
+    /// `lineColor`, `#rrggbb` (`LineColorCommand`). An object draws it only when it does not
+    /// derive its line colour from its fill.
+    LineColor(Option<String>),
+    /// The `lineAlpha` feature, the line opacity 0–255 (default 255).
+    LineAlpha(Option<i32>),
+    /// `lineWidth`, 1–3 (default 1, Archi's Line Width combo).
+    LineWidth(Option<i32>),
+    /// The `deriveElementLineColor` feature: an object's line is a darker shade of its fill
+    /// (default true).
+    DeriveLineColor(Option<bool>),
+    /// `font`, an SWT `FontData` string (`1|Arial|9.0|1|`).
+    Font(Option<String>),
+    /// `fontColor`, `#rrggbb`.
+    FontColor(Option<String>),
+    /// `textAlignment`: 1 left, 2 centre (default), 4 right.
+    TextAlignment(Option<i32>),
+    /// `textPosition`. Objects: 0 top (default), 1 centre, 2 bottom. Connections: 0 source,
+    /// 1 middle, 2 target.
+    TextPosition(Option<i32>),
+    /// The `gradient` feature: -1 none (default), 0 top, 1 left, 2 right, 3 bottom.
+    Gradient(Option<i32>),
+}
+
+/// What a diagram part offers in Archi's Properties view, after its `IObjectUIProvider`:
+/// a junction only fill and line, an image only opacity and line width, a connection only
+/// line, font and text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Styled {
+    Object,
+    Junction,
+    Image,
+    Connection,
+}
+
+impl StyleEdit {
+    /// Words for the undo label: "Change the fill colour of …".
+    fn noun(&self) -> &'static str {
+        match self {
+            StyleEdit::FillColor(_) => "fill colour",
+            StyleEdit::Alpha(_) => "opacity",
+            StyleEdit::LineColor(_) => "line colour",
+            StyleEdit::LineAlpha(_) => "line opacity",
+            StyleEdit::LineWidth(_) => "line width",
+            StyleEdit::DeriveLineColor(_) => "line colour",
+            StyleEdit::Font(_) => "font",
+            StyleEdit::FontColor(_) => "font colour",
+            StyleEdit::TextAlignment(_) => "text alignment",
+            StyleEdit::TextPosition(_) => "text position",
+            StyleEdit::Gradient(_) => "gradient",
+        }
+    }
+
+    fn applies_to(&self, part: Styled) -> bool {
+        use StyleEdit::*;
+        match part {
+            Styled::Object => true,
+            Styled::Junction => matches!(
+                self,
+                FillColor(_)
+                    | Alpha(_)
+                    | LineColor(_)
+                    | LineAlpha(_)
+                    | LineWidth(_)
+                    | DeriveLineColor(_)
+            ),
+            Styled::Image => matches!(self, Alpha(_) | LineAlpha(_) | LineWidth(_)),
+            Styled::Connection => matches!(
+                self,
+                LineColor(_)
+                    | LineWidth(_)
+                    | Font(_)
+                    | FontColor(_)
+                    | TextAlignment(_)
+                    | TextPosition(_)
+            ),
+        }
+    }
+}
+
+/// `#rrggbb` in lower case, as Archi's `ColorFactory.convertRGBToString` writes it.
+fn colour(value: &Option<String>) -> Result<Option<String>, CommandError> {
+    let Some(v) = value else { return Ok(None) };
+    let hex = v.strip_prefix('#').unwrap_or("");
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return refuse(format!("{v} is not a colour: use #rrggbb"));
+    }
+    Ok(Some(format!("#{}", hex.to_ascii_lowercase())))
+}
+
+fn ranged(
+    value: Option<i32>,
+    ok: impl Fn(i32) -> bool,
+    what: &str,
+) -> Result<Option<String>, CommandError> {
+    match value {
+        None => Ok(None),
+        Some(v) if ok(v) => Ok(Some(v.to_string())),
+        Some(v) => refuse(format!("{v} is not a {what}")),
+    }
+}
+
+/// An SWT `FontData` string: `1|name|height|style|` and optional platform data, which SWT's
+/// `FontData(String)` accepts.
+fn font(value: &Option<String>) -> Result<Option<String>, CommandError> {
+    let Some(v) = value else { return Ok(None) };
+    let parts: Vec<&str> = v.split('|').collect();
+    let valid = parts.len() >= 5
+        && parts[0] == "1"
+        && !parts[1].trim().is_empty()
+        && parts[2]
+            .parse::<f32>()
+            .is_ok_and(|h| h > 0.0 && h.is_finite())
+        && parts[3].parse::<u8>().is_ok_and(|s| s <= 3);
+    if !valid {
+        return refuse(format!("{v} is not a font: use 1|name|size|style|"));
+    }
+    Ok(Some(v.clone()))
+}
+
+/// Sets one appearance setting of diagram objects and connections, as Archi's Fill, Line, Font
+/// and Text sections do: every one is changed in one step, a value equal to Archi's default
+/// is removed. Attributes go through [`Tx::put_attr`]; `lineAlpha`, `gradient` and
+/// `deriveElementLineColor` are features (`<feature name=… value=…/>`), written as
+/// `FeaturesEList.putString` writes them. Refused when one of them does not take it.
+pub fn set_style(tx: &mut Tx, ids: &[String], edit: &StyleEdit) -> Result<(), CommandError> {
+    if ids.is_empty() {
+        return refuse("nothing to change");
+    }
+    let mut nodes = Vec::with_capacity(ids.len());
+    for id in ids {
+        let node = node_of(tx.m, id)?;
+        let doc = tx.doc();
+        let in_archimate_view = |view: NodeId| tx.m.view_kind(view) == Some(ViewKind::Archimate);
+        let part = match doc.name(node) {
+            "child" if tx.m.object(node).is_some_and(|o| in_archimate_view(o.view)) => {
+                match tx.m.type_name(node) {
+                    Some("DiagramModelImage") => Styled::Image,
+                    Some("DiagramObject")
+                        if tx
+                            .m
+                            .object(node)
+                            .and_then(|o| o.target)
+                            .and_then(|e| tx.m.element(e))
+                            .is_some_and(|e| e.ty.name == "Junction") =>
+                    {
+                        Styled::Junction
+                    }
+                    Some("DiagramObject" | "Group" | "Note" | "DiagramModelReference") => {
+                        Styled::Object
+                    }
+                    _ => return refuse(format!("{id} has no appearance to change")),
+                }
+            }
+            "sourceConnection"
+                if tx
+                    .m
+                    .connection(node)
+                    .is_some_and(|c| in_archimate_view(c.view)) =>
+            {
+                Styled::Connection
+            }
+            _ => return refuse(format!("{id} is not in an ArchiMate view")),
+        };
+        if !edit.applies_to(part) {
+            return refuse(format!(
+                "{} has no {}",
+                display_name(tx.m, node),
+                edit.noun()
+            ));
+        }
+        nodes.push(node);
+    }
+    // The attribute or feature, and the value to write (`None`: the default).
+    let (attr, feature, value) = match edit {
+        StyleEdit::FillColor(v) => ("fillColor", None, colour(v)?),
+        StyleEdit::LineColor(v) => ("lineColor", None, colour(v)?),
+        StyleEdit::FontColor(v) => ("fontColor", None, colour(v)?),
+        StyleEdit::Alpha(v) => (
+            "alpha",
+            None,
+            ranged(*v, |v| (0..=255).contains(&v), "opacity (0–255)")?,
+        ),
+        StyleEdit::LineWidth(v) => (
+            "lineWidth",
+            None,
+            ranged(*v, |v| [1, 2, 3].contains(&v), "line width (1–3)")?,
+        ),
+        StyleEdit::Font(v) => ("font", None, font(v)?),
+        StyleEdit::TextAlignment(v) => (
+            "textAlignment",
+            None,
+            ranged(
+                *v,
+                |v| [1, 2, 4].contains(&v),
+                "text alignment (1 left, 2 centre, 4 right)",
+            )?,
+        ),
+        StyleEdit::TextPosition(v) => (
+            "textPosition",
+            None,
+            ranged(*v, |v| [0, 1, 2].contains(&v), "text position (0–2)")?,
+        ),
+        StyleEdit::LineAlpha(v) => (
+            "lineAlpha",
+            Some("255"),
+            ranged(*v, |v| (0..=255).contains(&v), "line opacity (0–255)")?,
+        ),
+        StyleEdit::Gradient(v) => (
+            "gradient",
+            Some("-1"),
+            ranged(
+                *v,
+                |v| [-1, 0, 1, 2, 3].contains(&v),
+                "gradient (-1 none, 0 top, 1 left, 2 right, 3 bottom)",
+            )?,
+        ),
+        StyleEdit::DeriveLineColor(v) => (
+            "deriveElementLineColor",
+            Some("true"),
+            v.map(|b| b.to_string()),
+        ),
+    };
+    for &node in &nodes {
+        match feature {
+            None => tx.put_attr(node, attr, value.as_deref())?,
+            Some(default) => put_feature(tx, node, attr, value.as_deref(), default)?,
+        }
+    }
+    let label = match nodes.as_slice() {
+        [one] => format!(
+            "Change the {} of {}",
+            edit.noun(),
+            label_name(tx.m, *one, false)
+        ),
+        many => {
+            let all_connections = many.iter().all(|&n| tx.doc().name(n) == "sourceConnection");
+            let what = if all_connections {
+                plural(many.len(), "connection", "connections")
+            } else {
+                plural(many.len(), "object", "objects")
+            };
+            format!("Change the {} of {what}", edit.noun())
+        }
+    };
+    tx.label(label);
+    Ok(())
+}
+
+/// Sets a feature of a diagram object as Archi's `FeaturesEList.putString` does: a value equal
+/// to `default` (or `None`) removes the `<feature>`; a new one goes after the object's other
+/// features; an existing one keeps its place and changes its `value`.
+fn put_feature(
+    tx: &mut Tx,
+    node: NodeId,
+    name: &str,
+    value: Option<&str>,
+    default: &str,
+) -> Result<(), CommandError> {
+    let doc = tx.doc();
+    let existing = doc
+        .elements(node)
+        .find(|&f| doc.name(f) == "feature" && doc.attr(f, "name").as_deref() == Some(name));
+    match (existing, value.filter(|&v| v != default)) {
+        (Some(f), None) => tx.detach(f),
+        (None, None) => Ok(()),
+        (Some(f), Some(v)) => tx.put_attr(f, "value", Some(v)),
+        (None, Some(v)) => {
+            let before = schema::class_of(doc, node)
+                .and_then(|c| schema::child_before(doc, node, c, "feature"));
+            // Names are constants and values numbers or booleans: nothing to escape.
+            let xml = format!("<feature name=\"{name}\" value=\"{v}\"/>");
+            tx.insert_xml(node, before, &xml).map(|_| ())
+        }
+    }
 }
 
 /// A connection by id, with its bendpoints in file order.

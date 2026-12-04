@@ -144,10 +144,34 @@ export interface Style {
   textAlignment?: number;
   /** Objects: 0 top (default), 1 centre, 2 bottom. Connections: 0 source, 1 middle (default), 2 target. */
   textPosition?: number;
+  /** The `lineAlpha` feature: line opacity 0–255 (default 255). */
+  lineAlpha?: number;
+  /** The `deriveElementLineColor` feature: the line is a darker shade of the fill and
+   *  `lineColor` is not drawn (default true). */
+  deriveLineColor?: boolean;
+  /** The `gradient` feature: -1 none (default), 0 top, 1 left, 2 right, 3 bottom. */
   gradient?: number;
   /** Groups and notes: 0 tabbed / dog-ear (default), 1 rectangle, 2 none. */
   borderType?: number;
 }
+
+/** One appearance setting; `null` is Archi's "Default", which removes it from the file.
+ *  Colours are `#rrggbb`. Connections take line colour and width, font, font colour, text
+ *  alignment and position; junctions fill and line only; images opacity and line width. */
+export type StyleEdit =
+  | { key: 'fillColor'; value: string | null }
+  | { key: 'alpha'; value: number | null }
+  | { key: 'lineColor'; value: string | null }
+  | { key: 'lineAlpha'; value: number | null }
+  /** 1–3. */
+  | { key: 'lineWidth'; value: number | null }
+  | { key: 'deriveLineColor'; value: boolean | null }
+  /** SWT FontData: `1|Arial|9.0|1|`. */
+  | { key: 'font'; value: string | null }
+  | { key: 'fontColor'; value: string | null }
+  | { key: 'textAlignment'; value: number | null }
+  | { key: 'textPosition'; value: number | null }
+  | { key: 'gradient'; value: number | null };
 
 export interface ViewNode {
   id: string;
@@ -406,6 +430,9 @@ export type Command =
   /** Box form (0) or Archi's alternate figure (1); objects showing an element other than a
    *  Junction only. */
   | { type: 'setFigure'; ids: string[]; figure: number }
+  /** One appearance setting of objects and connections, in one undo step (Archi's Fill, Line,
+   *  Font and Text sections). Refused when one of them does not have it. */
+  | { type: 'setStyle'; ids: string[]; style: StyleEdit }
   /** A bendpoint at `index` (0 nearest the source), at `x`, `y` in absolute view coordinates.
    *  Refused in a view with the Manhattan router (`router` 2), as in Archi. */
   | { type: 'createBendpoint'; id: string; index: number; x: number; y: number }

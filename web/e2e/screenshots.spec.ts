@@ -131,6 +131,44 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+// Appearance editing (Phase 1): gradients, opacity, line width and line colour on boxes and
+// alternate figures, with the inspector's Appearance section (docs/appearance-*.png).
+for (const theme of ['light', 'dark'] as const) {
+  test(`appearance screenshot, ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('strata.theme', t), theme);
+    await openSample(page);
+    await openView(page, 'Layered View');
+    const insp = page.locator('.inspector');
+    const pick = async (ids: string[]) => {
+      await page.locator('.canvas-surface').click({ position: { x: 5, y: 5 } });
+      await page.locator(`.react-flow__node[data-id="${ids[0]}"]`).click();
+      for (const id of ids.slice(1)) await page.locator(`.react-flow__node[data-id="${id}"]`).click({ modifiers: ['Shift'] });
+    };
+    const style = insp.getByRole('region', { name: 'Appearance' });
+    // Business: gradients from the top, and the actor's alternate figure with one.
+    await pick(['4071', '4072']);
+    await style.getByLabel('Gradient').selectOption('Top');
+    await pick(['4071']);
+    await page.getByRole('radiogroup', { name: 'Figure' }).getByRole('radio', { name: 'Alternate figure' }).click();
+    // Application services: half transparent, a heavy line of their own colour.
+    await pick(['4103', '4104', '4102']);
+    await style.getByLabel('Opacity', { exact: true }).fill('120');
+    await style.getByLabel('Opacity', { exact: true }).press('Enter');
+    await style.getByRole('checkbox', { name: 'From fill' }).uncheck();
+    await style.getByLabel('Line colour', { exact: true }).fill('#004080');
+    await style.getByLabel('Line width').selectOption('Heavy');
+    // Technology: a gradient from the left on a service's alternate figure.
+    await pick(['4123']);
+    await style.getByLabel('Gradient').selectOption('Left');
+    await page.getByRole('radiogroup', { name: 'Figure' }).getByRole('radio', { name: 'Alternate figure' }).click();
+    await pick(['4103']);
+    await style.scrollIntoViewIfNeeded();
+    await page.mouse.move(2, 600);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `../docs/appearance-${theme}.png` });
+  });
+}
+
 // Polish (M5): the hero shots (docs/overview-*.png) and the edge states: a file that is not valid
 // XML, an Archi 1.x model, picking a view, ⌘P with no match, a sketch view, an archive model's
 // images, the keyboard shortcuts and About (docs/polish-*.png), in both themes.

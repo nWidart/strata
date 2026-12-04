@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
-use strata_core::commands::{BoundsChange, NewEnd, Place};
+use strata_core::commands::{BoundsChange, NewEnd, Place, StyleEdit};
 use strata_core::{Command, Editor};
 
 const ARCHISURANCE: &[u8] = include_bytes!("../../../fixtures/archi/Archisurance.archimate");
@@ -116,6 +116,35 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                     figure: 0,
                 },
             ],
+        ),
+        (
+            // Phase 1: appearance. Attributes in schema order, features appended, defaults
+            // (including a connection label's middle) removed.
+            "appearance",
+            ARCHISURANCE,
+            {
+                let style = |ids: &[&str], style: StyleEdit| Command::SetStyle {
+                    ids: ids.iter().map(|i| s(i)).collect(),
+                    style,
+                };
+                vec![
+                    style(&["4071", "4072"], StyleEdit::FillColor(Some(s("#ff8000")))),
+                    style(&["4071"], StyleEdit::Alpha(Some(120))),
+                    style(&["4071"], StyleEdit::Font(Some(s("1|Arial|11.0|3|")))),
+                    style(&["4071"], StyleEdit::FontColor(Some(s("#000080")))),
+                    style(&["4071"], StyleEdit::TextAlignment(Some(1))),
+                    style(&["4071"], StyleEdit::TextPosition(Some(2))),
+                    style(&["4071"], StyleEdit::LineWidth(Some(3))),
+                    style(&["4071"], StyleEdit::Gradient(Some(2))),
+                    style(&["4071"], StyleEdit::LineAlpha(Some(60))),
+                    style(&["4071"], StyleEdit::DeriveLineColor(Some(false))),
+                    style(&["4071"], StyleEdit::LineColor(Some(s("#c00000")))),
+                    style(&["3786"], StyleEdit::FillColor(None)),
+                    style(&["3816"], StyleEdit::TextPosition(Some(0))),
+                    style(&["3816"], StyleEdit::LineColor(Some(s("#008000")))),
+                    style(&["3816"], StyleEdit::LineWidth(Some(2))),
+                ]
+            },
         ),
         (
             // M4: what Archi writes for new elements, relationships, notes and groups. Not run

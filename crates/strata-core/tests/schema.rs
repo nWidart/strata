@@ -26,6 +26,12 @@ use strata_core::schema;
 use strata_core::xml::Document;
 
 const ECORE: &str = include_str!("../../../fixtures/archi/archimate.ecore");
+
+/// Defaults Archi sets in its Java code rather than in `archimate.ecore`: `eIsSet` compares with
+/// the `*_EDEFAULT` constant of the generated class, which Archi edited by hand.
+/// `DiagramModelConnection.TEXT_POSITION_EDEFAULT` is `CONNECTION_TEXT_POSITION_MIDDLE`, so a
+/// connection's label in the middle has no `textPosition` and one at the source has `"0"`.
+const JAVA_DEFAULTS: &[(&str, &str, &str)] = &[("DiagramModelConnection", "textPosition", "1")];
 const GENERATED: &str = "src/schema/generated.rs";
 
 struct Feature {
@@ -89,8 +95,14 @@ fn parse() -> BTreeMap<String, Class> {
                 let etype = doc.attr(f, "eType").unwrap_or_default().into_owned();
                 let local = etype.rsplit("//").next().unwrap_or("").to_string();
                 let reference = doc.attr(f, "xsi:type").as_deref() == Some("ecore:EReference");
+                let java = JAVA_DEFAULTS
+                    .iter()
+                    .find(|(c, f, _)| *c == name && *f == fname)
+                    .map(|(_, _, d)| d.to_string());
                 let default = if reference {
                     None
+                } else if java.is_some() {
+                    java
                 } else if let Some(d) = doc.attr(f, "defaultValueLiteral") {
                     Some(d.into_owned())
                 } else {

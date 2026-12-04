@@ -71,19 +71,35 @@ export function parseFont(font: string | undefined): { size: number; bold: boole
   return { size: Math.round(points * (4 / 3) * 10) / 10, bold: (style & 1) !== 0, italic: (style & 2) !== 0 };
 }
 
-/** CSS variables and data attributes for a node's explicit colours. */
-function colourProps(style: Style): { style: CSSProperties; attrs: Record<string, string> } {
+/** Archi's line colour for an object that does not derive it from its fill and has none
+ *  (`AbstractGraphicalObjectUIProvider.defaultLineColor`). */
+const DEFAULT_LINE = '#5c5c5c';
+/** Archi's `gradient` values 0–3: where the fill colour is, fading to white on the other side. */
+export const GRADIENTS = ['top', 'left', 'right', 'bottom'] as const;
+
+const percent = (alpha: number) => `${Math.round((Math.min(255, Math.max(0, alpha)) / 255) * 100)}%`;
+
+/** CSS variables and data attributes for a node's appearance: explicit colours, fill and line
+ *  opacity, line width and gradient. As in Archi (`AbstractDiagramModelObjectFigure.getLineColor`),
+ *  the line is a darker shade of the fill unless the object stops deriving it; only then is its
+ *  `lineColor` drawn. */
+export function colourProps(style: Style): { style: CSSProperties; attrs: Record<string, string> } {
   const vars: Record<string, string> = {};
   const attrs: Record<string, string> = {};
   if (style.fillColor) {
     vars['--fill'] = style.fillColor;
     attrs['data-fill'] = '';
   }
-  if (style.alpha !== undefined && style.alpha < 255) vars['--fill-alpha'] = `${Math.round((Math.max(0, style.alpha) / 255) * 100)}%`;
-  if (style.lineColor) {
-    vars['--line'] = style.lineColor;
+  if (style.alpha !== undefined && style.alpha < 255) vars['--fill-alpha'] = percent(style.alpha);
+  if (style.deriveLineColor === false) {
+    vars['--line'] = style.lineColor ?? DEFAULT_LINE;
     attrs['data-line'] = '';
   }
+  if (style.lineAlpha !== undefined && style.lineAlpha < 255) vars['--line-alpha'] = percent(style.lineAlpha);
+  const width = Math.min(Math.max(style.lineWidth ?? 1, 1), 3);
+  if (width > 1) vars['--line-width'] = `${width}px`;
+  const gradient = GRADIENTS[style.gradient ?? -1];
+  if (gradient) attrs['data-gradient'] = gradient;
   if (style.fontColor) {
     vars['--font'] = style.fontColor;
     attrs['data-font'] = '';
@@ -216,7 +232,7 @@ export const ElementBox = memo(function ElementBox({ id, selected, width, height
       >
         <Ends />
         {alternate && (
-          <AlternateFigure type={t!.name} width={w} height={h} textPosition={node.style.textPosition} textAlignment={node.style.textAlignment} />
+          <AlternateFigure type={t!.name} width={w} height={h} textPosition={node.style.textPosition} textAlignment={node.style.textAlignment} gradient={node.style.gradient} />
         )}
         {node.image && <ImagePlaceholder path={node.image} />}
         {!alternate && <ArchimateGlyph type={t!.name} className="am-glyph" />}
