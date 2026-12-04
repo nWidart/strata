@@ -13,6 +13,8 @@ Milestone M5: the PoC is complete. See [POC-PLAN.md](POC-PLAN.md) for the plan a
 
 - Open plain XML models, Archi archives (with images) or the bundled Archisurance sample.
 - Browse views and concepts; move, resize, rename, edit documentation and properties.
+- Draw elements in box form or as Archi's alternate figures, and switch between them in the
+  inspector.
 - Create elements, notes, groups and relationships (only those ArchiMate 3.2 allows).
 - Remove from a view or delete from the model, with undo and redo.
 - Problems panel and `strata check` report what is wrong with a model.
@@ -84,6 +86,9 @@ desktop/             Tauri 2 app wrapping web/: file watching, recent files, men
 - **Relationship rules** live only in the core. `rules.rs` is Archi's `relationships.xml` compiled
   to a table, plus Archi's extra rules for junctions and relationship ends. The canvas asks
   `Session.connectOptions` what a connection may reach.
+- **Figures**: an object's `type` attribute picks the box or Archi's alternate figure.
+  `web/src/figures.tsx` ports each alternate figure from Archi's draw2d code, and the core's
+  anchors follow its outline (a Service's pill, a Value's ellipse).
 - **Archives** (`archive.rs`): Archi's ZIP format with `model.xml` and `images/`. strata saves it as
   Archi would; an unchanged archive saves byte-identical. Images show as placeholders.
 - **Validation** (`validate.rs`) reports refused relationships, broken references, duplicate ids,

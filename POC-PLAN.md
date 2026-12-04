@@ -395,6 +395,11 @@ Sizes are relative (S/M/L), not dates.
 ## 6. Post-PoC roadmap
 
 **Phase 1 — Complete the editor**
+- *(Status: alternative figures done. Every element except Junction draws its alternate figure,
+  ported from Archi's `diagram/figures/elements`, and the inspector switches between box and
+  alternate figure (`SetFigure`). Anchors follow `OrthogonalAnchor.getCornerDimension`, so a
+  Service's pill and a Value's ellipse round their corners. Gradients, alpha and line styles are
+  not applied to alternate figures yet; they belong to appearance editing.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.
