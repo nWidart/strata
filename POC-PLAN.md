@@ -398,8 +398,8 @@ Sizes are relative (S/M/L), not dates.
 - *(Status: alternative figures done. Every element except Junction draws its alternate figure,
   ported from Archi's `diagram/figures/elements`, and the inspector switches between box and
   alternate figure (`SetFigure`). Anchors follow `OrthogonalAnchor.getCornerDimension`, so a
-  Service's pill and a Value's ellipse round their corners. Gradients, alpha and line styles are
-  not applied to alternate figures yet; they belong to appearance editing.)*
+  Service's pill and a Value's ellipse round their corners. Gradients, opacity and line width
+  apply to alternate figures since appearance editing.)*
 - *(Status: bendpoint editing done, ported from Archi's `ManualBendpointEditPolicy` and its
   Create, Move and Delete Bendpoint commands. A selected connection shows a solid handle on each
   bendpoint and a hollow one in the middle of each segment; a drag snaps to the grid (⌥ places
@@ -427,6 +427,20 @@ Sizes are relative (S/M/L), not dates.
   the new end or are removed where none does, which a toast reports instead of Archi's dialog. A
   loop on one object gets Archi's three bendpoints. Departures: only the end that moved changes
   place in the file, and a connection may not end on one that ends on it.)*
+- *(Status: appearance editing done, ported from Archi's `FillColorSection`, `LineSection`,
+  `LineSection2`, `FontSection`, `TextAlignmentSection` and `DiagramConnectionLabelPositionSection`.
+  The inspector's Appearance section sets fill colour, gradient, opacity, line colour (with
+  "From fill", the `deriveElementLineColor` feature), line width, line opacity, font and font
+  colour, alignment and position on every selected object and connection in one step
+  (`SetStyle`); it offers only what all of them have, after each `IObjectUIProvider` (a junction
+  fill and line, an image opacity and line width, a connection line, font and text). Default
+  removes the attribute, or the `<feature>` for `gradient`, `lineAlpha` and
+  `deriveElementLineColor`, written as `FeaturesEList.putString` writes them. A connection's
+  label defaults to the middle: Archi sets `TEXT_POSITION_EDEFAULT` in Java, not in the ecore, so
+  the schema generator now carries that default. The canvas draws fill and line opacity, line
+  width, gradients (also on alternate figures, as SVG gradients) and, as Archi does, an object's
+  line colour only once it stops deriving it from the fill. The font's family is kept in the file
+  but drawn in the app's font. Line style (`lineStyle`) is not edited yet.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.

@@ -4,6 +4,7 @@
 // place: a field commits when it loses focus (or on Enter), Esc puts the old value back.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { AppCommands, Subject } from './actions';
+import { AppearanceSection } from './Appearance';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PaperIcon, PlusIcon, RevealIcon } from './icons';
 import type { ConceptData, ElementTypeName, ItemRef, Property, RelationshipTypeName, ViewConnection, ViewData, ViewNode } from './model';
@@ -282,7 +283,7 @@ function Header({ icon, kicker, name, edit, focus, placeholder = 'Unnamed', chil
   );
 }
 
-function ConceptPanel({ c, app, onFocus, view, node, focusName }: { c: ConceptData; app: AppCommands; onFocus(r: ItemRef): void; view: ViewData | null; node?: ViewNode; focusName?: boolean }) {
+function ConceptPanel({ c, app, onFocus, view, node, conn, focusName }: { c: ConceptData; app: AppCommands; onFocus(r: ItemRef): void; view: ViewData | null; node?: ViewNode; conn?: ViewConnection; focusName?: boolean }) {
   const { mm } = useWorkspace();
   const t = mm.elements.find((e) => e.name === c.type);
   const r = mm.relationships.find((e) => e.name === c.type);
@@ -357,6 +358,7 @@ function ConceptPanel({ c, app, onFocus, view, node, focusName }: { c: ConceptDa
           <button className="btn small" onClick={() => app.revealInView(c.id)}><RevealIcon />Reveal in a view</button>
         )}
       </Section>
+      {(node || conn) && <AppearanceSection nodes={node && [node]} connections={conn && [conn]} />}
     </>
   );
 }
@@ -382,6 +384,7 @@ function ObjectPanel({ node, conn, view, app, focusName }: { node?: ViewNode; co
           <IdRow id={conn.id} app={app} />
         </Header>
         <p className="insp-note">A plain line in “{view.name}”: it shows no relationship.</p>
+        <AppearanceSection connections={[conn]} />
       </>
     );
   }
@@ -411,6 +414,7 @@ function ObjectPanel({ node, conn, view, app, focusName }: { node?: ViewNode; co
       )}
       {node.image && <ImageSection path={node.image} />}
       {node.kind === 'other' && !node.image && <p className="insp-note">This object is not drawn yet. It is kept unchanged when you save.</p>}
+      <AppearanceSection nodes={[node]} />
     </>
   );
 }
@@ -531,6 +535,7 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
           <p className="insp-note">{nodes.length} object{nodes.length === 1 ? '' : 's'}, {conns.length} connection{conns.length === 1 ? '' : 's'}</p>
         </Header>
         {conns.length === 0 && <FigureSection nodes={nodes} />}
+        <AppearanceSection nodes={nodes} connections={conns} />
       </>
     );
   } else {
@@ -539,7 +544,7 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
     const conn = one ? view!.connections.find((c) => c.id === one) : undefined;
     const conceptId = node?.concept ?? conn?.relationship ?? (!one && subject && (subject.kind === 'element' || subject.kind === 'relationship') ? subject.id : undefined);
     const concept = conceptId ? model.concept(conceptId) : null;
-    if (concept) body = <ConceptPanel c={concept} app={app} onFocus={focus} view={view} node={node} focusName={focusName} />;
+    if (concept) body = <ConceptPanel c={concept} app={app} onFocus={focus} view={view} node={node} conn={conn} focusName={focusName} />;
     else if ((node || conn) && view) body = <ObjectPanel node={node} conn={conn} view={view} app={app} focusName={focusName} />;
     else if (!one && subject?.kind === 'folder') {
       body = (

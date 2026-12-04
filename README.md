@@ -18,6 +18,8 @@ Milestone M5: the PoC is complete. See [POC-PLAN.md](POC-PLAN.md) for the plan a
 - Drag objects into and out of element boxes and groups; dropped inside an element, choose the nested relationship Archi offers.
 - Draw elements in box form or as Archi's alternate figures, and switch between them in the
   inspector.
+- Edit fill colour, gradient, opacity, line colour, width and opacity, font, font colour and text
+  alignment and position of objects and connections, one or many at once; Default removes the value.
 - Create elements, notes, groups and relationships (only those ArchiMate 3.2 allows).
 - Remove from a view or delete from the model, with undo and redo.
 - Problems panel and `strata check` report what is wrong with a model.

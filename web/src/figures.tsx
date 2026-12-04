@@ -4,7 +4,7 @@
 // Java's integer arithmetic kept, so a figure sits and scales where Archi draws it. Coordinates
 // are the object's own, from (0, 0) to its width and height; colours come from the same tokens
 // as the box form (`.am-figure` in styles.css), so explicit fills, dark theme and Paper apply.
-import { Fragment, memo, type ReactNode } from 'react';
+import { Fragment, memo, useId, type CSSProperties, type ReactNode } from 'react';
 import type { ElementTypeName } from './model';
 
 /** Archi's `ITextAlignment` and `ITextPosition` values. */
@@ -880,19 +880,52 @@ export function alternateTextPad(type: ElementTypeName, width: number, height: n
   };
 }
 
+/** Where Archi's linear gradient runs (`FigureUtils.createGradient`): from the fill colour at
+ *  one side to white 15% beyond the other, so the far side is 87% white. */
+function gradientLine(gradient: number, width: number, height: number) {
+  const dx = Math.trunc(width * 0.15), dy = Math.trunc(height * 0.15);
+  switch (gradient) {
+    case 1: return { x1: 0, y1: 0, x2: width + dx, y2: 0 };
+    case 2: return { x1: width, y1: 0, x2: -dx, y2: 0 };
+    case 3: return { x1: 0, y1: height, x2: 0, y2: -dy };
+    default: return { x1: 0, y1: 0, x2: 0, y2: height + dy };
+  }
+}
+
 /** One element's alternate figure, filling an object `width` × `height`. The caller supplies the
- *  colour tokens (an `.am-node` ancestor) and the label. Memoised: a move does not redraw it. */
-export const AlternateFigure = memo(function AlternateFigure({ type, width, height, textPosition = TOP, textAlignment = CENTER }: {
+ *  colour tokens (an `.am-node` ancestor: fill and line colour, opacity, line width) and the
+ *  label; `gradient` (0–3) fills the shape with Archi's gradient. Memoised: a move does not
+ *  redraw it. */
+export const AlternateFigure = memo(function AlternateFigure({ type, width, height, textPosition = TOP, textAlignment = CENTER, gradient = -1 }: {
   type: ElementTypeName;
   width: number;
   height: number;
   textPosition?: number;
   textAlignment?: number;
+  gradient?: number;
 }) {
+  const id = useId();
   const draw = FIGURES[type];
   if (!draw || width <= 0 || height <= 0) return null;
+  const graded = gradient >= 0 && gradient <= 3;
   return (
-    <svg className="am-figure" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" data-figure-type={type}>
+    <svg
+      className="am-figure"
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      aria-hidden="true"
+      data-figure-type={type}
+      style={graded ? ({ '--fig-fill': `url(#${CSS.escape(id)})` } as CSSProperties) : undefined}
+    >
+      {graded && (
+        <defs>
+          <linearGradient id={id} gradientUnits="userSpaceOnUse" {...gradientLine(gradient, width, height)}>
+            <stop offset="0" style={{ stopColor: 'var(--node-fill)' }} />
+            <stop offset="1" style={{ stopColor: 'var(--gradient-end)' }} />
+          </linearGradient>
+        </defs>
+      )}
       <g transform="translate(0.5 0.5)">
         {draw({ width, height, position: textPosition, align: textAlignment }).map((p, i) => <Fragment key={i}>{p}</Fragment>)}
       </g>

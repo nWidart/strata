@@ -6,6 +6,7 @@ mod common;
 
 use common::*;
 
+use strata_core::commands::StyleEdit;
 use strata_core::geometry::Point;
 use strata_core::model::RefKind;
 use strata_core::{Command, Editor, Model};
@@ -152,6 +153,265 @@ fn choosing_a_figure_changes_only_the_type_attribute() {
     );
     assert_index_current(&e);
     assert_undo_redo(&mut e, ARCHISURANCE);
+}
+
+/// The lines that differ between two texts of the same number of lines, as they are after.
+fn edited_lines(before: &str, after: &str) -> Vec<String> {
+    let (a, b): (Vec<_>, Vec<_>) = (before.lines().collect(), after.lines().collect());
+    assert_eq!(a.len(), b.len(), "lines were added or removed");
+    a.iter()
+        .zip(&b)
+        .filter(|(x, y)| x != y)
+        .map(|(_, y)| y.to_string())
+        .collect()
+}
+
+fn style(ids: &[&str], edit: StyleEdit) -> Command {
+    Command::SetStyle {
+        ids: ids.iter().map(|s| s.to_string()).collect(),
+        style: edit,
+    }
+}
+
+#[test]
+fn a_style_edit_changes_only_its_attribute_in_schema_order() {
+    let mut e = editor(CASES);
+    let before = text(&e);
+    let out = run(
+        &mut e,
+        style(&["d-app"], StyleEdit::FillColor(Some("#FF8000".into()))),
+    );
+    let (old, new) = changed(&before, &text(&e));
+    assert_eq!(
+        old,
+        [
+            "      <child xsi:type=\"archimate:DiagramObject\" id=\"d-app\" targetConnections=\"c-flow2\" archimateElement=\"app\">\n"
+        ]
+    );
+    assert_eq!(
+        new,
+        [
+            "      <child xsi:type=\"archimate:DiagramObject\" id=\"d-app\" targetConnections=\"c-flow2\" fillColor=\"#ff8000\" archimateElement=\"app\">\n"
+        ],
+        "lower case, between targetConnections and archimateElement as EMF writes it"
+    );
+    assert_eq!(out.delta.upserted, ["d-app"]);
+    assert_eq!(out.delta.focus.as_deref(), Some("v-cases"));
+    assert!(!out.delta.tree);
+    assert_eq!(
+        out.history.undo.as_deref(),
+        Some("Change the fill colour of “Claims system”")
+    );
+    // Font, font colour, line width and alignment land in the same tag, in schema order.
+    for edit in [
+        StyleEdit::Font(Some("1|Arial|9.0|1|".into())),
+        StyleEdit::FontColor(Some("#000080".into())),
+        StyleEdit::LineWidth(Some(2)),
+        StyleEdit::TextAlignment(Some(4)),
+        StyleEdit::TextPosition(Some(2)),
+        StyleEdit::Alpha(Some(128)),
+    ] {
+        run(&mut e, style(&["d-app"], edit));
+    }
+    let (_, new) = changed(&before, &text(&e));
+    assert_eq!(
+        new,
+        [
+            "      <child xsi:type=\"archimate:DiagramObject\" id=\"d-app\" targetConnections=\"c-flow2\" font=\"1|Arial|9.0|1|\" fontColor=\"#000080\" lineWidth=\"2\" textAlignment=\"4\" fillColor=\"#ff8000\" alpha=\"128\" textPosition=\"2\" archimateElement=\"app\">\n"
+        ]
+    );
+    assert_undo_redo(&mut e, CASES);
+    assert_archi_invariants_with(&e, "styles", CASES_DANGLING);
+}
+
+#[test]
+fn default_removes_the_attribute() {
+    let mut e = editor(CASES);
+    // d-service has fillColor and fontColor; Default takes them out, leaving the rest.
+    run(&mut e, style(&["d-service"], StyleEdit::FillColor(None)));
+    run(&mut e, style(&["d-service"], StyleEdit::FontColor(None)));
+    assert!(text(&e).contains(
+        "<child xsi:type=\"archimate:DiagramObject\" id=\"d-service\" targetConnections=\"c-realize\" archimateElement=\"service\">"
+    ));
+    // A value equal to EMF's default is removed too, and setting it where it is absent
+    // changes nothing.
+    let mut e = editor(CASES);
+    for edit in [
+        StyleEdit::Alpha(Some(255)),
+        StyleEdit::LineWidth(Some(1)),
+        StyleEdit::TextAlignment(Some(2)),
+        StyleEdit::TextPosition(Some(0)),
+        StyleEdit::Gradient(Some(-1)),
+        StyleEdit::LineAlpha(Some(255)),
+        StyleEdit::DeriveLineColor(Some(true)),
+    ] {
+        run(&mut e, style(&["d-app"], edit));
+    }
+    assert!(e.save() == CASES);
+    // d-object's hand-written textAlignment="1" goes back to the default: only it is removed.
+    run(
+        &mut e,
+        style(&["d-object"], StyleEdit::TextAlignment(Some(2))),
+    );
+    assert!(text(&e).contains(
+        "<child xsi:type=\"archimate:DiagramObject\" id=\"d-object\" archimateElement=\"object\" targetConnections=\"c-read c-write\">"
+    ));
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn features_are_feature_elements_removed_at_their_default() {
+    let mut e = editor(CASES);
+    let before = text(&e);
+    run(&mut e, style(&["d-app"], StyleEdit::Gradient(Some(0))));
+    run(&mut e, style(&["d-app"], StyleEdit::LineAlpha(Some(100))));
+    run(
+        &mut e,
+        style(&["d-app"], StyleEdit::DeriveLineColor(Some(false))),
+    );
+    let (old, new) = changed(&before, &text(&e));
+    assert!(old.is_empty());
+    assert_eq!(
+        new,
+        [
+            "        <feature name=\"gradient\" value=\"0\"/>\n",
+            "        <feature name=\"lineAlpha\" value=\"100\"/>\n",
+            "        <feature name=\"deriveElementLineColor\" value=\"false\"/>\n",
+        ],
+        "after bounds, before sourceConnection, appended as FeaturesEList does"
+    );
+    let view = e.model().view("v-cases").unwrap();
+    let s = &view.nodes.iter().find(|n| n.id == "d-app").unwrap().style;
+    assert_eq!(
+        (s.gradient, s.line_alpha, s.derive_line_color),
+        (Some(0), Some(100), Some(false))
+    );
+    // A new value changes `value` in place; the default removes the element and its line.
+    run(&mut e, style(&["d-app"], StyleEdit::Gradient(Some(3))));
+    assert!(text(&e).contains("<feature name=\"gradient\" value=\"3\"/>"));
+    run(&mut e, style(&["d-app"], StyleEdit::LineAlpha(None)));
+    run(&mut e, style(&["d-app"], StyleEdit::Gradient(Some(-1))));
+    run(
+        &mut e,
+        style(&["d-app"], StyleEdit::DeriveLineColor(Some(true))),
+    );
+    assert!(e.save() == CASES);
+    assert_undo_redo(&mut e, CASES);
+    assert_archi_invariants_with(&e, "features", CASES_DANGLING);
+}
+
+#[test]
+fn a_connection_label_is_in_the_middle_by_default() {
+    // DiagramModelConnection.TEXT_POSITION_EDEFAULT is the middle (1), not the ecore's 0.
+    let mut e = editor(CASES);
+    let before = text(&e);
+    run(
+        &mut e,
+        style(&["c-realize"], StyleEdit::TextPosition(Some(0))),
+    );
+    let (_, new) = changed(&before, &text(&e));
+    assert_eq!(
+        new,
+        [
+            "          <sourceConnection xsi:type=\"archimate:Connection\" id=\"c-realize\" textPosition=\"0\" source=\"d-process\" target=\"d-service\" archimateRelationship=\"r-realize\"/>\n"
+        ]
+    );
+    run(
+        &mut e,
+        style(&["c-realize"], StyleEdit::TextPosition(Some(1))),
+    );
+    assert!(e.save() == CASES, "the middle is the default: removed");
+    run(
+        &mut e,
+        style(
+            &["c-realize", "c-serve"],
+            StyleEdit::LineColor(Some("#c00000".into())),
+        ),
+    );
+    run(&mut e, style(&["c-realize"], StyleEdit::LineWidth(Some(3))));
+    assert_eq!(
+        edited_lines(&before, &text(&e)),
+        [
+            "          <sourceConnection xsi:type=\"archimate:Connection\" id=\"c-realize\" lineWidth=\"3\" lineColor=\"#c00000\" source=\"d-process\" target=\"d-service\" archimateRelationship=\"r-realize\"/>",
+            "        <sourceConnection xsi:type=\"archimate:Connection\" id=\"c-serve\" lineColor=\"#c00000\" source=\"d-service\" target=\"d-role\" archimateRelationship=\"r-serve\"/>",
+        ]
+    );
+    assert_undo_redo(&mut e, CASES);
+    assert_archi_invariants_with(&e, "connection styles", CASES_DANGLING);
+}
+
+#[test]
+fn a_style_edit_of_several_is_one_undo_entry() {
+    let mut e = editor(ARCHISURANCE);
+    let before = text(&e);
+    run(
+        &mut e,
+        style(
+            &["3786", "4071"],
+            StyleEdit::FillColor(Some("#ffffff".into())),
+        ),
+    );
+    let lines = edited_lines(&before, &text(&e));
+    assert_eq!(lines.len(), 2);
+    assert!(lines.iter().all(|l| l.contains("fillColor=\"#ffffff\"")));
+    assert_eq!(
+        e.history().undo.as_deref(),
+        Some("Change the fill colour of 2 objects")
+    );
+    e.undo();
+    assert!(e.save() == ARCHISURANCE, "one undo restores both");
+}
+
+#[test]
+fn style_edits_are_refused_where_archi_offers_none() {
+    let mut e = editor(CASES);
+    for c in [
+        // A junction has fill and line only; a connection no fill; nothing else at all.
+        style(&["d-and"], StyleEdit::Font(Some("1|Arial|9.0|0|".into()))),
+        style(&["d-app", "d-and"], StyleEdit::Gradient(Some(0))),
+        style(&["c-realize"], StyleEdit::FillColor(Some("#ffffff".into()))),
+        style(&["c-realize"], StyleEdit::Gradient(Some(1))),
+        style(&["v-cases"], StyleEdit::FillColor(Some("#ffffff".into()))),
+        style(&["s1"], StyleEdit::FillColor(Some("#ffffff".into()))),
+        style(&["app"], StyleEdit::FillColor(Some("#ffffff".into()))),
+        style(&[], StyleEdit::FillColor(None)),
+        // Values Archi cannot hold.
+        style(&["d-app"], StyleEdit::FillColor(Some("red".into()))),
+        style(&["d-app"], StyleEdit::FillColor(Some("#12345".into()))),
+        style(&["d-app"], StyleEdit::Alpha(Some(256))),
+        style(&["d-app"], StyleEdit::LineWidth(Some(4))),
+        style(&["d-app"], StyleEdit::TextAlignment(Some(3))),
+        style(&["d-app"], StyleEdit::TextPosition(Some(3))),
+        style(&["d-app"], StyleEdit::Gradient(Some(4))),
+        style(&["d-app"], StyleEdit::Font(Some("Arial 9".into()))),
+        style(&["d-app"], StyleEdit::Font(Some("1||9.0|0|".into()))),
+    ] {
+        assert!(e.execute(&c, 0.0).is_err(), "{c:?}");
+    }
+    assert!(e.save() == CASES);
+    // What a junction does take.
+    run(
+        &mut e,
+        style(&["d-and"], StyleEdit::FillColor(Some("#202020".into()))),
+    );
+    run(&mut e, style(&["d-and"], StyleEdit::LineAlpha(Some(10))));
+}
+
+#[test]
+fn a_style_edit_arrives_as_json() {
+    let c: Command = serde_json::from_str(
+        r##"{"type":"setStyle","ids":["d-app"],"style":{"key":"fillColor","value":"#ff0000"}}"##,
+    )
+    .unwrap();
+    assert_eq!(
+        c,
+        style(&["d-app"], StyleEdit::FillColor(Some("#ff0000".into())))
+    );
+    let c: Command = serde_json::from_str(
+        r#"{"type":"setStyle","ids":["d-app"],"style":{"key":"deriveLineColor","value":null}}"#,
+    )
+    .unwrap();
+    assert_eq!(c, style(&["d-app"], StyleEdit::DeriveLineColor(None)));
 }
 
 #[test]
@@ -695,7 +955,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(14) {
+            let command = match rand(15) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -839,6 +1099,60 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                         id: id(c),
                         end,
                         to: options[rand(options.len())].clone(),
+                    }
+                }
+                13 => {
+                    // One appearance setting of objects or of connections, or its default.
+                    let objects: Vec<_> = m
+                        .objects
+                        .iter()
+                        .filter(|o| {
+                            m.type_name(o.node) != Some("DiagramModelImage")
+                                && !o
+                                    .target
+                                    .and_then(|t| m.element(t))
+                                    .is_some_and(|e| e.ty.name == "Junction")
+                        })
+                        .map(|o| o.node)
+                        .collect();
+                    let default = rand(3) == 0;
+                    let n = rand(4) as i32;
+                    if rand(2) == 0 {
+                        let a = pick(&objects, rand(objects.len()));
+                        let b = pick(&objects, rand(objects.len()));
+                        let colour = (!default).then(|| format!("#{:06x}", rand(0xffffff)));
+                        let edit = match rand(7) {
+                            0 => StyleEdit::FillColor(colour),
+                            1 => StyleEdit::Alpha((!default).then_some(n * 80)),
+                            2 => StyleEdit::LineAlpha((!default).then_some(n * 80)),
+                            3 => StyleEdit::Gradient((!default).then_some(n - 1)),
+                            4 => StyleEdit::DeriveLineColor((!default).then_some(n % 2 == 0)),
+                            5 => StyleEdit::TextPosition((!default).then_some(n % 3)),
+                            _ => StyleEdit::Font(
+                                (!default).then(|| format!("1|Arial|{}.0|{}|", 8 + n, n)),
+                            ),
+                        };
+                        Command::SetStyle {
+                            ids: if a == b {
+                                vec![id(a)]
+                            } else {
+                                vec![id(a), id(b)]
+                            },
+                            style: edit,
+                        }
+                    } else {
+                        let c = pick(&conns, rand(conns.len()));
+                        let edit = match rand(3) {
+                            0 => StyleEdit::LineColor(
+                                (!default).then(|| format!("#{:06x}", rand(0xffffff))),
+                            ),
+                            1 => StyleEdit::LineWidth((!default).then_some(1 + n % 3)),
+                            _ => StyleEdit::TextPosition((!default).then_some(n % 3)),
+                        };
+                        Command::SetStyle {
+                            ids: vec![id(c)],
+                            style: edit,
+                        }
                     }
                 }
                 _ => {

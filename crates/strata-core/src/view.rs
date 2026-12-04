@@ -76,6 +76,14 @@ pub struct Style {
     /// 2 target.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_position: Option<i32>,
+    /// The `lineAlpha` feature: line opacity, 0–255 (default 255).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_alpha: Option<i32>,
+    /// The `deriveElementLineColor` feature: an object's line is a darker shade of its fill,
+    /// and `line_color` is not drawn (default true).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub derive_line_color: Option<bool>,
+    /// The `gradient` feature: -1 none (default), 0 top, 1 left, 2 right, 3 bottom.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gradient: Option<i32>,
     /// Groups and notes: 0 tabbed / dog-ear (default), 1 rectangle, 2 none.
@@ -206,6 +214,14 @@ fn str_attr(m: &Model, node: NodeId, name: &str) -> Option<String> {
     m.doc().attr(node, name).map(|v| v.into_owned())
 }
 
+/// A `<feature name=… value=…/>` of an object (Archi's `IFeatures`).
+fn feature(m: &Model, node: NodeId, name: &str) -> Option<String> {
+    let doc = m.doc();
+    doc.elements(node)
+        .find(|&f| doc.name(f) == "feature" && doc.attr(f, "name").as_deref() == Some(name))
+        .and_then(|f| doc.attr(f, "value").map(|v| v.into_owned()))
+}
+
 fn style(m: &Model, node: NodeId) -> Style {
     Style {
         fill_color: str_attr(m, node, "fillColor"),
@@ -216,7 +232,10 @@ fn style(m: &Model, node: NodeId) -> Style {
         font: str_attr(m, node, "font"),
         text_alignment: int_attr(m, node, "textAlignment"),
         text_position: int_attr(m, node, "textPosition"),
-        gradient: int_attr(m, node, "gradient"),
+        line_alpha: feature(m, node, "lineAlpha").and_then(|v| v.trim().parse().ok()),
+        derive_line_color: feature(m, node, "deriveElementLineColor")
+            .map(|v| v.trim().eq_ignore_ascii_case("true")),
+        gradient: feature(m, node, "gradient").and_then(|v| v.trim().parse().ok()),
         border_type: int_attr(m, node, "borderType"),
     }
 }

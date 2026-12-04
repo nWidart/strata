@@ -2,8 +2,8 @@
 //! and applied through [`Model::apply_edit`], so the index stays current and every command can
 //! be undone to the exact previous bytes.
 //!
-//! - [`views`]: move and resize diagram objects, choose their figure, add, move and remove
-//!   bendpoints, remove from view.
+//! - [`views`]: move and resize diagram objects, choose their figure and appearance, add, move
+//!   and remove bendpoints, remove from view.
 //! - [`concepts`]: rename, documentation, delete from the model with its cascade.
 //! - [`properties`]: add, edit, remove and reorder properties.
 //! - [`reconnect`]: move one end of a connection to another object or connection, with the
@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 
 pub use create::{NewEnd, Place};
 pub use reconnect::End;
+pub use views::StyleEdit;
 
 use crate::ids::IdGen;
 use crate::model::{Model, RefKind};
@@ -68,6 +69,13 @@ pub enum Command {
     SetFigure {
         ids: Vec<String>,
         figure: i32,
+    },
+    /// Change one appearance setting of diagram objects and connections (Archi's Fill, Line,
+    /// Font and Text sections), all in one step. A `null` value is Archi's "Default": the
+    /// attribute or feature is removed. Refused when one of them does not have the setting.
+    SetStyle {
+        ids: Vec<String>,
+        style: StyleEdit,
     },
     /// Add a bendpoint at `index` (0 is nearest the source) to a connection, at `x`, `y` in
     /// absolute view coordinates. Refused in a view drawn with the Manhattan router, as in Archi.
@@ -288,6 +296,7 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             relationships,
         } => views::reparent(&mut tx, view, parent.as_deref(), items, relationships),
         Command::SetFigure { ids, figure } => views::set_figure(&mut tx, ids, *figure),
+        Command::SetStyle { ids, style } => views::set_style(&mut tx, ids, style),
         Command::CreateBendpoint { id, index, x, y } => {
             views::create_bendpoint(&mut tx, id, *index, *x, *y)
         }
