@@ -102,6 +102,22 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
             ],
         ),
         (
+            // Phase 1: the figure `type` attribute, added where EMF writes it and removed at
+            // its default.
+            "figure type",
+            ARCHISURANCE,
+            vec![
+                Command::SetFigure {
+                    ids: vec![s("4071"), s("4072")],
+                    figure: 1,
+                },
+                Command::SetFigure {
+                    ids: vec![s("3786")],
+                    figure: 0,
+                },
+            ],
+        ),
+        (
             // M4: what Archi writes for new elements, relationships, notes and groups. Not run
             // yet against Archi (pending a manual oracle run); tests/create.rs checks the form.
             "create and connect",

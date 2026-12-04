@@ -62,6 +62,43 @@ pub fn set_bounds(tx: &mut Tx, items: &[BoundsChange], nudge: bool) -> Result<()
     Ok(())
 }
 
+/// Chooses the figure of diagram objects, as Archi's Figure Type section does: 0 is the box
+/// with an icon, 1 the element's alternate figure. Every object must show an ArchiMate element
+/// with an alternate figure ([`crate::metamodel::ElementType::alternate_figure`]). The default, 0, is written by removing `type`.
+pub fn set_figure(tx: &mut Tx, ids: &[String], figure: i32) -> Result<(), CommandError> {
+    if !(0..=1).contains(&figure) {
+        return refuse(format!(
+            "{figure} is not a figure: use 0 (box) or 1 (alternate figure)"
+        ));
+    }
+    let mut nodes = Vec::with_capacity(ids.len());
+    for id in ids {
+        let node = node_of(tx.m, id)?;
+        let shows =
+            tx.m.object(node)
+                .and_then(|o| o.target)
+                .and_then(|e| tx.m.element(e))
+                .map(|e| e.ty);
+        match shows {
+            Some(t) if t.alternate_figure => nodes.push(node),
+            Some(_) => return refuse("a junction has no other figure"),
+            None => return refuse(format!("{id} does not show an ArchiMate element")),
+        }
+    }
+    for &node in &nodes {
+        tx.put_attr(node, "type", Some(&figure.to_string()))?;
+    }
+    let label = match nodes.as_slice() {
+        [one] => format!("Change the figure of {}", label_name(tx.m, *one, false)),
+        many => format!(
+            "Change the figure of {}",
+            plural(many.len(), "element", "elements")
+        ),
+    };
+    tx.label(label);
+    Ok(())
+}
+
 /// What removing `ids` from their views takes away: the objects with everything nested in
 /// them, and every connection attached to a removed object or connection (connections can end
 /// on connections), transitively.

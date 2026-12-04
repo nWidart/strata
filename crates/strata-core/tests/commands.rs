@@ -6,6 +6,7 @@ mod common;
 
 use common::*;
 
+use strata_core::geometry::Point;
 use strata_core::model::RefKind;
 use strata_core::{Command, Editor, Model};
 
@@ -97,6 +98,96 @@ fn nudges_merge_into_one_undo() {
     assert!(e.save() == moved, "the late nudge is its own entry");
     e.undo().unwrap();
     assert!(e.save() == ARCHISURANCE, "three quick nudges undo at once");
+}
+
+#[test]
+fn choosing_a_figure_changes_only_the_type_attribute() {
+    let mut e = editor(ARCHISURANCE);
+    let before = text(&e);
+    // 3786 is drawn as its alternate figure: back to the box, EMF's default, removes `type`.
+    let out = run(
+        &mut e,
+        Command::SetFigure {
+            ids: vec!["3786".into()],
+            figure: 0,
+        },
+    );
+    let (old, new) = changed(&before, &text(&e));
+    assert_eq!(
+        old,
+        [
+            r##"      <child xsi:type="archimate:DiagramObject" id="3786" targetConnections="3816 3800 e43d33f7" fillColor="#0080ff" archimateElement="674" type="1">
+"##
+        ]
+    );
+    assert_eq!(
+        new,
+        [
+            r##"      <child xsi:type="archimate:DiagramObject" id="3786" targetConnections="3816 3800 e43d33f7" fillColor="#0080ff" archimateElement="674">
+"##
+        ]
+    );
+    assert_eq!(out.delta.upserted, ["3786"]);
+    assert_eq!(out.delta.views.len(), 1);
+    assert!(!out.delta.tree);
+    // And to the alternate figure: `type` goes last, where EMF writes it.
+    run(
+        &mut e,
+        Command::SetFigure {
+            ids: vec!["4071".into(), "3786".into()],
+            figure: 1,
+        },
+    );
+    let (_, new) = changed(&before, &text(&e));
+    assert_eq!(
+        new,
+        [
+            r##"        <child xsi:type="archimate:DiagramObject" id="4071" fillColor="#ff8080" archimateElement="1337" type="1">
+"##
+        ]
+    );
+    assert_eq!(
+        e.history().undo.as_deref(),
+        Some("Change the figure of 2 elements")
+    );
+    assert_index_current(&e);
+    assert_undo_redo(&mut e, ARCHISURANCE);
+}
+
+#[test]
+fn only_elements_other_than_junctions_have_another_figure() {
+    let mut e = editor(CASES);
+    for (id, figure) in [("d-and", 1), ("d-note", 1), ("c-note", 1), ("d-service", 2)] {
+        let c = Command::SetFigure {
+            ids: vec!["d-service".into(), id.into()],
+            figure,
+        };
+        assert!(e.execute(&c, 0.0).is_err(), "{c:?}");
+    }
+    assert!(e.save() == CASES);
+}
+
+#[test]
+fn an_alternate_figure_moves_the_anchor_onto_its_outline() {
+    let mut e = editor(CASES);
+    let end = |e: &Editor| {
+        let v = e.model().view("v-cases").unwrap();
+        let c = v.connections.iter().find(|c| c.id == "c-realize").unwrap();
+        *c.points.last().unwrap()
+    };
+    let boxed = end(&e);
+    run(
+        &mut e,
+        Command::SetFigure {
+            ids: vec!["d-service".into()],
+            figure: 1,
+        },
+    );
+    // A Service's alternate figure is a pill: the line meets its rounded end, not the corner.
+    // From the left at y 345: on the box's 20 × 20 corner at x 520, on the 55 × 55 pill end
+    // (centre x 547.5) at 547 - trunc(cos(asin(-17.5 / 27.5)) * 27.5) = 526.
+    assert_eq!(boxed, Point::new(520.0, 345.0));
+    assert_eq!(end(&e), Point::new(526.0, 345.0));
 }
 
 #[test]
@@ -604,7 +695,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(9) {
+            let command = match rand(10) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -646,6 +737,22 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 7 => Command::DeleteFromModel {
                     ids: vec![id(pick(&concepts, rand(concepts.len())))],
                 },
+                8 => {
+                    let with: Vec<_> = m
+                        .objects
+                        .iter()
+                        .filter(|o| {
+                            o.target
+                                .and_then(|t| m.element(t))
+                                .is_some_and(|e| e.ty.alternate_figure)
+                        })
+                        .map(|o| o.node)
+                        .collect();
+                    Command::SetFigure {
+                        ids: vec![id(pick(&with, rand(with.len())))],
+                        figure: rand(2) as i32,
+                    }
+                }
                 _ => {
                     // Edit or reorder the properties of something that has some.
                     let with: Vec<_> = concepts

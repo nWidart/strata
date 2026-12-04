@@ -118,6 +118,9 @@ pub struct ElementType {
     pub layer: Layer,
     pub aspect: Aspect,
     pub folder: FolderType,
+    /// Has a second figure besides the box with its icon (a diagram object's `type="1"`):
+    /// every element but Junction (`IArchimateElementUIProvider.hasAlternateFigure`).
+    pub alternate_figure: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -144,6 +147,7 @@ const fn el(name: &'static str, label: &'static str, layer: Layer, aspect: Aspec
         layer,
         aspect,
         folder,
+        alternate_figure: !matches!(aspect, Aspect::Connector),
     }
 }
 
@@ -497,8 +501,16 @@ mod tests {
                 "layer": "business",
                 "aspect": "activeStructure",
                 "folder": "business",
+                "alternateFigure": true,
             })
         );
+        let junction = json["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == "Junction")
+            .unwrap();
+        assert_eq!(junction["alternateFigure"], false);
         assert_eq!(json["layers"][6]["id"], "implementation");
     }
 }
