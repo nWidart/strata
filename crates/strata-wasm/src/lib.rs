@@ -31,6 +31,26 @@ pub struct Session {
     editor: Editor,
 }
 
+/// An image's bytes and media type (`Session.image`).
+#[wasm_bindgen]
+pub struct Image {
+    bytes: Vec<u8>,
+    media_type: &'static str,
+}
+
+#[wasm_bindgen]
+impl Image {
+    #[wasm_bindgen(getter)]
+    pub fn bytes(&self) -> Vec<u8> {
+        self.bytes.clone()
+    }
+
+    #[wasm_bindgen(getter, js_name = mediaType)]
+    pub fn media_type(&self) -> String {
+        self.media_type.to_string()
+    }
+}
+
 fn error(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
 }
@@ -64,9 +84,18 @@ impl Session {
         json(&self.editor.images())
     }
 
-    /// An image's bytes from the archive; empty when there is no such image.
-    pub fn image(&self, path: &str) -> Vec<u8> {
-        self.editor.image(path).unwrap_or_default()
+    /// An image the model refers to (an archive entry, as `ViewNode.image` and
+    /// `ProfileData.image` name it): its bytes and media type. `undefined` when the archive has
+    /// no such entry or it is not an image a browser shows.
+    pub fn image(&self, path: &str) -> Option<Image> {
+        let bytes = self.editor.image(path)?;
+        let media_type = strata_core::archive::media_type(&bytes)?;
+        Some(Image { bytes, media_type })
+    }
+
+    /// The model's specializations (`ProfileData[]`), in file order.
+    pub fn profiles(&self) -> String {
+        json(&self.model().profile_list())
     }
 
     /// The model's name, version and counts (`ModelSummary`).

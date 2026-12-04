@@ -570,3 +570,46 @@ fn diff(ours: &[u8], theirs: &[u8]) -> String {
     }
     out
 }
+
+/// `fixtures/specializations.archimate`, an archive: Archi loads it and saves the same
+/// `model.xml` and the same images. The ZIP itself differs (Archi dates every entry with the
+/// save time and orders images by a `HashSet`), so the entries are compared.
+#[test]
+fn archi_resaves_the_specializations_fixture_unchanged() {
+    if std::env::var_os("STRATA_REQUIRE_ORACLE").is_none() {
+        eprintln!("skipped: set STRATA_REQUIRE_ORACLE=1 to run Archi (it may show dialogs)");
+        return;
+    }
+    let archi =
+        archi().expect("STRATA_REQUIRE_ORACLE is set but Archi was not found (set STRATA_ARCHI)");
+    let fixture: &[u8] = include_bytes!("../../../fixtures/specializations.archimate");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("oracle-archive");
+    std::fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("specializations.archimate");
+    let output = dir.join("specializations-archi.archimate");
+    std::fs::write(&input, fixture).unwrap();
+    let theirs = archi_round_trip(&archi, &input, &output)
+        .unwrap_or_else(|log| panic!("Archi did not load and save it:\n{log}"));
+    // (model.xml, images sorted by name)
+    let entries = |zip: &[u8]| {
+        let e = Editor::load(zip.to_vec()).unwrap();
+        assert!(e.is_archive());
+        let mut images: Vec<_> = e
+            .images()
+            .into_iter()
+            .map(|i| (e.image(&i.path).unwrap(), i.path))
+            .collect();
+        images.sort_by(|a, b| a.1.cmp(&b.1));
+        let xml = strata_core::archive::Archive::read(zip.to_vec()).unwrap().1;
+        (xml, images)
+    };
+    let (ours_xml, ours_images) = entries(fixture);
+    let (theirs_xml, theirs_images) = entries(&theirs);
+    assert!(
+        theirs_xml == ours_xml,
+        "Archi's model.xml differs:\n{}",
+        diff(&ours_xml, &theirs_xml)
+    );
+    assert_eq!(theirs_images, ours_images, "Archi's images differ");
+    eprintln!("specializations fixture: Archi re-saves model.xml and its images byte for byte");
+}

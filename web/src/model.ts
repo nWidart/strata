@@ -1,4 +1,4 @@
-// The JSON contract with the Rust core (crates/strata-core/src/{metamodel,model}.rs), mirrored by
+// The JSON contract with the Rust core (crates/strata-core/src/{metamodel,model,profiles}.rs), mirrored by
 // hand.
 // Change both sides together.
 
@@ -123,6 +123,8 @@ export interface TreeItem {
   /** Relationships: names of their ends. */
   source?: string;
   target?: string;
+  /** Concepts: the id of their (first) specialization (`ProfileData.id`). */
+  specialization?: string;
 }
 
 export interface Property {
@@ -209,13 +211,34 @@ export interface ViewNode {
   viewRef?: string;
   /** Groups: their documentation. */
   documentation?: string;
-  /** The image it shows (`imagePath`: an entry of an archive model); not drawn yet. */
+  /** The image it draws (an archive entry, for `OpenModel.imageUrl`), chosen in the core as
+   *  Archi chooses it: an element's specialization's image, or its own with the `imageSource`
+   *  feature; the own image of groups, notes, view references and images. */
   image?: string;
+  /** Where `image` goes: 0–8 top-left to bottom-right row by row, 9 fills the figure (cover
+   *  fit); Archi's default 2 (top right) resolved. Set when `image` is. */
+  imagePosition?: number;
+  /** The `iconVisible` feature when set: 1 the type's icon shows even with an image, 2 never.
+   *  Absent: it shows only when no image is drawn. */
+  iconVisible?: number;
   depth: number;
   /** Other objects may be dropped in it: a group, or an element's box (not a junction's). */
   holdsOthers: boolean;
   /** The view's viewpoint does not allow the element shown: drawn ghosted, as Archi does. */
   ghost?: boolean;
+}
+
+/** A specialization (Archi's profile; `Session.profiles()`, `ProfileData` in
+ *  crates/strata-core/src/profiles.rs). */
+export interface ProfileData {
+  id: string;
+  name: string;
+  /** The concept type it narrows (`Node`, `FlowRelationship`). */
+  conceptType: string;
+  /** Its image, an archive entry (for `OpenModel.imageUrl`). */
+  image?: string;
+  /** Concepts that have it. */
+  uses: number;
 }
 
 /** An image in an archive model (`Session.images()`). */
@@ -333,6 +356,8 @@ export interface ConceptData {
   strength?: string;
   directed?: boolean;
   junction?: 'and' | 'or';
+  /** Ids of its specializations (`ProfileData.id`), in file order; Archi uses the first. */
+  specializations: string[];
   relations: Relation[];
   views: ItemRef[];
   folders: ItemRef[];
