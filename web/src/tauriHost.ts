@@ -4,7 +4,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { ask, open, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { open, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { baseName, EXTENSIONS, type Host, type HostEvents, type OpenedFile } from './host';
 
 const FILTERS = [{ name: 'Archi model', extensions: EXTENSIONS }];
@@ -48,20 +48,11 @@ export async function createTauriHost(): Promise<Host> {
       });
       else emit((ev) => ev.command(e.payload));
     }),
-    // Another program changed the open file (our own saves are not reported). Reloading loses
-    // unsaved changes, so the question says so when there are some.
-    listen<string>('file-changed', (e) => serial(async () => {
-      if (e.payload !== current) return;
-      const name = baseName(e.payload);
-      const reload = await ask(
-        dirty ? `“${name}” changed on disk. Reload it and lose your unsaved changes?` : `“${name}” changed on disk. Reload it?`,
-        { title: 'strata', kind: dirty ? 'warning' : 'info', okLabel: 'Reload', cancelLabel: 'Keep Current' },
-      );
-      if (reload) {
-        const file = await read(e.payload);
-        emit((ev) => ev.reload(file));
-      }
-    })),
+    // Another program changed the open file (our own saves are not reported). The app asks, in
+    // its own dialog, so the safe answer can be the default (the native one makes OK the default).
+    listen<string>('file-changed', (e) => {
+      if (e.payload === current) emit((ev) => ev.changedOnDisk(e.payload));
+    }),
     listen<'close' | 'quit'>('close-requested', (e) => emit((ev) => ev.closeRequested(e.payload))),
     getCurrentWebview().onDragDropEvent((e) => {
       if (e.payload.type === 'drop' && e.payload.paths.length) openPath(e.payload.paths[0]);

@@ -16,10 +16,11 @@ export interface OpenedFile {
 export interface HostEvents {
   /** The OS, a menu, a recent file or a drop asks to open a file. */
   open(file: OpenedFile): void;
-  /** The open file changed on disk and the user chose to reload it. */
-  reload(file: OpenedFile): void;
+  /** Another program changed the open file (at `path`): the app asks whether to reload it.
+   *  Desktop only. */
+  changedOnDisk(path: string): void;
   /** A native menu command (`close-model`, `palette`, `goto`, `save`, `save-as`, `undo`, `redo`,
-   *  `shortcuts`, `about`), or `action:<id>` to run a registry action. */
+   *  `select-all`, `delete`, `shortcuts`, `about`), or `action:<id>` to run a registry action. */
   command(id: string): void;
   /** The window is closing (`close`) or the app quitting (`quit`) with unsaved changes: ask,
    *  then call `Host.close` (or do nothing to cancel). Desktop only. */
@@ -47,7 +48,7 @@ export interface Host {
   save(file: Pick<OpenedFile, 'name' | 'path'>, bytes: Uint8Array, saveAs: boolean): Promise<Pick<OpenedFile, 'name' | 'path'> | null>;
   /** The model has (or no longer has) unsaved changes: a dot in the window title. */
   setDirty(dirty: boolean): void;
-  /** What the window shows ("Business Process View — Archisurance"), for its title; null on
+  /** What the window shows ("Business Process View — Archisurance", the view and the file), for its title; null on
    *  the start screen. The desktop titles its window with it (the browser sets
    *  `document.title`). */
   setTitle(title: string | null): void;

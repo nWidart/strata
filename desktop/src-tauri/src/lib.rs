@@ -248,8 +248,9 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     // Quit goes through the exit request, which asks about unsaved changes (the predefined Quit
     // item would end the app without asking).
     let quit = item("quit", "Quit strata", Some("CmdOrCtrl+Q"))?;
-    // No Select All: ⌘A selects every object on the canvas, which the web app handles. Undo and
-    // redo are the web app's too (its model history, and text fields), not the webview's.
+    // Undo, redo, Select All and Delete are the web app's (its model history and canvas, or the
+    // text field being edited), not the webview's: ⌘A selects every object on the canvas. Delete
+    // has no key here: a menu key for ⌫ would take it from text fields; ⌫ itself is the web app's.
     let edit = SubmenuBuilder::new(app, "Edit")
         .item(&item("undo", "Undo", Some("CmdOrCtrl+Z"))?)
         .item(&item("redo", "Redo", Some("CmdOrCtrl+Shift+Z"))?)
@@ -257,6 +258,8 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .cut()
         .copy()
         .paste()
+        .item(&item("delete", "Delete", None)?)
+        .item(&item("select-all", "Select All", Some("CmdOrCtrl+A"))?)
         .build()?;
     // Items named `action:<id>` run the web app's action of that id (web/src/actions.ts), with
     // the same key: the menus show the registry's shortcuts, which the menu then handles.
@@ -403,8 +406,8 @@ fn rebuild_recent_menu<R: Runtime>(app: &AppHandle<R>, recent: &Recent) {
 
 fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
-        "open" | "save" | "save-as" | "close-model" | "undo" | "redo" | "palette" | "goto"
-        | "shortcuts" | "about" => {
+        "open" | "save" | "save-as" | "close-model" | "undo" | "redo" | "select-all" | "delete"
+        | "palette" | "goto" | "shortcuts" | "about" => {
             let _ = app.emit("menu", id);
         }
         _ if id.starts_with("action:") => {

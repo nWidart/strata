@@ -7,8 +7,8 @@ import { About } from './About';
 import { action, actionForKey, addTypeActions, isEnabled, isTyping, type ActionContext, type AppCommands } from './actions';
 import { CommandPalette } from './CommandPalette';
 import { metamodel, openModel, type OpenModel } from './core';
-import { UnsavedDialog, type UnsavedChoice } from './Dialog';
-import type { Host, OpenedFile } from './host';
+import { ChangedOnDiskDialog, UnsavedDialog, type UnsavedChoice } from './Dialog';
+import { baseName, type Host, type HostEvents, type OpenedFile } from './host';
 import type { HistoryState } from './model';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { NotationSheet } from './NotationSheet';
@@ -48,6 +48,8 @@ export function App({ host }: { host: Host }) {
   const [palette, setPalette] = useState(false);
   const [panel, setPanel] = useState<'shortcuts' | 'about' | null>(null);
   const [unsaved, setUnsaved] = useState<((c: UnsavedChoice) => void) | null>(null);
+  /** The open file changed on disk: its path, while the app asks whether to reload it. */
+  const [changedOnDisk, setChangedOnDisk] = useState<string | null>(null);
   const [toast, showToast] = useToast();
   const { theme } = useTheme();
   const handle = useRef<WorkspaceHandle | null>(null);
@@ -154,29 +156,43 @@ export function App({ host }: { host: Host }) {
     else handle.current?.context().app[what]();
   }, []);
 
-  useEffect(() => host.connect({
-    open: (f) => void replace(() => Promise.resolve(f)),
-    // The host asked already ("Reload it and lose your unsaved changes?").
-    reload: (f) => void open(Promise.resolve(f), true),
-    command: (id) => {
-      if (id === 'close-model') void closeModel();
-      else if (id === 'palette') setPalette(true);
-      else if (id === 'goto') handle.current?.context().app.openGoTo();
-      else if (id === 'save' || id === 'save-as') void save(id === 'save-as');
-      else if (id === 'undo' || id === 'redo') textOrModel(id);
-      else if (id === 'shortcuts' || id === 'about') setPanel(id);
-      else if (id.startsWith('action:')) {
+  /** Runs the first of these registry actions that applies now. */
+  const runFirst = useCallback((ids: string[]) => {
+    const c = handle.current && docRef.current ? handle.current.context() : null;
+    const a = c && ids.map(action).find((x) => isEnabled(x, c));
+    if (c && a) a.run(c);
+  }, []);
+
+  const events = useRef<HostEvents | null>(null);
+  useEffect(() => {
+    const e: HostEvents = {
+      open: (f) => void replace(() => Promise.resolve(f)),
+      changedOnDisk: (path) => { if (docRef.current?.file.path === path) setChangedOnDisk(path); },
+      command: (id) => {
+        if (id === 'close-model') void closeModel();
+        else if (id === 'palette') setPalette(true);
+        else if (id === 'goto') handle.current?.context().app.openGoTo();
+        else if (id === 'save' || id === 'save-as') void save(id === 'save-as');
+        else if (id === 'undo' || id === 'redo') textOrModel(id);
+        // Select All and Delete from the Edit menu: a text field's own, else ⌘A and ⌫ on the
+        // canvas (⌫ in the model tree deletes from the model, after asking).
+        else if (id === 'select-all' && isTyping(document.activeElement)) document.execCommand('selectAll');
+        else if (id === 'select-all') runFirst(['selection.all']);
+        else if (id === 'delete' && isTyping(document.activeElement)) document.execCommand('delete');
+        else if (id === 'delete') runFirst(['edit.deleteInTree', 'edit.removeFromView']);
+        else if (id === 'shortcuts' || id === 'about') setPanel(id);
         // A menu item that runs a registry action (its accelerator is the action's key).
-        const a = action(id.slice('action:'.length));
-        const c = handle.current && docRef.current ? handle.current.context() : null;
-        if (c && isEnabled(a, c)) a.run(c);
-      }
-    },
-    closeRequested: (kind) => {
-      void confirmLeave().then((go) => { if (go) host.close(kind); });
-    },
-    error: showToast,
-  }), [host, open, replace, closeModel, save, confirmLeave, textOrModel, showToast]);
+        else if (id.startsWith('action:')) runFirst([id.slice('action:'.length)]);
+      },
+      closeRequested: (kind) => {
+        void confirmLeave().then((go) => { if (go) host.close(kind); });
+      },
+      error: showToast,
+    };
+    events.current = e;
+    const off = host.connect(e);
+    return () => { off(); events.current = null; };
+  }, [host, replace, closeModel, save, confirmLeave, textOrModel, runFirst, showToast]);
 
   const base = useMemo(() => ({
     openFile: () => void replace(() => host.pickFile()),
@@ -236,7 +252,8 @@ export function App({ host }: { host: Host }) {
     window.__strata = {
       ...window.__strata,
       model: () => docRef.current?.model ?? null,
-      openBytes: (name: string, bytes: number[]) => open(Promise.resolve({ name, path: null, bytes: new Uint8Array(bytes) })),
+      openBytes: (name: string, bytes: number[], path?: string) => open(Promise.resolve({ name, path: path ?? null, bytes: new Uint8Array(bytes) })),
+      hostEvent: (name: string, arg: string) => events.current?.[name as 'changedOnDisk' | 'command'](arg),
       state: () => {
         const c = handle.current?.context();
         return c ? { active: c.view?.id ?? null, tabs: c.tabs, selection: c.selection, subject: c.subject } : null;
@@ -244,7 +261,7 @@ export function App({ host }: { host: Host }) {
     };
   }, [open]);
 
-  // The window title: what is open (the view, the model's name) and a dot for unsaved changes.
+  // The window title: what is open (the view, the file's name) and a dot for unsaved changes.
   // The desktop app titles its window itself, from the same name.
   const [title, setTitle] = useState<string | null>(null);
   const shown = doc && !notation ? title : notation ? 'Notation' : null;
@@ -284,6 +301,17 @@ export function App({ host }: { host: Host }) {
       {panel === 'shortcuts' && <KeyboardShortcuts onClose={() => setPanel(null)} />}
       {panel === 'about' && <About desktop={host.kind === 'desktop'} onClose={() => setPanel(null)} />}
       {unsaved && doc && <UnsavedDialog name={doc.model.summary.name || doc.file.name} onClose={unsaved} />}
+      {changedOnDisk && doc && (
+        <ChangedOnDiskDialog
+          name={baseName(changedOnDisk)}
+          dirty={undoState.dirty}
+          onClose={(reload) => {
+            const path = changedOnDisk;
+            setChangedOnDisk(null);
+            if (reload) void open(host.openPath(path), true);
+          }}
+        />
+      )}
       {toast && <div className="toast app-toast" role="status">{toast}</div>}
     </>
   );

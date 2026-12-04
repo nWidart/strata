@@ -20,7 +20,9 @@ declare global {
       /** The open model, if any. */
       model?(): OpenModel | null;
       /** Opens bytes as if the user had picked a file. */
-      openBytes?(name: string, bytes: number[]): Promise<void>;
+      openBytes?(name: string, bytes: number[], path?: string): Promise<void>;
+      /** Delivers a host event, as the desktop app would (`changedOnDisk`, `command`). */
+      hostEvent?(name: string, arg: string): void;
       /** Tabs, active view, selection and focused item of the open model. */
       state?(): { active: string | null; tabs: string[]; selection: string[]; subject: { id: string; kind: string; name: string } | null } | null;
     };

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, mod, openSample, openView, test } from './helpers';
+import { expect, fixture, mod, openSample, openView, test } from './helpers';
 
 // The keyboard audit (M5): the shortcuts panel lists the registry, keys do not collide with each
 // other or with the desktop menus, the tree walks with arrows, Esc closes what is open, focus
@@ -56,7 +56,7 @@ test('no two actions share a key unless they apply in different places, and the 
   const items = [...DESKTOP.matchAll(/item\(\s*"([^"]+)",\s*"[^"]+",\s*Some\("([^"]+)"\)/g)].map((m) => ({ id: m[1], key: m[2].replace('CmdOrCtrl', 'Mod').replace('\\\\', '\\') }));
   expect(items.length).toBeGreaterThan(10);
   const native: Record<string, string> = {
-    open: 'file.open', save: 'file.save', 'save-as': 'file.saveAs', undo: 'edit.undo', redo: 'edit.redo',
+    open: 'file.open', save: 'file.save', 'save-as': 'file.saveAs', undo: 'edit.undo', redo: 'edit.redo', 'select-all': 'selection.all',
     palette: 'palette.open', goto: 'goto.open', shortcuts: 'help.shortcuts', close: '', quit: '',
   };
   for (const { id, key } of items) {
@@ -144,7 +144,7 @@ test('focus rings show on controls reached with the keyboard', async ({ page }) 
   }
 });
 
-test('the window title names the view and the model, with a dot for unsaved changes', async ({ page }) => {
+test('the window title names the view and the file, with a dot for unsaved changes', async ({ page }) => {
   await openSample(page);
   await expect(page).toHaveTitle('Archisurance — strata');
   await openView(page, 'Business Process View');
@@ -154,4 +154,78 @@ test('the window title names the view and the model, with a dot for unsaved chan
   await expect(page).toHaveTitle('• Business Process View — Archisurance — strata');
   await page.keyboard.press(`${mod}+z`);
   await expect(page).toHaveTitle('Business Process View — Archisurance — strata');
+});
+
+test('the title follows the file: another name (as after Save As) renames the window', async ({ page }) => {
+  await openSample(page);
+  await page.evaluate((bytes) => window.__strata.openBytes!('Copy of Archisurance.archimate', bytes, '/tmp/Copy of Archisurance.archimate'), fixture('archi/Archisurance'));
+  await expect(page).toHaveTitle('Copy of Archisurance — strata');
+  await openView(page, 'Layered View');
+  await expect(page).toHaveTitle('Layered View — Copy of Archisurance — strata');
+  // The toolbar keeps the model's own name.
+  await expect(page.locator('.ws-toolbar .doc-name')).toHaveText('Archisurance');
+});
+
+test('clicking the open view in the sidebar moves the focus there: F2 renames the view', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Business Process View');
+  await page.locator('.react-flow__node', { hasText: 'Handle Claim' }).first().click({ position: { x: 40, y: 8 } });
+  expect(await page.evaluate(() => !!document.activeElement?.closest('.canvas-surface'))).toBe(true);
+  await page.locator('.tree-row[data-kind="view"]', { hasText: 'Business Process View' }).first().click();
+  await expect(page.getByRole('tree')).toBeFocused();
+  await page.keyboard.press('F2');
+  await expect(page.locator('.tree-rename')).toHaveValue('Business Process View');
+  await expect(page.locator('.canvas-rename')).toHaveCount(0);
+  await page.locator('.tree-rename').press('Escape');
+});
+
+test('Edit › Select All and Delete act on the canvas, or on the text field being edited', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Business Process View');
+  const viewNodes = () => page.evaluate(() => window.__strata.model!()!.view(window.__strata.state!()!.active!)!.nodes.length);
+  const count = await viewNodes();
+  await page.locator('.react-flow__node', { hasText: 'Handle Claim' }).first().click({ position: { x: 40, y: 8 } });
+  await page.evaluate(() => window.__strata.hostEvent!('command', 'select-all'));
+  expect((await page.evaluate(() => window.__strata.state!()!.selection)).length).toBeGreaterThan(5);
+  await page.evaluate(() => window.__strata.hostEvent!('command', 'delete'));
+  expect(await viewNodes()).toBe(0);
+  await page.keyboard.press(`${mod}+z`);
+  expect(await viewNodes()).toBe(count);
+  // In a field, they are the field's: the inspector's documentation.
+  await page.keyboard.press('Escape');
+  const doc = page.locator('.inspector textarea').first();
+  await doc.fill('Some documentation');
+  await doc.press('Home');
+  await page.evaluate(() => window.__strata.hostEvent!('command', 'select-all'));
+  expect(await doc.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('Some documentation');
+  await page.evaluate(() => window.__strata.hostEvent!('command', 'delete'));
+  await expect(doc).toHaveValue('');
+  expect(await viewNodes()).toBe(count);
+});
+
+test('a file changed on disk: Enter reloads it when nothing is unsaved, and keeps unsaved changes otherwise', async ({ page }) => {
+  await openSample(page);
+  const path = '/tmp/strata-demo/Archisurance.archimate';
+  await page.evaluate(([bytes, path]) => window.__strata.openBytes!('Archisurance.archimate', bytes as number[], path as string), [fixture('archi/Archisurance'), path] as const);
+  const dialog = page.locator('dialog.confirm');
+  await page.evaluate((p) => window.__strata.hostEvent!('changedOnDisk', p), path);
+  await expect(dialog.locator('h2')).toHaveText('“Archisurance.archimate” changed on disk');
+  await expect(dialog.getByRole('button', { name: 'Reload' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // With unsaved changes, the safe answer is the default: Enter keeps them.
+  await openView(page, 'Business Process View');
+  await page.locator('.react-flow__node', { hasText: 'Handle Claim' }).first().click({ position: { x: 40, y: 8 } });
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.dirty-dot')).toBeVisible();
+  await page.evaluate((p) => window.__strata.hostEvent!('changedOnDisk', p), path);
+  await expect(dialog).toContainText('loses your unsaved changes');
+  await expect(dialog.getByRole('button', { name: 'Keep My Changes' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.dirty-dot')).toBeVisible();
+  // Esc keeps them too.
+  await page.evaluate((p) => window.__strata.hostEvent!('changedOnDisk', p), path);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.dirty-dot')).toBeVisible();
 });

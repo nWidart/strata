@@ -53,6 +53,31 @@ export function Dialog<T>({ title, children, buttons, cancel, onClose }: {
   );
 }
 
+/** The open file changed on disk (another program wrote it): reload it? Enter takes the safe
+ *  answer: Reload when nothing is unsaved, Keep My Changes when reloading would lose some. */
+export function ChangedOnDiskDialog({ name, dirty, onClose }: { name: string; dirty: boolean; onClose(reload: boolean): void }) {
+  return (
+    <Dialog<boolean>
+      title={`“${name}” changed on disk`}
+      cancel={false}
+      onClose={onClose}
+      buttons={dirty
+        ? [
+          { label: 'Reload', value: true, kind: 'danger' },
+          { label: 'Keep My Changes', value: false, kind: 'primary', autoFocus: true },
+        ]
+        : [
+          { label: 'Keep Current', value: false },
+          { label: 'Reload', value: true, kind: 'primary', autoFocus: true },
+        ]}
+    >
+      <p>{dirty
+        ? 'Another program changed the file. Reloading it loses your unsaved changes; keeping them, your next save replaces the other program’s.'
+        : 'Another program changed the file. Reload it to see the changes.'}</p>
+    </Dialog>
+  );
+}
+
 export type UnsavedChoice = 'save' | 'discard' | 'cancel';
 
 /** "Save changes to …?" before the model is closed, replaced or reloaded. */
