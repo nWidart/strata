@@ -9,10 +9,13 @@ minimal change. An untouched model saves byte-identical, and `git diff` shows on
 ## Status
 
 The proof of concept is complete. Phase 1 (finish the editor) is in progress and Phase 2
-(specializations and presets) is next. See [PLAN.md](PLAN.md) for the plan and roadmap, and
+(specializations and presets) is complete. See [PLAN.md](PLAN.md) for the plan and roadmap, and
 [docs/DEMO.md](docs/DEMO.md) for a 15-minute click-through.
 
-- Open plain XML models, Archi archives (with images) or the bundled Archisurance sample.
+- New model in the library: Blank (Archi's File › New › Empty Model) or a starter (Web app on
+  Azure, Serverless on AWS, Microservices on Kubernetes, Capability map, Application landscape,
+  EA repository skeleton), copied with new ids into the folder the library shows. Archi templates
+  (`.architemplate`) import as the model Archi makes from them.
 - See specializations: objects draw their image as Archi does, and the tree and inspector name them.
 - Give a concept a specialization in the inspector, create new ones there or in the
   specializations manager (rename, change the image, delete, select its uses), create them from
@@ -83,10 +86,12 @@ crates/strata-core   lossless XML arena, model index, metamodel, relationship ru
 crates/strata-wasm   wasm-bindgen bindings: a stateful Session (bytes in and out, JSON out)
 crates/strata-cli    `strata`: roundtrip, check, stats, bench, gen
 fixtures/archi/      Archi's test models (MIT), the round-trip corpus
-fixtures/            extra cases: viewer-cases, azure-aks, problems, specializations, specialization-problems
+fixtures/            extra cases: viewer-cases, azure-aks, problems, specializations, specialization-problems,
+                     new-model (Archi's empty model)
 web/                 React app: library, model tree, tabs, xyflow canvas, inspector
 desktop/             Tauri 2 app wrapping web/: the library folder, file watching, recent files, menus
 presets/packs/       specialization packs: manifests, icons and the built .archimate files
+presets/starters/    starter models: sources, the built .archimate files and their thumbnails
 ```
 
 ## How it works
@@ -153,12 +158,15 @@ cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D wa
 - Browser tests use installed Google Chrome (or `PW_CHANNEL=chromium` after
   `npx playwright install chromium`) on port 5320 (override with `PORT`).
 - `STRATA_SCREENSHOTS=1 npm run test:e2e` refreshes the screenshots in `docs/`.
-- `web/e2e/demo.spec.ts` runs the demo script end to end and checks the saved file's diff.
+- `web/e2e/demo.spec.ts` runs the demo script end to end and checks the saved file's diff;
+  `web/e2e/starters.spec.ts` does the same for Phase 2's.
 - `STRATA_PERF_MODEL=/tmp/big.archimate npm run test:e2e -- perf` times commands in the browser.
 - `scripts/gen-schema`, `scripts/gen-rules` and `scripts/gen-viewpoints` regenerate the core's
   tables; `cargo test` fails while any is stale.
 - `scripts/build-packs` rebuilds the specialization packs from their manifests and icons;
   `cargo test` fails while a built pack is stale. See [presets/packs/README.md](presets/packs/README.md).
+- `scripts/build-starters` rebuilds the starter models and their thumbnails from
+  `presets/starters/<id>/source.json` and the packs; `cargo test` fails while one is stale.
 - Canvas performance (500 objects, 800 connections, 60 fps) is measured by hand on a production
   build (`npm run build && npx vite preview`) with `/tmp/dense.archimate`.
 
