@@ -30,7 +30,7 @@ export const fixture = (name: string) => [...readFileSync(new URL(`../../fixture
 /** Opens the app on the bundled Archisurance sample, from the library. */
 export async function openSample(page: Page) {
   await open(page);
-  await page.getByRole('button', { name: 'Open the Archisurance sample' }).click();
+  await page.locator('.lib-side').getByRole('button', { name: 'Archisurance', exact: true }).click();
   await expect(page.locator('.ws-toolbar .doc-name')).toHaveText('Archisurance');
 }
 

@@ -12,12 +12,11 @@ import { baseName, type Host, type HostEvents, type OpenedFile } from './host';
 import type { HistoryState } from './model';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { NotationSheet } from './NotationSheet';
-import sampleUrl from '../../fixtures/archi/Archisurance.archimate?url';
 import { EXTENSION, fileStem } from './library';
 import { LibraryPage, libraryFolder } from './LibraryPage';
 import { NewModelDialog } from './NewModelDialog';
 import type { OpenError } from './openError';
-import { makeModel, type Starter } from './starters';
+import { SAMPLE, exampleFile, makeModel, type Example, type Starter } from './starters';
 import { setThemeSetting, useTheme } from './theme';
 import { useToast } from './toast';
 import { Workspace, type WorkspaceHandle } from './Workspace';
@@ -38,12 +37,6 @@ const subscribeHash = (f: () => void) => {
   return () => removeEventListener('hashchange', f);
 };
 
-
-export async function sampleFile(): Promise<OpenedFile> {
-  const res = await fetch(sampleUrl);
-  if (!res.ok) throw new Error(`The sample could not be loaded (${res.status}).`);
-  return { name: 'Archisurance.archimate', path: null, bytes: new Uint8Array(await res.arrayBuffer()) };
-}
 
 let docIds = 0;
 
@@ -257,7 +250,8 @@ export function App({ host }: { host: Host }) {
 
   const base = useMemo(() => ({
     openFile: () => void replace(host.pickFile()),
-    openSample: () => void replace(sampleFile()),
+    openSample: () => void replace(exampleFile(SAMPLE)),
+    openExample: (example: Example) => void replace(exampleFile(example)),
     newModel: () => { setPalette(false); setCreating(true); },
     closeModel: () => void closeModel(),
     openPalette: () => setPalette(true),
@@ -359,7 +353,7 @@ export function App({ host }: { host: Host }) {
           onOpen={(f, at) => void open(f, false, at)}
           onOpenFile={base.openFile}
           onNewModel={base.newModel}
-          onSample={base.openSample}
+          onExample={base.openExample}
           onNotation={base.showNotationSheet}
           toast={showToast}
           dropped={libraryDrop}

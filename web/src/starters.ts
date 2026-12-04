@@ -1,9 +1,12 @@
 // New models (PLAN.md §7, S4): Archi's empty model, a copy of a bundled starter model
 // (presets/starters, built with their thumbnails by scripts/build-starters) and the model of an
 // Archi template, each with new ids as Archi makes a model from a template. The New model dialog
-// and the library's import add them to the library; the bundled Archisurance sample stays apart.
+// and the library's import add them to the library. The library's Examples open them as they are,
+// after the bundled Archisurance sample.
 import { newModel, openModel, type OpenModel } from './core';
+import type { OpenedFile } from './host';
 import type { Cover } from './model';
+import sampleUrl from '../../fixtures/archi/Archisurance.archimate?url';
 
 interface Card {
   id: string;
@@ -11,10 +14,14 @@ interface Card {
   description: string;
 }
 
-export interface Starter extends Card {
+/** A bundled model the library's Examples open as it is, unsaved. */
+export interface Example extends Card {
+  url: string;
+}
+
+export interface Starter extends Example {
   /** Its thumbnail: the card's view as the library draws a model's cover. */
   cover: Cover;
-  url: string;
 }
 
 const [cards] = Object.values(import.meta.glob<Card[]>('../../presets/starters/starters.json', { eager: true, import: 'default' }));
@@ -27,10 +34,21 @@ export const STARTERS: Starter[] = cards.map((c) => ({
   url: built[`../../presets/starters/${c.id}.archimate`],
 }));
 
-async function fetchBytes(url: string, what: string): Promise<Uint8Array> {
+/** Archi's sample model. */
+export const SAMPLE: Example = { id: 'archisurance', name: 'Archisurance', description: 'Archi’s sample model', url: sampleUrl };
+
+/** The library's Examples: the sample, then the starters. */
+export const EXAMPLES: Example[] = [SAMPLE, ...STARTERS];
+
+async function exampleBytes({ name, url }: Example): Promise<Uint8Array> {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`${what} could not be loaded (${res.status}).`);
+  if (!res.ok) throw new Error(`“${name}” could not be loaded (${res.status}).`);
   return new Uint8Array(await res.arrayBuffer());
+}
+
+/** An example as it is, opened as an unsaved model. */
+export async function exampleFile(example: Example): Promise<OpenedFile> {
+  return { name: `${example.name}.archimate`, path: null, bytes: await exampleBytes(example) };
 }
 
 /** A new model's name and bytes. */
@@ -49,7 +67,7 @@ function saved(model: OpenModel): NewModel {
 
 /** Archi's empty model (null), or a copy of a starter with new ids. */
 export async function makeModel(starter: Starter | null): Promise<NewModel> {
-  return saved(starter ? openModel(await fetchBytes(starter.url, `The starter “${starter.name}”`), 'copy') : newModel());
+  return saved(starter ? openModel(await exampleBytes(starter), 'copy') : newModel());
 }
 
 /** The model of an Archi template (`.architemplate`), as Archi makes one from it. */
