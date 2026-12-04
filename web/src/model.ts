@@ -603,6 +603,9 @@ export type Command =
   /** The tree's Duplicate: copies of elements and views, named "… (copy)". */
   | { type: 'duplicate'; ids: string[] }
   | { type: 'deleteFromModel'; ids: string[] }
+  /** The tree's New › ArchiMate View: named "New ArchiMate View" unless `name` is given, last
+   *  in `folder` (the Views folder or one in it; default the Views folder), with no viewpoint. */
+  | { type: 'createView'; folder?: string; name?: string }
   /** In its default folder; shown in a view when `place` is given. Named `name`, else after its
    *  specialization `profile` (as Archi names it), else its type. `preset`: a pack's kind (its
    *  specialization, added on first use, and defaults), not with `profile`; named after its type. */
@@ -667,7 +670,7 @@ export interface Created {
   objects: string[];
   connections: string[];
   concepts: string[];
-  /** Views (from Duplicate). */
+  /** Views (from Duplicate and New view). */
   views: string[];
   /** Specializations. */
   profiles: string[];

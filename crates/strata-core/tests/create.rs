@@ -1160,3 +1160,114 @@ fn new_objects_never_get_negative_coordinates() {
     );
     assert_undo_redo(&mut e, ARCHISURANCE);
 }
+
+const AKS: &[u8] = include_bytes!("../../../fixtures/azure-aks.archimate");
+
+fn create_view(folder: Option<&str>, name: Option<&str>) -> Command {
+    Command::CreateView {
+        folder: folder.map(str::to_string),
+        name: name.map(str::to_string),
+    }
+}
+
+/// The tree's New › ArchiMate View: one line, last in the Views folder, named as Archi names
+/// it, with no viewpoint; undo gives the original bytes back.
+#[test]
+fn creates_a_view_last_in_the_views_folder() {
+    let mut e = seeded(ARCHISURANCE);
+    let before = text(&e);
+    let out = run(&mut e, create_view(None, None));
+    let id = &out.created.views[0];
+    assert!(id.starts_with("id-") && id.len() == 35, "{id}");
+    assert_eq!(
+        out.history.undo.as_deref(),
+        Some("Create view “New ArchiMate View”")
+    );
+    let (removed, added) = changed(&before, &text(&e));
+    assert!(removed.is_empty());
+    assert_eq!(
+        added,
+        [format!(
+            "    <element xsi:type=\"archimate:ArchimateDiagramModel\" name=\"New ArchiMate View\" id=\"{id}\"/>\n"
+        )]
+    );
+    // Last in the folder: right before its closing tag.
+    let t = text(&e);
+    let at = t.find(&added[0]).unwrap() + added[0].len();
+    assert!(t[at..].starts_with("  </folder>\n  <purpose>"));
+    let m = e.model();
+    let view = m.view(id).unwrap();
+    assert_eq!(view.name, "New ArchiMate View");
+    assert!(view.viewpoint.is_none());
+    assert!(view.nodes.is_empty());
+    assert_index_current(&e);
+    assert_archi_invariants(&e, "create view");
+    assert_undo_redo(&mut e, ARCHISURANCE);
+}
+
+/// A view goes into the subfolder asked for, with the subfolder's indentation; ids are new
+/// each time, and a name is escaped and kept on one line.
+#[test]
+fn creates_views_in_a_subfolder_with_new_ids() {
+    let mut e = seeded(AKS);
+    let before = text(&e);
+    let first = run(&mut e, create_view(Some("f-views-deployment"), None));
+    let second = run(
+        &mut e,
+        create_view(Some("f-views-deployment"), Some("A & <b>\n\"c\"")),
+    );
+    let (a, b) = (&first.created.views[0], &second.created.views[0]);
+    assert_ne!(a, b);
+    let (removed, added) = changed(&before, &text(&e));
+    assert!(removed.is_empty());
+    assert_eq!(
+        added,
+        [
+            format!(
+                "      <element xsi:type=\"archimate:ArchimateDiagramModel\" name=\"New ArchiMate View\" id=\"{a}\"/>\n"
+            ),
+            format!(
+                "      <element xsi:type=\"archimate:ArchimateDiagramModel\" name=\"A &amp; &lt;b> &quot;c&quot;\" id=\"{b}\"/>\n"
+            ),
+        ]
+    );
+    let m = e.model();
+    assert_eq!(
+        m.locate(b).unwrap(),
+        ["f-diagrams".to_string(), "f-views-deployment".to_string()]
+    );
+    assert_eq!(e.problems().errors, 0);
+    assert_undo_redo(&mut e, AKS);
+}
+
+/// Only the Views folder and its folders take a view.
+#[test]
+fn refuses_a_view_outside_the_views_folder() {
+    let mut e = seeded(ARCHISURANCE);
+    // The Business folder, one of its folders, a view and an element.
+    for id in ["8c90fdfa", "2966482c", "3722", "1337"] {
+        assert!(
+            e.execute(&create_view(Some(id), None), 0.0).is_err(),
+            "{id}"
+        );
+    }
+    assert_eq!(e.save(), ARCHISURANCE);
+    // The Views folder itself, by id, is the default.
+    let by_id = run(&mut e, create_view(Some("e64e9b49"), None));
+    assert!(by_id.created.views.len() == 1);
+}
+
+/// An empty Views folder (`<folder .../>`) opens around the new view; CRLF line endings stay.
+#[test]
+fn creates_a_view_in_an_empty_views_folder_keeping_line_endings() {
+    let original = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<archimate:model xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:archimate=\"http://www.archimatetool.com/archimate\" name=\"m\" id=\"m\" version=\"5.0.0\">\r\n  <folder name=\"Views\" id=\"views\" type=\"diagrams\"/>\r\n</archimate:model>\r\n";
+    let mut e = seeded(original.as_bytes());
+    let id = run(&mut e, create_view(None, None)).created.views[0].clone();
+    assert_eq!(
+        text(&e),
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<archimate:model xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:archimate=\"http://www.archimatetool.com/archimate\" name=\"m\" id=\"m\" version=\"5.0.0\">\r\n  <folder name=\"Views\" id=\"views\" type=\"diagrams\">\r\n    <element xsi:type=\"archimate:ArchimateDiagramModel\" name=\"New ArchiMate View\" id=\"{id}\"/>\r\n  </folder>\r\n</archimate:model>\r\n"
+        )
+    );
+    assert_undo_redo(&mut e, original.as_bytes());
+}

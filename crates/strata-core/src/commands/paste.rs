@@ -24,7 +24,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::create::{folder, insert_concept};
+use super::create::{folder, insert_concept, insert_last};
 use super::{CommandError, Tx, display_name, label_name, node_of, plan_put_attr, plural, refuse};
 use crate::metamodel::{FolderType, element_type, relationship_type};
 use crate::model::{Model, ObjectKind, ViewKind};
@@ -528,10 +528,7 @@ pub fn duplicate(tx: &mut Tx, ids: &[String]) -> Result<(), CommandError> {
         put(&mut s, root, "id", Some(&id))?;
         let children: Vec<NodeId> = s.elements(root).collect();
         renumber(&mut s, &children, &ids)?;
-        let doc = tx.doc();
-        let before = schema::class_of(doc, parent)
-            .and_then(|c| schema::child_before(doc, parent, c, "element"));
-        let copy = tx.insert_xml(parent, before, &s.source_text())?;
+        let copy = insert_last(tx, parent, &s.source_text())?;
         if tx.m.element(copy).is_some() {
             tx.created().concepts.push(id);
         } else {
