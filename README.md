@@ -14,6 +14,7 @@ Milestone M5: the PoC is complete. See [POC-PLAN.md](POC-PLAN.md) for the plan a
 - Open plain XML models, Archi archives (with images) or the bundled Archisurance sample.
 - Browse views and concepts; move, resize, rename, edit documentation and properties.
 - Add, move and remove a connection's bendpoints with Archi's handles, or remove them all.
+- Drag a connection's end onto another object or connection; the relationship and its other views follow, as in Archi.
 - Drag objects into and out of element boxes and groups; dropped inside an element, choose the nested relationship Archi offers.
 - Draw elements in box form or as Archi's alternate figures, and switch between them in the
   inspector.

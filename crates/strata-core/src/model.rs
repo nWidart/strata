@@ -1180,6 +1180,20 @@ impl Model {
         Some(&self.objects[i])
     }
 
+    /// The diagram objects of a view, then its connections.
+    pub fn view_parts(&self, view: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        self.objects
+            .iter()
+            .filter(move |o| o.view == view)
+            .map(|o| o.node)
+            .chain(
+                self.connections
+                    .iter()
+                    .filter(move |c| c.view == view)
+                    .map(|c| c.node),
+            )
+    }
+
     pub fn connection(&self, node: NodeId) -> Option<&Connection> {
         let i = self
             .connections

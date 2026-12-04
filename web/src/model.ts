@@ -391,6 +391,8 @@ export interface NewEnd {
   y: number;
 }
 
+export type ConnectionEnd = 'source' | 'target';
+
 /** A command (`Session.execute`). Ids of diagram objects and connections stand for the concept
  *  they show in rename, documentation and properties; a view reference for its view. */
 export type Command =
@@ -411,6 +413,10 @@ export type Command =
   | { type: 'deleteBendpoint'; id: string; index: number }
   /** Every bendpoint of the connections; refused when none has any. */
   | { type: 'deleteBendpoints'; ids: string[] }
+  /** One end of a connection onto another object or connection of its view (Archi's
+   *  reconnect). A relationship's end changes too, and its connections in other views follow
+   *  (moved, or removed where the new end is not shown; the outcome's diagnostics say so). */
+  | { type: 'reconnect'; id: string; end: ConnectionEnd; to: string }
   | { type: 'rename'; id: string; name: string }
   | { type: 'setDocumentation'; id: string; text: string }
   | { type: 'addProperty'; id: string; index?: number; key: string; value: string }

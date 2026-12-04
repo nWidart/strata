@@ -6,6 +6,8 @@
 //!   bendpoints, remove from view.
 //! - [`concepts`]: rename, documentation, delete from the model with its cascade.
 //! - [`properties`]: add, edit, remove and reorder properties.
+//! - [`reconnect`]: move one end of a connection to another object or connection, with the
+//!   relationship it shows.
 //! - [`create`]: create elements, relationships (checked against [`crate::rules`]), notes and
 //!   groups, and add existing concepts to a view.
 //!
@@ -17,6 +19,7 @@
 pub mod concepts;
 pub mod create;
 pub mod properties;
+pub mod reconnect;
 pub mod views;
 
 use std::collections::BTreeSet;
@@ -25,6 +28,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 pub use create::{NewEnd, Place};
+pub use reconnect::End;
 
 use crate::ids::IdGen;
 use crate::model::{Model, RefKind};
@@ -88,6 +92,15 @@ pub enum Command {
     /// Remove every bendpoint of connections, so they run straight (Archi's Delete Bendpoints).
     DeleteBendpoints {
         ids: Vec<String>,
+    },
+    /// Move one end of a connection to `to`, another object or connection of its view, as
+    /// Archi's reconnect does. A relationship's connection changes the relationship's end too,
+    /// so its connections in this view and others follow (see [`reconnect`]). Refused where
+    /// Archi refuses the connection.
+    Reconnect {
+        id: String,
+        end: End,
+        to: String,
     },
     /// Rename a concept, view, folder, group or note (its text). A diagram object or connection
     /// renames what it shows; a view reference renames its view.
@@ -283,6 +296,7 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
         }
         Command::DeleteBendpoint { id, index } => views::delete_bendpoint(&mut tx, id, *index),
         Command::DeleteBendpoints { ids } => views::delete_bendpoints(&mut tx, ids),
+        Command::Reconnect { id, end, to } => reconnect::reconnect(&mut tx, id, *end, to),
         Command::Rename { id, name } => concepts::rename(&mut tx, id, name),
         Command::SetDocumentation { id, text } => concepts::set_documentation(&mut tx, id, text),
         Command::AddProperty {
@@ -522,6 +536,46 @@ impl<'a> Tx<'a> {
     /// Detaches an element with the whitespace that put it on its own line.
     pub(crate) fn detach(&mut self, node: NodeId) -> Result<(), CommandError> {
         self.run(move |d| d.plan_detach(node))
+    }
+
+    /// Appends a connection's id to `target`'s `targetConnections`.
+    pub(crate) fn list_target(&mut self, target: NodeId, id: &str) -> Result<(), CommandError> {
+        let listed = self
+            .doc()
+            .attr_raw(target, "targetConnections")
+            .unwrap_or("");
+        let list = if listed.trim().is_empty() {
+            id.to_string()
+        } else {
+            format!("{listed} {id}")
+        };
+        self.put_attr(target, "targetConnections", Some(&list))
+    }
+
+    /// Drops connection ids from `target`'s `targetConnections`; an empty list goes. Ids are
+    /// written raw (they never need escaping), so they are compared and written as they are.
+    pub(crate) fn unlist_targets(
+        &mut self,
+        target: NodeId,
+        gone: &[&str],
+    ) -> Result<(), CommandError> {
+        let list = self
+            .doc()
+            .attr_raw(target, "targetConnections")
+            .unwrap_or("");
+        let kept: Vec<&str> = list
+            .split_whitespace()
+            .filter(|id| !gone.contains(id))
+            .collect();
+        let value = (!kept.is_empty()).then(|| kept.join(" "));
+        self.put_attr(target, "targetConnections", value.as_deref())
+    }
+
+    /// Where a new `sourceConnection` of `source` goes: after its others, as EMF appends it.
+    pub(crate) fn source_connection_slot(&self, source: NodeId) -> Option<NodeId> {
+        let doc = self.doc();
+        schema::class_of(doc, source)
+            .and_then(|c| schema::child_before(doc, source, c, "sourceConnection"))
     }
 
     /// Moves an element, with everything in it, under `parent` before `before` (default: last),

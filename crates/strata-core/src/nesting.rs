@@ -84,7 +84,8 @@ impl Model {
         let (Some(p), Some(c)) = (self.shown_element(parent), self.shown_element(child)) else {
             return Vec::new();
         };
-        if is_junction(self, c) {
+        // Only a child put in a new parent is offered one.
+        if is_junction(self, c) || self.object(child).is_some_and(|o| o.parent == parent) {
             return Vec::new();
         }
         for rel in self.relationships_of(p) {

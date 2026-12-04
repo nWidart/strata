@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 use strata_core::archive::DosTime;
+use strata_core::commands::End;
 use strata_core::view::{BendpointsOverride, BoundsOverride};
 use strata_core::{Command, Editor, Model};
 use wasm_bindgen::prelude::*;
@@ -118,6 +119,15 @@ impl Session {
     #[wasm_bindgen(js_name = connectOptions)]
     pub fn connect_options(&self, view: &str, part: &str) -> String {
         json(&self.model().connect_options(view, part))
+    }
+
+    /// The objects and connections of its view that one end (`"source"` or `"target"`) of
+    /// `connection` may be moved to (`string[]`); `null` when it is not a connection.
+    #[wasm_bindgen(js_name = reconnectOptions)]
+    pub fn reconnect_options(&self, connection: &str, end: &str) -> Result<String, JsError> {
+        let end: End =
+            serde_json::from_value(serde_json::Value::String(end.into())).map_err(error)?;
+        Ok(json(&self.model().reconnect_options(connection, end)))
     }
 
     /// The nested relationships Archi offers when the diagram objects `children` (a JSON

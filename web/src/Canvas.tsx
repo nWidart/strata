@@ -22,6 +22,8 @@
 //   (⌥ to place freely); a bendpoint dropped on the line through its neighbours, within 7 px on
 //   screen, is removed (GEF's BendpointEditPolicy). The core routes the connection, and those
 //   ending on it, as for a move.
+// - Reconnecting (Archi's reconnect): a selected connection's end handles drag that end onto
+//   another object or connection (canvasCreate.tsx), in any view, the Manhattan router's too.
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Background, ReactFlow, ReactFlowProvider, SelectionMode, applyEdgeChanges, applyNodeChanges, useReactFlow,
@@ -451,12 +453,15 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
 
   const connectStart = useRef(create.connectStart);
   connectStart.current = create.connectStart;
+  const reconnectStart = useRef(create.reconnectStart);
+  reconnectStart.current = create.reconnectStart;
 
   const edit: CanvasEdit = useMemo(() => ({
     editable: true,
     bendable: view.router !== 2,
     bendStart,
     connectStart: (id, e) => connectStart.current(id, e),
+    endStart: (id, end, e) => reconnectStart.current(id, end, e),
     resizeStart: (id) => {
       const n = viewNodes.get(id);
       const node = nodesRef.current.find((x) => x.id === id);
@@ -504,7 +509,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     const under = document.elementsFromPoint(clientX, clientY).filter((el) => root.contains(el));
     const overNode = under.some((el) => el.closest('.react-flow__node:not(.react-flow__node-anchor)'));
     // An object's connect knob always wins: connections often leave a box right where it sits.
-    const onKnob = under.some((el) => el.classList.contains('dn-connect') || el.classList.contains('bend-handle'));
+    const onKnob = under.some((el) => el.matches('.dn-connect, .bend-handle, .end-handle'));
     let yieldEdges = overNode;
     if (overNode && !onKnob) {
       const p = flow.screenToFlowPosition({ x: clientX, y: clientY });
