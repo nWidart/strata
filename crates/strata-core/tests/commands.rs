@@ -644,6 +644,40 @@ fn documentation_in_a_crlf_file_uses_crlf() {
 }
 
 #[test]
+fn a_model_property_is_set_by_key_in_one_line() {
+    let mut e = editor(CASES);
+    let set = |e: &mut Editor, key: &str, value: &str| {
+        run(
+            e,
+            Command::SetPropertyValue {
+                id: "m1".into(),
+                key: key.into(),
+                value: value.into(),
+            },
+        );
+    };
+    let before = text(&e);
+    set(&mut e, "Status", "Draft");
+    let (old, new) = changed(&before, &text(&e));
+    assert_eq!(old.len(), 0);
+    assert_eq!(new, ["  <property key=\"Status\" value=\"Draft\"/>\n"]);
+    assert!(
+        text(&e).ends_with("  <property key=\"Status\" value=\"Draft\"/>\n</archimate:model>\n")
+    );
+
+    let before = text(&e);
+    set(&mut e, "Status", "In review");
+    let (old, new) = changed(&before, &text(&e));
+    assert_eq!((old.len(), new.len()), (1, 1));
+    assert!(new[0].contains("value=\"In review\""));
+    assert_eq!(e.model().summary().properties.len(), 1);
+
+    set(&mut e, "Status", "");
+    assert_eq!(text(&e), String::from_utf8(CASES.to_vec()).unwrap());
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
 fn properties_are_added_edited_reordered_and_removed() {
     let mut e = editor(CASES);
     let props = |e: &Editor| e.model().property_list(e.model().by_id("process").unwrap());

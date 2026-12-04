@@ -99,6 +99,20 @@ pub fn remove(tx: &mut Tx, id: &str, index: usize) -> Result<(), CommandError> {
     Ok(())
 }
 
+pub fn set_value(tx: &mut Tx, id: &str, key: &str, value: &str) -> Result<(), CommandError> {
+    let node = holder(tx, id)?;
+    let doc = tx.doc();
+    let found = properties(tx, node)
+        .iter()
+        .position(|&p| doc.attr(p, "key").as_deref() == Some(key));
+    match found {
+        Some(i) if value.is_empty() => remove(tx, id, i),
+        Some(i) => set(tx, id, i, key, value),
+        None if value.is_empty() => Ok(()),
+        None => add(tx, id, None, key, value),
+    }
+}
+
 /// Moves the property at `from` to position `to` (both counted among the properties).
 pub fn reorder(tx: &mut Tx, id: &str, from: usize, to: usize) -> Result<(), CommandError> {
     let node = holder(tx, id)?;

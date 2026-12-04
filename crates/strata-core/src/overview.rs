@@ -1,14 +1,17 @@
-//! What the library shows of a model without opening it: its name and purpose, counts, elements
-//! by layer, its views in tree order and a miniature of its cover view. Computed once per file
+//! What the library shows of a model without opening it: its name, purpose and properties,
+//! counts, elements by layer, its views in tree order, its named elements (for search across the
+//! library) and a miniature of its cover view. Computed once per file
 //! and cached by the app (`web/src/libraryIndex.ts`); serializes to `Overview` in
 //! `web/src/model.ts`.
 
 use serde::Serialize;
 
+use crate::commands::{Command, CommandError};
 use crate::editor::Editor;
 use crate::metamodel::Layer;
 use crate::model::{Model, ObjectKind};
 use crate::query::ItemKind;
+use crate::query::Property;
 
 /// At most this many boxes and lines in a cover: enough for a card, small to cache.
 const MAX_BOXES: usize = 400;
@@ -20,12 +23,16 @@ pub struct Overview {
     pub name: String,
     /// The model's `purpose`.
     pub purpose: String,
+    /// The model's own properties, in file order.
+    pub properties: Vec<Property>,
     pub elements: usize,
     pub relationships: usize,
     /// Elements per layer, in `Layer::ALL` order, layers without elements left out.
     pub layers: Vec<LayerCount>,
     /// Every view, in the model tree's order (folders first, then by name).
     pub views: Vec<ViewEntry>,
+    /// Every element with a name, in file order.
+    pub named_elements: Vec<NamedElement>,
     /// The first view in that order that draws something; `None` when none does.
     pub cover: Option<Cover>,
     /// The file is Archi's archive format (see [`Editor::overview`]).
@@ -42,6 +49,15 @@ pub struct LayerCount {
 pub struct ViewEntry {
     pub id: String,
     pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NamedElement {
+    pub id: String,
+    pub name: String,
+    /// The element's type (`BusinessActor`).
+    #[serde(rename = "type")]
+    pub ty: &'static str,
 }
 
 /// A view reduced to its boxes and lines, in view coordinates.
@@ -88,6 +104,19 @@ impl Model {
             .map(|(layer, count)| LayerCount { layer, count })
             .collect();
         let views = self.views_in_tree_order();
+        let doc = self.doc();
+        let named_elements = self
+            .elements
+            .iter()
+            .filter_map(|e| {
+                let name = doc.attr(e.node, "name").filter(|n| !n.is_empty())?;
+                Some(NamedElement {
+                    id: self.id(e.node)?.into_owned(),
+                    name: name.into_owned(),
+                    ty: e.ty.name,
+                })
+            })
+            .collect();
         let cover = views.iter().find_map(|v| self.cover(&v.id));
         Overview {
             name: self.name().unwrap_or_default().into_owned(),
@@ -95,10 +124,12 @@ impl Model {
                 .documentation(self.root())
                 .unwrap_or_default()
                 .into_owned(),
+            properties: self.property_list(self.root()),
             elements: self.elements.len(),
             relationships: self.relationships.len(),
             layers,
             views,
+            named_elements,
             cover,
             archive: false,
         }
@@ -186,6 +217,19 @@ impl Editor {
             ..self.model().overview()
         }
     }
+
+    /// Sets one of the model's own properties, as the library does for its status, owner and
+    /// tags ([`Command::SetPropertyValue`]: an empty value removes it).
+    pub fn set_model_property(&mut self, key: &str, value: &str) -> Result<(), CommandError> {
+        let model = self.model();
+        let id = model.id(model.root()).unwrap_or_default().into_owned();
+        let command = Command::SetPropertyValue {
+            id,
+            key: key.into(),
+            value: value.into(),
+        };
+        self.execute(&command, 0.0).map(|_| ())
+    }
 }
 
 #[cfg(test)]
@@ -207,6 +251,12 @@ mod tests {
         assert_eq!(o.elements, 120);
         assert_eq!(o.relationships, 176);
         assert_eq!(o.views.len(), 17);
+        assert!(o.named_elements.len() > 100 && o.named_elements.len() <= 120);
+        assert!(
+            o.named_elements
+                .iter()
+                .any(|e| e.name == "Customer" && e.ty == "BusinessRole")
+        );
         assert_eq!(o.layers.iter().map(|l| l.count).sum::<usize>(), 120);
         let cover = o.cover.expect("a cover");
         assert_eq!(cover.view, o.views[0].id, "the first view draws something");
@@ -227,6 +277,7 @@ mod tests {
 <archimate:model xmlns:archimate="http://www.archimatetool.com/archimate" name="Empty" id="m" version="5.0.0">
   <folder name="Views" id="v" type="diagrams"/>
   <purpose>Nothing yet.</purpose>
+  <property key="Status" value="Draft"/>
 </archimate:model>
 "#
             .to_vec(),
@@ -238,5 +289,27 @@ mod tests {
             ("Empty", "Nothing yet.")
         );
         assert!(o.views.is_empty() && o.cover.is_none() && o.layers.is_empty());
+        assert_eq!(
+            (o.properties[0].key.as_str(), o.properties[0].value.as_str()),
+            ("Status", "Draft")
+        );
+    }
+
+    #[test]
+    fn the_library_sets_a_model_property_in_the_file() {
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/viewer-cases.archimate"
+        ))
+        .unwrap();
+        let mut editor = crate::Editor::load(bytes).unwrap();
+        editor.set_model_property("Owner", "Claims team").unwrap();
+        let o = editor.overview();
+        assert_eq!(
+            (o.properties[0].key.as_str(), o.properties[0].value.as_str()),
+            ("Owner", "Claims team")
+        );
+        editor.set_model_property("Owner", "").unwrap();
+        assert!(editor.overview().properties.is_empty());
     }
 }

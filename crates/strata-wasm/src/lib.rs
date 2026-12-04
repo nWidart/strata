@@ -30,6 +30,15 @@ pub fn overview(bytes: Vec<u8>) -> Result<String, JsError> {
     Ok(json(&Editor::load(bytes).map_err(error)?.overview()))
 }
 
+/// The file's bytes with one of the model's own properties set (an empty value removes it): how
+/// the library edits a model's status, owner and tags without opening it.
+#[wasm_bindgen(js_name = setModelProperty)]
+pub fn set_model_property(bytes: Vec<u8>, key: &str, value: &str) -> Result<Vec<u8>, JsError> {
+    let mut editor = Editor::load(bytes).map_err(error)?;
+    editor.set_model_property(key, value).map_err(error)?;
+    Ok(editor.save())
+}
+
 /// An open model. The core keeps the document, its index and the undo history between calls;
 /// queries return JSON, `null` when an id is not what the query needs. Commands, undo and redo
 /// return an `Outcome` (what changed, the history's state).

@@ -15,6 +15,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 
 use crate::json_file;
+use crate::save::write_atomic;
 
 /// The extension of the files listed as models.
 const EXTENSION: &str = "archimate";
@@ -206,6 +207,15 @@ impl Library {
             }
         }
         unreachable!()
+    }
+
+    /// Replaces a model's bytes (an edit made from the library, such as its status).
+    pub fn write(&self, rel: &str, bytes: &[u8]) -> io::Result<()> {
+        let path = self.resolve(rel)?;
+        if !path.is_file() || !is_model(&path) {
+            return Err(invalid("That model no longer exists."));
+        }
+        write_atomic(&path, bytes)
     }
 
     /// Renames or moves a folder or model. Never replaces an existing one. Stars follow.
@@ -455,6 +465,16 @@ mod tests {
             bytes,
             "line endings untouched"
         );
+        lib.write("shop/Landscape 2.archimate", b"edited").unwrap();
+        assert_eq!(
+            fs::read(lib.resolve("shop/Landscape 2.archimate").unwrap()).unwrap(),
+            b"edited"
+        );
+        assert!(
+            lib.write("shop/Gone.archimate", b"x").is_err(),
+            "never creates"
+        );
+        assert!(lib.write("shop", b"x").is_err(), "not a folder");
         assert!(lib.create_model("shop", "../x", b"").is_err());
         assert!(lib.create_model("nowhere", "x", b"").is_err());
     }

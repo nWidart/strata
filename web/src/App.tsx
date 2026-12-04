@@ -26,7 +26,9 @@ interface Doc {
   id: number;
   file: OpenedFile;
   model: OpenModel;
-  restore?: Partial<ReturnType<WorkspaceHandle['snapshot']>>;
+  restore?: ReturnType<WorkspaceHandle['snapshot']>;
+  /** A view to open or an element to show once open. */
+  at?: string;
 }
 
 const NO_HISTORY: HistoryState = { undo: null, redo: null, dirty: false };
@@ -90,9 +92,9 @@ export function App({ host }: { host: Host }) {
   }, [undoState.dirty, host]);
 
   /** Opens a file's bytes as the model; `keep` restores the tabs (a reload of the same file),
-   *  `view` opens that view. An Archi template opens as the new model Archi makes from it, which
-   *  has no file yet: the first save asks where. */
-  const open = useCallback(async (file: Promise<OpenedFile | null>, keep = false, view?: string) => {
+   *  `at` opens that view or shows that element. An Archi template opens as the new model Archi
+   *  makes from it, which has no file yet: the first save asks where. */
+  const open = useCallback(async (file: Promise<OpenedFile | null>, keep = false, at?: string) => {
     setBusy(true);
     let name: string | null = null;
     try {
@@ -109,10 +111,10 @@ export function App({ host }: { host: Host }) {
           if (bytes) model.loadImage(path, bytes);
         }
       }
-      const restore = keep ? handle.current?.snapshot() : view ? { tabs: [view], active: view } : undefined;
+      const restore = keep ? handle.current?.snapshot() : undefined;
       docRef.current?.model.close();
       handle.current = null;
-      setDoc({ id: ++docIds, file: shown, model, restore });
+      setDoc({ id: ++docIds, file: shown, model, restore, at });
       setError(null);
       host.showing(shown);
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -180,9 +182,9 @@ export function App({ host }: { host: Host }) {
   /** Opens another file in place of this one, after asking about unsaved changes. Nothing to
    *  open (cancelled, or opening in another window): nothing to ask. A failure opens nothing, so
    *  it is reported without asking. */
-  const replace = useCallback(async (file: Promise<OpenedFile | null>, view?: string) => {
+  const replace = useCallback(async (file: Promise<OpenedFile | null>) => {
     if (!(await file.then(Boolean, () => true))) return;
-    if (await confirmLeave()) await open(file, false, view);
+    if (await confirmLeave()) await open(file);
   }, [confirmLeave, open]);
 
   /** Makes a new model (blank or from a starter) in the folder the library shows, then opens it
@@ -346,6 +348,7 @@ export function App({ host }: { host: Host }) {
           history={undoState}
           handle={handle}
           restore={doc.restore}
+          at={doc.at}
           onTitle={setTitle}
         />
       ) : (
@@ -353,7 +356,7 @@ export function App({ host }: { host: Host }) {
           host={host}
           busy={busy}
           error={error}
-          onOpen={(f, view) => void open(f, false, view)}
+          onOpen={(f, at) => void open(f, false, at)}
           onOpenFile={base.openFile}
           onNewModel={base.newModel}
           onSample={base.openSample}

@@ -95,10 +95,14 @@ export interface ModelStats {
 
 /** What `Session.summary()` returns after opening a model. */
 export interface ModelSummary {
+  /** The model's id: the item its properties belong to. */
+  id: string;
   name: string;
   /** The file's `version` attribute, at least 4.0.0. */
   version: string;
   stats: ModelStats;
+  /** The model's own properties (the library's status, owner and tags among them). */
+  properties: Property[];
 }
 
 /** What the library shows of a model's file (`overview(bytes)`, crates/strata-core/src/overview.rs). */
@@ -106,12 +110,16 @@ export interface Overview {
   name: string;
   /** The model's purpose. */
   purpose: string;
+  /** The model's own properties, in file order. */
+  properties: Property[];
   elements: number;
   relationships: number;
   /** Elements per layer, layers without elements left out. */
   layers: { layer: Layer; count: number }[];
   /** Every view, in the model tree's order. */
   views: { id: string; name: string }[];
+  /** Every element with a name, in file order (for search across the library). */
+  namedElements: { id: string; name: string; type: string }[];
   /** The first of those views that draws something. */
   cover: Cover | null;
   /** The file is Archi's archive format (a ZIP with images), not plain XML. */
@@ -621,6 +629,9 @@ export type Command =
   | { type: 'addProperty'; id: string; index?: number; key: string; value: string }
   | { type: 'setProperty'; id: string; index: number; key: string; value: string }
   | { type: 'removeProperty'; id: string; index: number }
+  /** The first property named `key` gets `value` (added last when there is none); an empty
+   *  value removes it. */
+  | { type: 'setPropertyValue'; id: string; key: string; value: string }
   | { type: 'moveProperty'; id: string; from: number; to: number }
   /** `cut`: labelled as the second half of a cut. */
   | { type: 'removeFromView'; ids: string[]; cut?: boolean }

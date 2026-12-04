@@ -35,6 +35,7 @@ function createLibrary(request: (path: string) => Promise<OpenedFile | null>): L
     createModel: (folder, name, bytes) =>
       invoke<string>('library_create_model', bytes, { headers: { folder: encodeURIComponent(folder), name: encodeURIComponent(name) } }),
     read: async (path) => (await read(absolute(path))).bytes,
+    write: (path, bytes) => invoke('library_write', bytes, { headers: { path: encodeURIComponent(path) } }),
     open: (path) => request(absolute(path)),
     rename: (from, to) => invoke('library_rename', { from, to }),
     remove: (path) => invoke('library_trash', { path }),

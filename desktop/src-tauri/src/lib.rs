@@ -272,6 +272,19 @@ async fn library_create_model(app: AppHandle, request: Request<'_>) -> Result<St
     with_library(&app, |l| l.create_model(&folder, &name, bytes))
 }
 
+/// Replaces a library model's bytes (raw in the body; its path URI-encoded in the `path`
+/// header), unless a window shows it: that window's model would no longer match the file.
+#[tauri::command]
+async fn library_write(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let path = header(&request, "path").ok_or("Could not save: no file name was given.")?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(format!(
+            "Could not save {path}: it did not arrive as bytes."
+        ));
+    };
+    with_closed(&app, &path, |l| l.write(&path, bytes))
+}
+
 #[tauri::command]
 fn library_rename(app: AppHandle, from: String, to: String) -> Result<(), String> {
     with_closed(&app, &from, |l| l.rename(&from, &to))
@@ -725,6 +738,7 @@ pub fn run() {
             library_set_root,
             library_create_folder,
             library_create_model,
+            library_write,
             library_rename,
             library_trash,
             library_set_starred,

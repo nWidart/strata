@@ -1,25 +1,26 @@
-// The library (no model open): every model by folder, with stars, search, sorting and a detail
-// panel, and the way to open files outside it and the bundled sample. Opening a model hands it to
+// The library (no model open): every model by folder, with stars, status, owner and tags, sorting,
+// a search across models, their views and elements, and a detail panel; and the way to open files
+// outside it and the bundled sample. Opening a model hands it to
 // the app. The layout and behaviour follow umlaut's library page (LibraryPage.tsx there); the
 // unit here is a model, a whole `.archimate` file, which a card shows by its cover view.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { hintOf, isMac, isTyping } from './actions';
 import { ContextMenu, type MenuItem, type MenuState } from './ContextMenu';
 import { coreVersion, metamodel } from './core';
 import { download, readFile, type Host, type OpenedFile } from './host';
 import {
-  Chevron, CloseIcon, DropIcon, FileIcon, FolderIcon, GridIcon, HomeIcon, ImportIcon, LibraryIcon, ListIcon, LogoMark, MoreIcon, OpenIcon, PlusIcon, SampleIcon, SearchIcon, StarIcon,
+  Chevron, CloseIcon, DiagramIcon, DropIcon, FileIcon, FolderIcon, GridIcon, HomeIcon, ImportIcon, LibraryIcon, ListIcon, LogoMark, MoreIcon, OpenIcon, PlusIcon, SampleIcon, SearchIcon, StarIcon,
 } from './icons';
 import {
-  EXTENSION, SORTS, TEMPLATE_EXTENSION, baseName, displayName, fileStem, isInside, isModelFile, isTemplateFile, joinPath, matches, nameError, parentOf, sortEntries,
-  type LibraryEntry, type Listing, type SortKey,
+  EXTENSION, OWNER, SORTS, STATUS, STATUSES, TAGS, TEMPLATE_EXTENSION, baseName, displayName, fileStem, hasWords, isInside, isKnownStatus, isModelFile, isTemplateFile, joinPath, matches, metadataOf, nameError, parentOf, searchWords, sortEntries, splitTags,
+  type LibraryEntry, type Listing, type Metadata, type SortKey,
 } from './library';
-import { useOverviews, type OverviewResult, type OverviewSource } from './libraryIndex';
-import type { Layer } from './model';
+import { setModelProperty, useOverviews, type OverviewResult, type OverviewSource } from './libraryIndex';
+import type { Layer, Overview } from './model';
 import { ErrorPanel, type OpenError } from './openError';
 import { templateModel } from './starters';
 import { useStored } from './stored';
-import { TextInput } from './TextInput';
+import { revert, TextInput } from './TextInput';
 import { ThemeToggle } from './ThemeToggle';
 import { Thumbnail } from './Thumbnail';
 
@@ -61,6 +62,27 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 const movedMessage = (path: string, target: string) => `Moved “${displayName(path)}” to ${target ? `“${baseName(target)}”` : 'the top level'}.`;
 
 const layerName = (layer: Layer) => metamodel().layers.find((l) => l.id === layer)?.label ?? layer;
+const typeLabel = (type: string) => metamodel().elements.find((e) => e.name === type)?.label ?? type;
+/** At most this many view and element hits are listed, for queries of at least this length. */
+const MAX_HITS = 40;
+const MIN_HIT_QUERY = 2;
+
+/** An overview's view and element names, lowercased once for search. */
+const lowered = new WeakMap<Overview, { views: string[]; elements: string[] }>();
+const namesOf = (o: Overview) => {
+  let n = lowered.get(o);
+  if (!n) lowered.set(o, (n = { views: o.views.map((v) => v.name.toLowerCase()), elements: o.namedElements.map((e) => e.name.toLowerCase()) }));
+  return n;
+};
+
+/** A view found by a search, in a model. */
+interface ViewHit { path: string; id: string; name: string }
+/** Elements found by a search, by name and type, with the models they are in. */
+interface ElementHit { name: string; type: string; places: { path: string; id: string }[] }
+
+const metaOf = (r: OverviewResult | undefined): Metadata | null => (r?.overview ? metadataOf(r.overview.properties) : null);
+/** A status the library knows, as a class name (`in-review`); `other` for anything else. */
+const statusClass = (status: string) => (isKnownStatus(status) ? status.toLowerCase().replace(/\s+/g, '-') : 'other');
 
 /** "12 views · 340 elements", or why the file does not open; null while it is read. */
 function counts(r: OverviewResult | undefined): string | null {
@@ -73,8 +95,8 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
   host: Host;
   busy: boolean;
   error: OpenError | null;
-  /** Opens a model, at a view when given. */
-  onOpen(file: Promise<OpenedFile | null>, view?: string): void;
+  /** Opens a model, at a view or element when given its id. */
+  onOpen(file: Promise<OpenedFile | null>, at?: string): void;
   /** Open… : a model file anywhere. */
   onOpenFile(): void;
   /** New model: Blank or a starter, made in the shown folder. */
@@ -91,6 +113,8 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
   const [recents, setRecents] = useState<string[]>([]);
   const [scope, setScopeState] = useState<Scope>(left.scope);
   const [query, setQuery] = useState(left.query);
+  /** Only models with this status ('' for any). */
+  const [status, setStatus] = useState('');
   const [sort, setSort] = useStored<SortKey>('strata.library.sort', SORTS.map((s) => s.key), 'modified');
   const [layout, setLayout] = useStored<Layout>('strata.library.layout', ['grid', 'list'], 'grid');
   const [selected, setSelected] = useState<string | null>(null);
@@ -103,6 +127,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
   const search = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const edits = useRef<Promise<void>>(Promise.resolve());
 
   const setScope = (s: Scope) => {
     left.scope = s;
@@ -173,7 +198,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
   const folder = current.kind === 'folder' ? current.path : null;
   const searching = query.trim() !== '';
 
-  const shownModels = useMemo(() => {
+  const { candidates, shownModels } = useMemo(() => {
     const inScope = (e: LibraryEntry) => {
       switch (current.kind) {
         case 'home': case 'all': return true;
@@ -182,20 +207,57 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
         case 'folder': return searching ? isInside(e.path, folder!) : parentOf(e.path) === folder;
       }
     };
-    const found = (e: LibraryEntry) => {
-      const o = overviews.get(keyOf(e.path))?.overview;
-      return matches(`${displayName(e.path)}\n${o?.name ?? ''}\n${o?.purpose ?? ''}`, query);
-    };
-    const shown = sortEntries(models.filter((e) => inScope(e) && (!searching || found(e))), current.kind === 'home' && !searching ? 'modified' : sort);
-    return current.kind === 'home' && !searching ? shown.slice(0, HOME_MODELS) : shown;
-  }, [models, current.kind, folder, starred, searching, query, sort, overviews, keyOf]);
+    const home = current.kind === 'home' && !searching;
+    const candidates: LibraryEntry[] = [];
+    const found: LibraryEntry[] = [];
+    for (const e of models) {
+      if (!inScope(e)) continue;
+      const r = overviews.get(keyOf(e.path));
+      const m = metaOf(r);
+      if (!home && status && m?.status !== status) continue;
+      candidates.push(e);
+      // A model matches on its file and model names, purpose, owner and tags.
+      if (!searching || matches([displayName(e.path), r?.overview?.name, r?.overview?.purpose, m?.owner, ...(m?.tags ?? [])].join('\n'), query)) found.push(e);
+    }
+    const shown = sortEntries(found, home ? 'modified' : sort);
+    return { candidates, shownModels: home ? shown.slice(0, HOME_MODELS) : shown };
+  }, [models, current.kind, folder, starred, searching, query, sort, overviews, keyOf, status]);
+
+  // Views and elements inside the models, from their cached overviews; behind typing, so a large
+  // library never holds up a keystroke.
+  const hitQuery = useDeferredValue(query.trim());
+  const { viewHits, elementHits } = useMemo(() => {
+    const viewHits: ViewHit[] = [];
+    const elements = new Map<string, ElementHit>();
+    if (hitQuery.length >= MIN_HIT_QUERY) {
+      const words = searchWords(hitQuery);
+      for (const e of candidates) {
+        const o = overviews.get(keyOf(e.path))?.overview;
+        if (!o) continue;
+        const names = namesOf(o);
+        o.views.forEach((v, i) => { if (viewHits.length < MAX_HITS && hasWords(names.views[i], words)) viewHits.push({ path: e.path, id: v.id, name: v.name }); });
+        o.namedElements.forEach((el, i) => {
+          if (!hasWords(names.elements[i], words)) return;
+          const key = `${names.elements[i]}\0${el.type}`;
+          let hit = elements.get(key);
+          if (!hit) elements.set(key, (hit = { name: el.name, type: el.type, places: [] }));
+          // Models are read one after another: only the last place can be this model.
+          if (hit.places.at(-1)?.path !== e.path) hit.places.push({ path: e.path, id: el.id });
+        });
+      }
+    }
+    const elementHits = [...elements.values()]
+      .sort((a, b) => b.places.length - a.places.length || a.name.localeCompare(b.name))
+      .slice(0, MAX_HITS);
+    return { viewHits, elementHits };
+  }, [candidates, hitQuery, overviews, keyOf]);
   const shownFolders = searching ? [] : current.kind === 'home' ? children.get('') ?? [] : folder !== null ? children.get(folder) ?? [] : [];
 
-  const openModel = (path: string, view?: string) => {
+  const openModel = (path: string, at?: string) => {
     left.query = query;
     left.scroll = content.current?.scrollTop ?? 0;
     left.opened = path;
-    onOpen(lib.open(path), view);
+    onOpen(lib.open(path), at);
   };
   const open = (e: LibraryEntry) => (e.kind === 'folder' ? setScope({ kind: 'folder', path: e.path }) : openModel(e.path));
   /** Shows the star at once; only a failure re-reads the library. */
@@ -210,6 +272,14 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
   };
   const moveTo = (e: LibraryEntry, target: string) => {
     if (parentOf(e.path) !== target) void change(() => lib.rename(e.path, joinPath(target, baseName(e.path))), movedMessage(e.path, target));
+  };
+  /** Sets the model's status, owner or tags: one property in the file, edited through the core
+   *  as any edit is, so the save changes that line only. */
+  const setProperty = (e: LibraryEntry, key: string, value: string) => {
+    // One edit at a time, each on the bytes the last one wrote, so quick edits never undo each other.
+    edits.current = edits.current.then(() => change(async () => {
+      await lib.write(e.path, await setModelProperty(await lib.read(e.path), key, value));
+    }));
   };
   const duplicate = (e: LibraryEntry) =>
     void change(async () => lib.createModel(parentOf(e.path), `${displayName(e.path)} copy`, await lib.read(e.path)), `Duplicated “${displayName(e.path)}”.`);
@@ -515,6 +585,15 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
           <span className="spacer" />
           {current.kind !== 'home' && (
             <label className="sort">
+              <span>Status</span>
+              <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+                <option value="">Any</option>
+                {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+          )}
+          {current.kind !== 'home' && (
+            <label className="sort">
               <span>Sort by</span>
               <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
                 {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
@@ -601,6 +680,8 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
                             <th scope="col" className="col-name">Name</th>
                             <th scope="col" className="col-num">Views</th>
                             <th scope="col" className="col-num">Elements</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Owner</th>
                             <th scope="col">{sort === 'created' ? 'Created' : 'Edited'}</th>
                             <th scope="col">Folder</th>
                             <th scope="col"><span className="sr-only">Actions</span></th>
@@ -611,13 +692,56 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
                     </div>
                   )}
                 </section>
-              ) : !shownFolders.length && (
+              ) : null}
+              {viewHits.length > 0 && (
+                <section aria-label="Views">
+                  <h2 className="section-label">Views</h2>
+                  <ul className="hit-list">
+                    {viewHits.map((h) => (
+                      <li key={`${h.path}\0${h.id}`}>
+                        <button className="hit" onClick={() => openModel(h.path, h.id)} disabled={busy} title={`Open ${displayName(h.path)} at this view`}>
+                          <DiagramIcon />
+                          <span className="hit-name">{h.name}</span>
+                          <span className="hit-where">{displayName(h.path)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {elementHits.length > 0 && (
+                <section aria-label="Elements">
+                  <h2 className="section-label">Elements</h2>
+                  <ul className="hit-list">
+                    {elementHits.map((h) => (
+                      <li key={`${h.name}\0${h.type}`} className="hit element-hit">
+                        <span className="hit-name">{h.name}</span>
+                        <span className="hit-where">{typeLabel(h.type)} · in {plural(h.places.length, 'model')}</span>
+                        <span className="hit-models">
+                          {h.places.map((p) => (
+                            <button key={p.path} className="chip" onClick={() => openModel(p.path, p.id)} disabled={busy} title={`Open ${displayName(p.path)} at ${h.name}`}>
+                              {displayName(p.path)}
+                            </button>
+                          ))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {!shownModels.length && !shownFolders.length && !viewHits.length && !elementHits.length && (
                 <div className="lib-empty">
                   {searching ? (
                     <>
-                      <h2>No models match “{query.trim()}”</h2>
-                      <p>Search looks at file names, model names and purposes.</p>
+                      <h2>Nothing matches “{query.trim()}”</h2>
+                      <p>Search looks at model names, purposes, owners and tags, and at the views and elements inside models.</p>
                       <div className="lib-empty-actions"><button className="btn" onClick={() => setQuery('')}>Clear search</button></div>
+                    </>
+                  ) : status ? (
+                    <>
+                      <h2>No models are “{status}” here</h2>
+                      <p>Set a model’s status in its details.</p>
+                      <div className="lib-empty-actions"><button className="btn" onClick={() => setStatus('')}>Show every status</button></div>
                     </>
                   ) : current.kind === 'starred' ? (
                     <>
@@ -644,6 +768,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
           overview={overviewOf(selectedEntry)}
           starred={starred.has(selectedEntry.path)}
           onOpen={(view) => openModel(selectedEntry.path, view)}
+          onProperty={(key, value) => setProperty(selectedEntry, key, value)}
           onStar={() => toggleStar(selectedEntry)}
           onMenu={(x, y) => showMenu(selectedEntry, x, y)}
           onClose={() => setSelected(null)}
@@ -700,6 +825,7 @@ function ModelCard(props: ItemProps) {
   const name = displayName(entry.path);
   const time = sort === 'created' ? entry.created : entry.modified;
   const meta = counts(overview);
+  const m = metaOf(overview);
   return (
     <li className={`card${selected ? ' selected' : ''}`} {...drag}>
       <button className="card-open" aria-label={`${name}, model`} aria-pressed={selected} data-open={entry.path} {...itemHandlers(props)}>
@@ -707,10 +833,14 @@ function ModelCard(props: ItemProps) {
       </button>
       <div className="card-body" onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) props.onSelect(); }} onDoubleClick={props.onOpen}>
         <div className="card-text">
-          <span className="card-name" title={entry.path}>{name}</span>
+          <span className="card-title">
+            <span className="card-name" title={entry.path}>{name}</span>
+            {m?.status && <StatusPill status={m.status} />}
+          </span>
           <span className={`card-meta${overview?.error !== undefined ? ' warn-text' : ''}`} title={overview?.error}>{meta ?? '\u00a0'}</span>
           <span className="card-meta" title={exactly(time)}>{sort === 'created' ? `Created ${when(time)}` : `Edited ${when(time)}`}</span>
           {showFolder && parentOf(entry.path) && <span className="card-folder"><FolderIcon size={13} /><span>{parentOf(entry.path)}</span></span>}
+          {m && m.tags.length > 0 && <span className="card-tags">{m.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>}
         </div>
         <StarButton name={name} starred={starred} onClick={onStar} />
         <MoreButton name={name} onMenu={onMenu} />
@@ -724,6 +854,7 @@ function ModelRow(props: ItemProps) {
   const name = displayName(entry.path);
   const time = sort === 'created' ? entry.created : entry.modified;
   const o = overview?.overview;
+  const m = metaOf(overview);
   return (
     <tr className={selected ? 'selected' : undefined} onContextMenu={itemHandlers(props).onContextMenu}>
       <td className="col-name">
@@ -734,6 +865,8 @@ function ModelRow(props: ItemProps) {
       </td>
       <td className="col-num">{o ? o.views.length.toLocaleString() : overview?.error !== undefined ? <span className="warn-text" title={overview.error}>—</span> : ''}</td>
       <td className="col-num">{o ? o.elements.toLocaleString() : ''}</td>
+      <td>{m?.status && <StatusPill status={m.status} />}</td>
+      <td className="muted-cell">{m?.owner}</td>
       <td className="muted-cell" title={exactly(time)}>{when(time)}</td>
       <td className="muted-cell">{parentOf(entry.path) || '—'}</td>
       <td className="col-actions">
@@ -742,6 +875,10 @@ function ModelRow(props: ItemProps) {
       </td>
     </tr>
   );
+}
+
+function StatusPill({ status }: { status: string }) {
+  return <span className="status-pill" data-status={statusClass(status)}>{status}</span>;
 }
 
 function StarButton({ name, starred, onClick }: { name: string; starred: boolean; onClick(): void }) {
@@ -766,19 +903,22 @@ function MoreButton({ name, onMenu }: { name: string; onMenu(x: number, y: numbe
 }
 
 /** The selected model: its cover, purpose, file, elements by layer and views (each opens there). */
-function ModelPanel({ entry, file, overview, starred, onOpen, onStar, onMenu, onClose }: {
+function ModelPanel({ entry, file, overview, starred, onOpen, onProperty, onStar, onMenu, onClose }: {
   entry: LibraryEntry;
   /** Desktop: the file on disk. */
   file: string | null;
   overview: OverviewResult | undefined;
   starred: boolean;
   onOpen(view?: string): void;
+  /** Sets one of the model's properties (an empty value removes it). */
+  onProperty(key: string, value: string): void;
   onStar(): void;
   onMenu(x: number, y: number): void;
   onClose(): void;
 }) {
   const name = displayName(entry.path);
   const o = overview?.overview;
+  const m = metaOf(overview);
   const views = o?.views ?? [];
   return (
     <aside className="lib-panel" aria-label={`${name} details`}>
@@ -791,6 +931,7 @@ function ModelPanel({ entry, file, overview, starred, onOpen, onStar, onMenu, on
           {o?.purpose && <p className="panel-purpose">{o.purpose}</p>}
         </div>
         {overview?.error !== undefined && <ErrorPanel error={{ file: null, message: overview.error }} />}
+        {m && <MetadataFields key={entry.path} meta={m} onProperty={onProperty} />}
         <dl className="panel-facts">
           <dt>Edited</dt><dd title={exactly(entry.modified)}>{when(entry.modified)}</dd>
           <dt>File</dt><dd className="mono" title={file ?? entry.path}>{file ?? entry.path}</dd>
@@ -824,6 +965,47 @@ function ModelPanel({ entry, file, overview, starred, onOpen, onStar, onMenu, on
         <MoreButton name={name} onMenu={onMenu} />
       </div>
     </aside>
+  );
+}
+
+/** Status, owner and tags, edited in place; each change is saved to the file as it is made. */
+function MetadataFields({ meta, onProperty }: { meta: Metadata; onProperty(key: string, value: string): void }) {
+  return (
+    <div className="panel-meta">
+      <label>
+        <span>Status</span>
+        <select value={meta.status} onChange={(e) => onProperty(STATUS, e.target.value)}>
+          <option value="">No status</option>
+          {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+          {meta.status && !isKnownStatus(meta.status) && <option value={meta.status}>{meta.status}</option>}
+        </select>
+      </label>
+      <label>
+        <span>Owner</span>
+        <MetadataField value={meta.owner} placeholder="Team or person" onCommit={(text) => onProperty(OWNER, text.trim())} />
+      </label>
+      <label>
+        <span>Tags</span>
+        <MetadataField value={meta.tags.join(', ')} placeholder="payments, target state" onCommit={(text) => onProperty(TAGS, splitTags(text).join(', '))} />
+      </label>
+    </div>
+  );
+}
+
+/** A text field committed on Enter or leaving it, Esc reverting; it follows the file. */
+function MetadataField({ value, placeholder, onCommit }: { value: string; placeholder: string; onCommit(text: string): void }) {
+  return (
+    <TextInput
+      key={value}
+      defaultValue={value}
+      placeholder={placeholder}
+      spellCheck={false}
+      onBlur={(e) => { if (e.currentTarget.value.trim() !== value) onCommit(e.currentTarget.value); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        else if (e.key === 'Escape') { e.stopPropagation(); revert(e, value); }
+      }}
+    />
   );
 }
 

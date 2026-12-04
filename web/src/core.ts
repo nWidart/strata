@@ -165,6 +165,7 @@ function wrap(session: wasm.Session): OpenModel {
   };
   // Read now: callers may still read it after `close()`.
   let summary: ModelSummary | null = JSON.parse(session.summary());
+  const modelId = summary!.id;
   let rev = 0;
   const listeners = new Set<() => void>();
 
@@ -178,6 +179,8 @@ function wrap(session: wasm.Session): OpenModel {
       folders.clear();
       summary = null;
     }
+    // The model's own name or properties.
+    if (d.upserted.includes(modelId)) summary = null;
     if (d.profiles || d.tree || d.removed.length) profiles = null;
     if (outcome.revalidate && problems) {
       stale = true;
