@@ -2,7 +2,7 @@
 //! opening, saving unchanged byte for byte, edits saved into `model.xml` with images copied
 //! byte for byte, and Archi's choice between archive and plain XML when images go.
 
-use strata_core::archive::{Archive, ArchiveImage, MODEL_ENTRY, crc32};
+use strata_core::archive::{Archive, ArchiveImage, DosTime, MODEL_ENTRY, crc32};
 use strata_core::{Command, Editor, LoadError, Model};
 
 const ZIPPED: &[u8] = include_bytes!("../../../fixtures/archi/model_zipped.archimate");
@@ -92,7 +92,7 @@ fn model_xml_round_trips_byte_for_byte() {
     // Writing the same XML gives the archive back, even when it has to be rebuilt.
     let paths = model.image_paths();
     assert_eq!(paths, vec![PNG.to_string(), JPG.to_string()]);
-    assert_eq!(archive.write(&xml, &paths), ZIPPED);
+    assert_eq!(archive.write(&xml, &paths, None), ZIPPED);
 }
 
 #[test]
@@ -205,4 +205,61 @@ fn broken_archives_are_refused_with_a_reason() {
         Model::load(ZIPPED.to_vec()).unwrap_err(),
         LoadError::Archive
     );
+}
+
+/// The DOS time and date of each entry, from its local header and its central record.
+fn entry_dates(zip: &[u8]) -> Vec<(String, [u16; 4])> {
+    let u16_at = |at: usize| u16::from_le_bytes([zip[at], zip[at + 1]]);
+    let u32_at = |at: usize| u32::from_le_bytes(zip[at..at + 4].try_into().unwrap()) as usize;
+    let end = (0..zip.len() - 21)
+        .rev()
+        .find(|&i| zip[i..i + 4] == [0x50, 0x4b, 0x05, 0x06])
+        .unwrap();
+    let mut at = u32_at(end + 16);
+    let mut out = Vec::new();
+    for _ in 0..u16_at(end + 10) {
+        let name_len = u16_at(at + 28) as usize;
+        let name = String::from_utf8(zip[at + 46..at + 46 + name_len].to_vec()).unwrap();
+        let local = u32_at(at + 42);
+        out.push((
+            name,
+            [
+                u16_at(local + 10),
+                u16_at(local + 12),
+                u16_at(at + 12),
+                u16_at(at + 14),
+            ],
+        ));
+        at += 46 + name_len + u16_at(at + 30) as usize + u16_at(at + 32) as usize;
+    }
+    out
+}
+
+#[test]
+fn a_saved_model_xml_is_dated_with_the_save_time_and_images_keep_theirs() {
+    // Archi's ZipOutputStream dates every entry it writes with the save time; strata dates
+    // model.xml when it rewrites it and keeps the images' entries (and dates) byte for byte.
+    let now = DosTime::new(2026, 12, 4, 15, 42, 37);
+    let mut e = editor();
+    assert_eq!(e.save_at(Some(now)), ZIPPED, "unmodified: byte-identical");
+    e.execute(
+        &Command::Rename {
+            id: "id-9e7f2e0dbf484497b1e0f3937033e5cb".into(),
+            name: "Renamed view".into(),
+        },
+        0.0,
+    )
+    .unwrap();
+    let saved = e.save_at(Some(now));
+    let (old, new) = (entry_dates(ZIPPED), entry_dates(&saved));
+    assert_eq!(new[0].0, MODEL_ENTRY);
+    assert_ne!(old[0].1, [now.time, now.date, now.time, now.date]);
+    assert_eq!(new[0].1, [now.time, now.date, now.time, now.date]);
+    assert_eq!(new[1..], old[1..], "images keep their dates");
+    assert_eq!(raw_entries(&saved)[1..], raw_entries(ZIPPED)[1..]);
+    assert_eq!(model_xml(&saved), model_xml(&e.save()));
+    // Without a time (the command line), model.xml keeps its date.
+    assert_eq!(entry_dates(&e.save())[0].1, old[0].1);
+    e.undo().unwrap();
+    assert_eq!(e.save_at(Some(now)), ZIPPED);
 }

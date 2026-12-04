@@ -7,7 +7,7 @@
 
 use serde::Serialize;
 
-use crate::archive::{Archive, ArchiveImage};
+use crate::archive::{Archive, ArchiveImage, DosTime};
 use crate::commands::{self, Command, CommandError, Created, Delta};
 use crate::history::{History, HistoryState};
 use crate::ids::IdGen;
@@ -150,8 +150,14 @@ impl Editor {
     /// model saves as Archi would save it: the archive with the images the model shows, or
     /// plain XML once it shows none (see [`Archive::write`]).
     pub fn save(&self) -> Vec<u8> {
+        self.save_at(None)
+    }
+
+    /// [`Editor::save`], dating a rewritten `model.xml` in an archive `now`, as Archi dates the
+    /// entries it writes with the save time (plain XML has no date to set).
+    pub fn save_at(&self, now: Option<DosTime>) -> Vec<u8> {
         match &self.archive {
-            Some(a) => a.write(&self.model.save(), &self.model.image_paths()),
+            Some(a) => a.write(&self.model.save(), &self.model.image_paths(), now),
             None => self.model.save(),
         }
     }

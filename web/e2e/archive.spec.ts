@@ -32,6 +32,13 @@ test('an archive model opens, shows image placeholders and saves back as an arch
   const saved = await page.evaluate(() => [...window.__strata.model!()!.save()]);
   expect(saved.slice(0, 4)).toEqual([0x50, 0x4b, 0x03, 0x04]);
   expect(saved).not.toEqual(ORIGINAL);
+  // model.xml (the first entry) is dated today, as Archi dates what it saves; the original's
+  // date was older.
+  const now = new Date();
+  const today = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const dateOf = (zip: number[]) => zip[12] | (zip[13] << 8);
+  expect(dateOf(ORIGINAL)).not.toBe(today);
+  expect(dateOf(saved)).toBe(today);
   // Undo gives the original bytes back.
   await page.evaluate(() => window.__strata.model!()!.undo());
   expect(await page.evaluate(() => [...window.__strata.model!()!.save()])).toEqual(ORIGINAL);

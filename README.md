@@ -106,7 +106,8 @@ refuses anything else with the reason.
 `images/…` (`ArchiveManager`). strata reads it with its own small ZIP reader (and `miniz_oxide`
 for deflate), edits `model.xml` like any model, and saves as Archi would: `model.xml` first,
 deflated, then the images the model still shows, copied byte for byte (their compressed entries
-too); when no image is left, plain XML. An unchanged archive saves byte-identical. Images are not
+too, with their dates); when no image is left, plain XML. A rewritten `model.xml` is dated with
+the save time, as Archi dates what it writes. An unchanged archive saves byte-identical. Images are not
 drawn yet: objects showing one get a placeholder.
 
 **Validation** (`validate.rs`, the problems panel and `strata check`) reports relationships the rules

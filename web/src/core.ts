@@ -166,7 +166,12 @@ export function openModel(bytes: Uint8Array): OpenModel {
     },
     deleteImpact: (ids) => JSON.parse(session.deleteImpact(JSON.stringify(ids))),
     routes: (view, moved) => JSON.parse(session.routes(view, JSON.stringify(moved))),
-    save: () => session.save(),
+    save: () => {
+      // An archive's rewritten model.xml is dated with the save time, in local time, as Archi's
+      // ZipOutputStream dates it.
+      const d = new Date();
+      return session.save(new Uint32Array([d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]));
+    },
     rev: () => rev,
     subscribe: (l) => {
       listeners.add(l);

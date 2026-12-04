@@ -17,9 +17,11 @@
 //!   leaves that choice to Archi and keeps an archive an archive.
 //!
 //! strata copies every kept image entry byte for byte (local header, compressed data and data
-//! descriptor) and rewrites only `model.xml`, deflated like Archi's; entries keep their
-//! timestamps, so saving the same model twice writes the same bytes. An archive whose model and
-//! images did not change saves byte-identical.
+//! descriptor) and rewrites only `model.xml`, deflated like Archi's. Archi makes a new
+//! `ZipEntry` for each entry, so `ZipOutputStream` stamps every one with the save time (DOS
+//! date and time, local); strata stamps `model.xml` when it rewrites it and the caller gives
+//! the time ([`DosTime`]), and keeps the images' dates, so they stay byte for byte. An archive
+//! whose model and images did not change saves byte-identical, dates included.
 
 use std::fmt;
 
@@ -38,6 +40,32 @@ const STORED: u16 = 0;
 const DEFLATED: u16 = 8;
 /// Archi's level: `ZipOutputStream`'s default, zlib's 6.
 const LEVEL: u8 = 6;
+
+/// A ZIP entry's modification time: MS-DOS time and date fields, in local time, as Java's
+/// `ZipEntry.setTime` stores it (2-second resolution, years 1980 to 2107).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DosTime {
+    pub time: u16,
+    pub date: u16,
+}
+
+impl DosTime {
+    /// From a local date and time (`month` 1-12, `day` 1-31); years before 1980 give Java's
+    /// 1980-01-01 00:00 and later ones than 2107 its last representable day.
+    pub fn new(year: u32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> DosTime {
+        if year < 1980 {
+            return DosTime {
+                time: 0,
+                date: (1 << 5) | 1,
+            };
+        }
+        let year = year.min(2107);
+        DosTime {
+            time: ((hour.min(23) << 11) | (minute.min(59) << 5) | (second.min(59) / 2)) as u16,
+            date: (((year - 1980) << 9) | (month.clamp(1, 12) << 5) | day.clamp(1, 31)) as u16,
+        }
+    }
+}
 
 /// Whether these bytes start like a ZIP file (an archive model, or not a model at all).
 pub fn looks_like_zip(bytes: &[u8]) -> bool {
@@ -129,6 +157,10 @@ fn u32_at(b: &[u8], at: usize) -> Result<u32, ArchiveError> {
 
 fn put_u32(b: &mut [u8], at: usize, v: u32) {
     b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+}
+
+fn put_u16(b: &mut [u8], at: usize, v: u16) {
+    b[at..at + 2].copy_from_slice(&v.to_le_bytes());
 }
 
 impl Archive {
@@ -266,7 +298,8 @@ impl Archive {
     /// The file to save for this model XML, as Archi decides it: an archive of `model.xml` and
     /// the images `referenced` (by `imagePath`) that the archive holds, or the plain XML when
     /// the model refers to none of them. Unchanged XML and images give the original bytes.
-    pub fn write(&self, xml: &[u8], referenced: &[String]) -> Vec<u8> {
+    /// A changed `model.xml` is dated `now` (else it keeps its date); images keep theirs.
+    pub fn write(&self, xml: &[u8], referenced: &[String], now: Option<DosTime>) -> Vec<u8> {
         let images: Vec<&Entry> = self
             .entries
             .iter()
@@ -300,6 +333,13 @@ impl Archive {
             let crc = crc32(xml);
             let offset = out.len();
             let mut header = self.bytes[model.local..model.data].to_vec();
+            let mut record = self.bytes[model.central..model.central + model.central_len].to_vec();
+            if let Some(now) = now.filter(|_| !same_model) {
+                put_u16(&mut header, 10, now.time);
+                put_u16(&mut header, 12, now.date);
+                put_u16(&mut record, 12, now.time);
+                put_u16(&mut record, 14, now.date);
+            }
             if model.flags & HAS_DESCRIPTOR == 0 {
                 put_u32(&mut header, 14, crc);
                 put_u32(&mut header, 18, data.len() as u32);
@@ -312,7 +352,6 @@ impl Archive {
                     out.extend_from_slice(&v.to_le_bytes());
                 }
             }
-            let mut record = self.bytes[model.central..model.central + model.central_len].to_vec();
             put_u32(&mut record, 16, crc);
             put_u32(&mut record, 20, data.len() as u32);
             put_u32(&mut record, 24, xml.len() as u32);
@@ -379,6 +418,18 @@ mod tests {
     fn crc32_matches_the_standard_check_value() {
         assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
         assert_eq!(crc32(b""), 0);
+    }
+
+    #[test]
+    fn dos_times_are_packed_as_java_packs_them() {
+        // 2026-12-04 15:42:37 local: 37 s is stored as 18 two-second units.
+        let t = DosTime::new(2026, 12, 4, 15, 42, 37);
+        assert_eq!(t.time, (15 << 11) | (42 << 5) | 18);
+        assert_eq!(t.date, (46 << 9) | (12 << 5) | 4);
+        assert_eq!(
+            DosTime::new(1970, 1, 1, 0, 0, 0),
+            DosTime { time: 0, date: 33 }
+        );
     }
 
     #[test]

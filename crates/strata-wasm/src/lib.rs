@@ -1,6 +1,7 @@
 //! wasm-bindgen surface for the web app. JSON out, bytes in and out (see web/src/model.ts).
 
 use serde::Serialize;
+use strata_core::archive::DosTime;
 use strata_core::view::BoundsOverride;
 use strata_core::{Command, Editor, Model};
 use wasm_bindgen::prelude::*;
@@ -137,9 +138,15 @@ impl Session {
         )
     }
 
-    /// The file's bytes: identical to the loaded bytes until something is edited.
-    pub fn save(&self) -> Vec<u8> {
-        self.editor.save()
+    /// The file's bytes: identical to the loaded bytes until something is edited. `now` is the
+    /// local date and time `[year, month, day, hour, minute, second]` (month from 1), which
+    /// dates a rewritten `model.xml` in an archive as Archi dates it; empty leaves the date.
+    pub fn save(&self, now: &[u32]) -> Vec<u8> {
+        let now = match *now {
+            [y, mo, d, h, mi, s] => Some(DosTime::new(y, mo, d, h, mi, s)),
+            _ => None,
+        };
+        self.editor.save_at(now)
     }
 
     /// Runs a command (`Command` as JSON) and returns its `Outcome`. `now` is `Date.now()`:
