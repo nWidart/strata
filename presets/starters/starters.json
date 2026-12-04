@@ -1,0 +1,38 @@
+[
+  {
+    "id": "azure-web-app",
+    "name": "Web app on Azure",
+    "description": "An online shop on AKS with Service Bus, Event Hubs and Azure data services",
+    "thumbnail": "Layered overview"
+  },
+  {
+    "id": "serverless-aws",
+    "name": "Serverless on AWS",
+    "description": "An order API on API Gateway, Lambda, DynamoDB, SQS and SNS",
+    "thumbnail": "Serverless architecture"
+  },
+  {
+    "id": "kubernetes-microservices",
+    "name": "Microservices on Kubernetes",
+    "description": "A shop as Deployments, Services and StatefulSets in one namespace",
+    "thumbnail": "Cluster overview"
+  },
+  {
+    "id": "capability-map",
+    "name": "Capability map",
+    "description": "Two levels of business capabilities, a maturity heat map and a value stream",
+    "thumbnail": "Capability map"
+  },
+  {
+    "id": "application-landscape",
+    "name": "Application landscape",
+    "description": "Applications by domain, their integrations, data and platform",
+    "thumbnail": "Application landscape"
+  },
+  {
+    "id": "ea-repository",
+    "name": "EA repository skeleton",
+    "description": "TOGAF-style folders and one sample of every ArchiMate element type",
+    "thumbnail": "ArchiMate relationships"
+  }
+]

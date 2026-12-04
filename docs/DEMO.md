@@ -1,8 +1,10 @@
 # Demo: a click-through on the desktop app
 
-The PoC's demo script (PLAN.md §2) by hand, on the macOS desktop build, about 15 minutes.
-The browser part runs automatically as `web/e2e/demo.spec.ts`; the steps marked **desktop only**
-are what it cannot cover: native dialogs, saving in place, the close prompt and the file watch.
+The PoC's demo script (PLAN.md §2) by hand, on the macOS desktop build, about 15 minutes, then
+Phase 2's (PLAN.md §7): a model from a starter, with specializations. The browser part runs
+automatically as `web/e2e/demo.spec.ts` and `web/e2e/starters.spec.ts`; the steps marked
+**desktop only** are what they cannot cover: native dialogs, saving in place, the close prompt and
+the file watch.
 
 ## Before you start
 
@@ -25,9 +27,9 @@ are what it cannot cover: native dialogs, saving in place, the close prompt and 
 
 ## The script
 
-1. **Open.** Launch strata. The start screen offers *Open a model…* (⌘O), the sample and recent
-   files. **Desktop only:** press ⌘O and pick `/tmp/strata-demo/Archisurance.archimate` in the
-   native dialog (or drop the file on the window). The window title reads `Archisurance — strata`.
+1. **Open.** Launch strata. The library offers *Open…* (⌘O), *Import…*, *New folder*, *New
+   model*, the Archisurance sample under *Examples* and recent files. **Desktop only:** press ⌘O and pick `/tmp/strata-demo/Archisurance.archimate` in the native
+   dialog (or drop the file on the window). The window title reads `Archisurance — strata`.
 2. **Browse the tree.** Press ⌘⇧M: the sidebar shows the model's folders and the tree has the
    focus. Walk it with ↓ and →, open *Business › Actors*, select *Customer*: the inspector shows
    its type, folder, relations and the six views it appears in. ⌘⇧V goes back to the views.
@@ -60,6 +62,38 @@ are what it cannot cover: native dialogs, saving in place, the close prompt and 
     documentation and property, the new element, relationship, object and connection, and the
     `targetConnections` of *Damage Claim*. `cargo run -p strata-cli -- check
     /tmp/strata-demo/Archisurance.archimate` reports 0 errors.
+
+## The Phase 2 script: a model from a starter
+
+1. **Start from a starter.** In the library (Window › New Window, ⌘N, gives a window showing it),
+   click *New model* and pick *Web app on Azure*. It is copied with new ids, as Archi makes a
+   model from a template, into the folder the library shows, and opens; nothing is dirty yet.
+2. **Add an Azure Function from the dock.** Open the *Deployment* folder, then *Messaging and
+   events*. In the dock, open *All element types* and pick *Function App* under
+   *Specializations*; ↵ keeps its name. It is a Node named *Node*, drawn with the Function App
+   icon, its label *Node «Function App»*.
+3. **Add an AKS cluster from the picker.** Point at an empty spot, press E, type `aks`: *AKS
+   Cluster* (Node) is first; ↵ twice.
+4. **Connect them.** Drag from the function's knob to the cluster: the popover lists only what
+   ArchiMate 3.2 allows between two Nodes. Pick *Serving*.
+5. **Import the AWS pack.** ⌘K › *Import specializations…* › *AWS*, *Select all*, *Import*: the
+   toast says how many were added.
+6. **Rename a specialization.** ⌘K › *Manage specializations*. Click *Function App*, type
+   `Azure Function`, ↵: both functions' labels now end in «Azure Function».
+7. **Save.** ⌘S writes `Web app on Azure.archimate` in the library folder. **Desktop only:** make
+   the library folder a Git repository (or copy the file into one), commit, make another change,
+   save, and `git diff` shows only the touched lines. Open the file in Archi: the same
+   specializations, with their images.
+
+Also try:
+
+- **Blank.** File › New Model (or *New model* in the library), *Blank*: Archi's empty model,
+  *(new model)* with its nine folders and *Default View*, in the shown folder. With a model open,
+  it opens in another window.
+- **Archi templates.** Drop an `.architemplate` on the library (or *Import…*): it adds the model
+  Archi's File › New › Model from Template makes, named *(new) …*, with new ids; a template whose
+  model has images (a nested archive) keeps them. Opened with ⌘O or a double-click in Finder, it
+  is that model with no file yet: ⌘S asks where to save it.
 
 ## Desktop behaviour to try
 

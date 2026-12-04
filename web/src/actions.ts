@@ -20,6 +20,8 @@ export const isTyping = (t: EventTarget | null) =>
 export interface AppCommands {
   openFile(): void;
   openSample(): void;
+  /** Opens New model: Blank or a starter, made in the folder the library shows. */
+  newModel(): void;
   closeModel(): void;
   openPalette(): void;
   openGoTo(): void;
@@ -234,6 +236,7 @@ export const ACTIONS: Action[] = [
     id: 'find.open', group: 'General', label: 'Find and replace…', keys: ['Mod+F'],
     enabled: (c) => c.hasModel, run: (c) => c.app.openFind(),
   },
+  { id: 'file.new', group: 'File', label: 'New model', run: (c) => c.app.newModel() },
   { id: 'file.open', group: 'File', label: 'Open model…', keys: ['Mod+O'], run: (c) => c.app.openFile() },
   { id: 'file.sample', group: 'File', label: 'Open the Archisurance sample', run: (c) => c.app.openSample() },
   { id: 'file.close', group: 'File', label: 'Close model', enabled: (c) => c.hasModel, run: (c) => c.app.closeModel() },

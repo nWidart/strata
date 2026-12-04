@@ -520,6 +520,7 @@ Sizes are relative (S/M/L), not dates.
   and bundled presets: specialization packs and starter models. Planned in section 7. It starts
   while the last Phase 1 items finish; both touch the inspector and the creation dock, so branches
   rebase on each other's merges.
+- *(Status: complete with S4; S1 to S4 are in section 7.)*
 
 **Phase 3 — Collaboration (hosted, paid)**
 - Accounts and workspaces, hosted models with versions, comments, concurrent editing with
@@ -789,19 +790,27 @@ The tables list examples, not the full catalogue; each pack's manifest is review
 views: "Web app on Azure" (from `azure-aks.archimate`, rewritten with the Azure pack), "Serverless
 on AWS", "Microservices on Kubernetes", "Capability map", "Application landscape", "EA repository
 skeleton" (TOGAF-style folders and one sample per type), "Archisurance" (the existing sample).
-Each holds only the specializations it uses. Opening a starter creates an unsaved copy with a new
-model id; the first ⌘S asks where to save.
+Each holds only the specializations it uses. Starting from one copies it with new ids, as Archi
+copies a template, into the library (section 9).
 
 **Archi templates:** strata also opens `.architemplate` files (Archi's File › New › Model from
 Template) the same way, so community templates work as starters, such as
 [ea-repository-foundation](https://github.com/knowhawk/ea-repository-foundation) (TOGAF 10) and
 [architecture-landscape](https://github.com/knowhawk/architecture-landscape) (NAF v4.1). The
-format, a ZIP with the model, a manifest and thumbnails, is *(unverified)*: check Archi's
-`templates` plugin before S4.
+format *(verified in Archi 5.5.0's `com.archimatetool.templates`)*: a ZIP with `manifest.xml`
+(name, description, key thumbnail), thumbnails under `Thumbnails/` and the model as
+`model.archimate`, itself an archive (a nested ZIP with `model.xml` and images) when the model has
+images. Archi's File › New › Model from Template opens that model, puts "(new) " before its name,
+sets version 5.0.0, forgets its file and gives every object with an id a new one
+(`UUIDFactory.generateNewIDs`), references following; the command stack stays clean, so closing
+it untouched asks nothing.
 
-**New model** writes what Archi writes for File › New › Empty Model: the root with name, id and
-version, and its default folders *(unverified: check `ArchimateModel.addDefaultFolders` and the
-version string at the vendored commit)*.
+**New model** writes what Archi writes for File › New › Empty Model *(verified in Archi 5.5.0:
+`EditorModelManager.createNewModel`, `ArchimateModel.addDefaultFolders`, `ModelVersion`)*: the
+root named "(new model)" with an id and version 5.0.0, the nine default folders (Strategy,
+Business, Application, Technology & Physical, Motivation, Implementation & Migration, Other,
+Relations, Views) and one view, "Default View"; ids are `id-` and a UUID's 32 hex digits.
+`fixtures/new-model.archimate` is that model in Archi's form, which Archi re-saves unchanged.
 
 ### Milestones
 
@@ -833,6 +842,29 @@ version string at the vendored commit)*.
 - *Accepted when:* a new empty model has Archi's form line for line; every starter passes
   `strata check`, opens in Archi, and has no unused specialization from its pack unless intended;
   the demo script above runs end to end in the browser (Playwright) and on the desktop build.
+- *(Status: done. The core makes the new model (`template::empty_model`, checked line for line
+  against `fixtures/new-model.archimate`) and copies a starter or an Archi template with new ids
+  (`template::renew_ids`, which edits only id and reference values, so the copy keeps the file's
+  form byte for byte). New model lives in the library (section 9): the header's New model, ⌘K
+  "New model" and the desktop's File › New Model open a dialog with Blank and the six starter
+  cards (name, one line, thumbnail); the model is made in the folder the library shows, named
+  after the model ("(new model)", "Web app on Azure", numbered when taken), and opens (on the
+  desktop, in another window when this one shows a model). The Archisurance sample stays under
+  Examples and is not a starter. The starters are in `presets/starters`, built by
+  `scripts/build-starters` (the test `crates/strata-core/tests/starters.rs`) from a source per
+  starter: "Web app on Azure" rewrites `azure-aks.archimate` with 18 Azure pack kinds through
+  strata's own commands; the others are written out (folders, elements with pack kinds,
+  relationships checked against the rules, views with layout). Each passes `strata check` with
+  nothing to report and holds only the specializations it uses. A thumbnail is the card's view as
+  the library draws a cover (`Model::cover`, kept as `<id>.cover.json`, drawn by
+  `Thumbnail.tsx`), and the build fails when a starter or its thumbnail is stale. An
+  `.architemplate` imported into the library (Import…, a drop) adds the model Archi makes from it;
+  opened with Open… or from the desktop's file associations, it is that model with no file yet,
+  so the first save asks where. The oracle has Archi 5.5.0 re-save the new model, every starter
+  and its copy unchanged, and make the same model as strata from a template, plain and nested.
+  `web/e2e/starters.spec.ts` runs the demo script in the browser and checks the saved model's
+  diff and `strata check`. Departures: a starter keeps its name (Archi's "(new) " prefix is for
+  templates only); the E picker adds the AKS cluster under the pointer (it has no drag).)*
 
 ### Risks and questions
 
@@ -1032,7 +1064,7 @@ library ("Close it first"); Rust knows which files windows show (`windows.rs`).
   folder), Examples (the Archisurance sample, opened as an unsaved copy), and at the foot the
   library's location ("Change…" on the desktop, "Saved in this browser") and the theme switch.
 - **Header:** the scope's title or folder breadcrumbs, a count, Import…, New folder and New model
-  (S4 adds New model; until then the library has none).
+  (S4: Blank or a starter, made in the shown folder).
 - **Bar:** search ("/" or ⌘F), sort (last edited, name, date created), grid or list.
 - **Home:** "Pick up where you left off" (recent models, newest first: the recents list on the
   desktop, library models by last edit in the browser), the folders, then recently edited models.
@@ -1047,7 +1079,8 @@ library ("Close it first"); Rust knows which files windows show (`windows.rs`).
 - **Menu:** Open, Star, Rename…, Move to…, Duplicate, Reveal in Finder (desktop), Download
   (browser), Move to Trash (desktop; deleting for good asks first in the browser).
 - **Import:** files dropped on the page, or Import…, are copied into the shown folder; a single
-  one then opens. Only `.archimate` files are taken; a name in use gets " 2".
+  one then opens. Only `.archimate` files are taken, and `.architemplate` files, which add the
+model Archi makes from them (S4); a name in use gets " 2".
 - **Thumbnails:** the cover view is the first view of the Views folder in tree order (decision
   17), drawn as boxes in their layer tint and lines, no text, in both themes. A model with no
   view shows its layer counts instead.
@@ -1088,7 +1121,7 @@ cached `overview`, extended with element and view names and types, so search nev
 
 **L2 — Metadata and search (M)**
 - Status, owner and tags; status filter and list columns; search across models, views and
-  elements; New model from the library once S4 lands.
+  elements. (New model in the library came with S4.)
 - *Accepted when:* editing status changes one `property` element in `git diff`; Archi opens the
   file and shows the properties; search over 50 models answers within 50 ms from the cache.
 

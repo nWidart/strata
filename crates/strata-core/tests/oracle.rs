@@ -598,6 +598,22 @@ fn diff(ours: &[u8], theirs: &[u8]) -> String {
     out
 }
 
+/// What Archi reads from a file: whether it is an archive, the model's XML and the images by
+/// path. The ZIP itself differs between strata and Archi (Archi dates every entry with the save
+/// time and orders images by a `HashSet`).
+type Contents = (bool, Vec<u8>, Vec<(Vec<u8>, String)>);
+
+fn contents(bytes: &[u8]) -> Contents {
+    let e = Editor::load(bytes.to_vec()).unwrap();
+    let mut images: Vec<_> = e
+        .images()
+        .into_iter()
+        .map(|i| (e.image(&i.path).unwrap(), i.path))
+        .collect();
+    images.sort_by(|a, b| a.1.cmp(&b.1));
+    (e.is_archive(), e.model().save(), images)
+}
+
 /// `fixtures/specializations.archimate`, an archive: Archi loads it and saves the same
 /// `model.xml` and the same images. The ZIP itself differs (Archi dates every entry with the
 /// save time and orders images by a `HashSet`), so the entries are compared.
@@ -879,16 +895,6 @@ fn archi_resaves_specialization_edits_unchanged() {
                 continue;
             }
         };
-        let contents = |bytes: &[u8]| {
-            let e = Editor::load(bytes.to_vec()).unwrap();
-            let mut images: Vec<_> = e
-                .images()
-                .into_iter()
-                .map(|i| (e.image(&i.path).unwrap(), i.path))
-                .collect();
-            images.sort_by(|a, b| a.1.cmp(&b.1));
-            (e.is_archive(), e.model().save(), images)
-        };
         let (ours, theirs) = (contents(&ours), contents(&theirs));
         if ours.0 != theirs.0 {
             failures.push(format!(
@@ -935,16 +941,6 @@ fn archi_resaves_every_pack_unchanged() {
                 continue;
             }
         };
-        let contents = |bytes: &[u8]| {
-            let e = Editor::load(bytes.to_vec()).unwrap();
-            let mut images: Vec<_> = e
-                .images()
-                .into_iter()
-                .map(|i| (e.image(&i.path).unwrap(), i.path))
-                .collect();
-            images.sort_by(|a, b| a.1.cmp(&b.1));
-            (e.is_archive(), e.model().save(), images)
-        };
         let (ours, theirs) = (contents(&ours), contents(&theirs));
         if ours.1 != theirs.1 {
             failures.push(format!(
@@ -955,6 +951,167 @@ fn archi_resaves_every_pack_unchanged() {
             failures.push(format!("{pack}: Archi's images differ"));
         } else {
             eprintln!("{pack}: Archi re-saves the pack and its images byte for byte");
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// The starter models (`presets/starters/starters.json`): id and bytes.
+fn starters() -> Vec<(String, Vec<u8>)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cards: Vec<serde_json::Value> = serde_json::from_slice(
+        &std::fs::read(root.join("presets/starters/starters.json")).unwrap(),
+    )
+    .unwrap();
+    cards
+        .iter()
+        .map(|c| {
+            let id = c["id"].as_str().unwrap().to_string();
+            let bytes =
+                std::fs::read(root.join(format!("presets/starters/{id}.archimate"))).unwrap();
+            (id, bytes)
+        })
+        .collect()
+}
+
+/// An `.architemplate` as Archi's "Save As Template" writes one (see `tests/templates.rs`).
+fn architemplate(model: &[u8]) -> Vec<u8> {
+    let manifest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest type=\"model\" timestamp=\"1764806400000\">\n  <name>Template</name>\n  <description/>\n</manifest>\n";
+    strata_core::archive::zip(
+        &[
+            ("manifest.xml", manifest.as_bytes()),
+            ("model.archimate", model),
+        ],
+        None,
+    )
+}
+
+/// S4: a new empty model, every starter, a starter's copy with new ids and a model made from an
+/// Archi template (plain, and an archive nested in the template): Archi opens each and saves
+/// the same model and images.
+#[test]
+fn archi_resaves_new_models_and_starters_unchanged() {
+    if std::env::var_os("STRATA_REQUIRE_ORACLE").is_none() {
+        eprintln!("skipped: set STRATA_REQUIRE_ORACLE=1 to run Archi (it may show dialogs)");
+        return;
+    }
+    let archi =
+        archi().expect("STRATA_REQUIRE_ORACLE is set but Archi was not found (set STRATA_ARCHI)");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("oracle-starters");
+    std::fs::create_dir_all(&dir).unwrap();
+    let specializations = include_bytes!("../../../fixtures/specializations.archimate");
+    let mut cases: Vec<(String, Vec<u8>)> = vec![
+        ("new model".into(), Editor::new_model(5).save()),
+        (
+            "template".into(),
+            Editor::from_template(architemplate(ARCHISURANCE), 6)
+                .unwrap()
+                .save(),
+        ),
+        (
+            "template with images".into(),
+            Editor::from_template(architemplate(specializations), 7)
+                .unwrap()
+                .save(),
+        ),
+    ];
+    for (id, bytes) in starters() {
+        let copy = Editor::copy_of(bytes.clone(), 8).unwrap().save();
+        cases.push((id.clone(), bytes));
+        cases.push((format!("{id} copy"), copy));
+    }
+    let mut failures = Vec::new();
+    for (name, ours) in cases {
+        let input = dir.join(format!("{name}.archimate"));
+        let output = dir.join(format!("{name}-archi.archimate"));
+        std::fs::write(&input, &ours).unwrap();
+        let theirs = match archi_round_trip(&archi, &input, &output) {
+            Ok(theirs) => theirs,
+            Err(log) => {
+                failures.push(format!("{name}: Archi did not load and save it:\n{log}"));
+                continue;
+            }
+        };
+        let (ours, theirs) = (contents(&ours), contents(&theirs));
+        if ours.1 != theirs.1 {
+            failures.push(format!(
+                "{name}: Archi's model differs:\n{}",
+                diff(&ours.1, &theirs.1)
+            ));
+        } else if ours != theirs {
+            failures.push(format!("{name}: Archi's images or form differ"));
+        } else {
+            eprintln!("{name}: Archi re-saves it byte for byte");
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Archi's own "new model from template" (its command line's `--createEmptyModel <template>`,
+/// the template wizard's code) and strata's make the same model, but for the new ids: the same
+/// name ("(new) …"), version, objects, references and images.
+#[test]
+fn archi_and_strata_make_the_same_model_from_a_template() {
+    if std::env::var_os("STRATA_REQUIRE_ORACLE").is_none() {
+        eprintln!("skipped: set STRATA_REQUIRE_ORACLE=1 to run Archi (it may show dialogs)");
+        return;
+    }
+    let archi =
+        archi().expect("STRATA_REQUIRE_ORACLE is set but Archi was not found (set STRATA_ARCHI)");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("oracle-templates");
+    std::fs::create_dir_all(&dir).unwrap();
+    let normalized = |xml: &[u8]| {
+        let doc = strata_core::xml::Document::parse(xml.to_vec()).unwrap();
+        strata_core::template::renew_ids(&doc, &mut strata_core::ids::IdGen::new(0), None)
+    };
+    let mut failures = Vec::new();
+    for (name, model) in [
+        ("plain", ARCHISURANCE.to_vec()),
+        (
+            "with images",
+            include_bytes!("../../../fixtures/specializations.archimate").to_vec(),
+        ),
+    ] {
+        let template = dir.join(format!("{name}.architemplate"));
+        let output = dir.join(format!("{name}-archi.archimate"));
+        std::fs::write(&template, architemplate(&model)).unwrap();
+        let _ = std::fs::remove_file(&output);
+        let out = Process::new(&archi)
+            .args([
+                "-application",
+                "com.archimatetool.commandline.app",
+                "-consoleLog",
+                "-nosplash",
+                "--abortOnException",
+                "--createEmptyModel",
+            ])
+            .arg(&template)
+            .arg("--saveModel")
+            .arg(&output)
+            .output()
+            .unwrap();
+        let Ok(theirs) = std::fs::read(&output) else {
+            failures.push(format!(
+                "{name}: Archi made no model:\n{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ));
+            continue;
+        };
+        let ours = Editor::from_template(architemplate(&model), 9)
+            .unwrap()
+            .save();
+        let (ours, theirs) = (contents(&ours), contents(&theirs));
+        let (a, b) = (normalized(&ours.1), normalized(&theirs.1));
+        if a != b {
+            failures.push(format!(
+                "{name}: the models differ:\n{}",
+                diff(a.as_bytes(), b.as_bytes())
+            ));
+        } else if (ours.0, &ours.2) != (theirs.0, &theirs.2) {
+            failures.push(format!("{name}: the images or the form differ"));
+        } else {
+            eprintln!("{name}: Archi and strata make the same model from the template");
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));

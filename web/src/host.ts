@@ -93,7 +93,8 @@ export interface Host {
 
 export { baseName } from './library';
 
-export const EXTENSIONS = ['archimate', 'xml'];
+/** What the open dialogs offer: models, and Archi templates (opened as a new model). */
+export const EXTENSIONS = ['archimate', 'xml', 'architemplate'];
 
 /** Reads a dropped or picked browser File. */
 export async function readFile(file: File): Promise<OpenedFile> {

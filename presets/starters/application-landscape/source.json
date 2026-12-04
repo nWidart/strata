@@ -1,0 +1,179 @@
+{
+  "purpose": "A starter: a retail company's applications grouped by business domain, with their integrations, the data they own and the platform they run on. Properties record each application's owner, lifecycle (TIME) and hosting. Platform services are specializations from strata's Generic pack.",
+  "elements": [
+    { "id": "sales", "type": "Grouping", "name": "Sales" },
+    {
+      "id": "crm",
+      "type": "ApplicationComponent",
+      "name": "Customer CRM",
+      "properties": [["owner", "Sales operations"], ["lifecycle", "Invest"], ["hosting", "SaaS"]]
+    },
+    { "id": "shop", "type": "ApplicationComponent", "name": "Web shop", "properties": [["owner", "Digital"], ["lifecycle", "Invest"], ["hosting", "In-house"]] },
+    { "id": "ops", "type": "Grouping", "name": "Operations" },
+    {
+      "id": "oms",
+      "type": "ApplicationComponent",
+      "name": "Order management",
+      "properties": [["owner", "Operations IT"], ["lifecycle", "Migrate"], ["hosting", "In-house"]]
+    },
+    {
+      "id": "wms",
+      "type": "ApplicationComponent",
+      "name": "Warehouse management",
+      "properties": [["owner", "Logistics"], ["lifecycle", "Tolerate"], ["hosting", "Package"]]
+    },
+    { "id": "fin", "type": "Grouping", "name": "Finance" },
+    {
+      "id": "billing",
+      "type": "ApplicationComponent",
+      "name": "Billing",
+      "properties": [["owner", "Finance IT"], ["lifecycle", "Tolerate"], ["hosting", "Package"]]
+    },
+    {
+      "id": "ledger",
+      "type": "ApplicationComponent",
+      "name": "General ledger",
+      "properties": [["owner", "Finance IT"], ["lifecycle", "Invest"], ["hosting", "SaaS"]]
+    },
+    { "id": "data", "type": "Grouping", "name": "Analytics" },
+    { "id": "dwh", "type": "ApplicationComponent", "name": "Data warehouse", "properties": [["owner", "Data"], ["lifecycle", "Invest"], ["hosting", "Cloud"]] },
+    {
+      "id": "reports",
+      "type": "ApplicationComponent",
+      "name": "Legacy reporting",
+      "properties": [["owner", "Data"], ["lifecycle", "Eliminate"], ["hosting", "In-house"]]
+    },
+    { "id": "d-customer", "type": "DataObject", "name": "Customer" },
+    { "id": "d-order", "type": "DataObject", "name": "Order" },
+    { "id": "d-invoice", "type": "DataObject", "name": "Invoice" },
+    { "id": "d-stock", "type": "DataObject", "name": "Stock level" },
+    { "id": "p-web", "type": "Node", "name": "shop-web", "kind": "Web App" },
+    { "id": "p-api", "type": "TechnologyInterface", "name": "public API", "kind": "API" },
+    { "id": "p-db", "type": "Node", "name": "orders-db", "kind": "Database" },
+    { "id": "p-queue", "type": "Node", "name": "order-events", "kind": "Queue" },
+    { "id": "p-sso", "type": "Node", "name": "company SSO", "kind": "Identity Provider" },
+    { "id": "p-dwh", "type": "Node", "name": "warehouse-db", "kind": "Database" },
+    { "id": "p-cdn", "type": "Node", "name": "shop-cdn", "kind": "CDN" }
+  ],
+  "relationships": [
+    ["sales", "Aggregation", ["crm", "shop"]],
+    ["ops", "Aggregation", ["oms", "wms"]],
+    ["fin", "Aggregation", ["billing", "ledger"]],
+    ["data", "Aggregation", ["dwh", "reports"]],
+    ["crm", "Flow", "shop", "customer profile"],
+    ["shop", "Flow", "oms", "orders"],
+    ["oms", "Flow", "wms", "pick lists"],
+    ["wms", "Flow", "oms", "shipments"],
+    ["oms", "Flow", "billing", "invoice requests"],
+    ["billing", "Flow", "ledger", "journal entries"],
+    ["oms", "Flow", "dwh", "daily extract"],
+    ["billing", "Flow", "dwh", "daily extract"],
+    ["dwh", "Flow", "reports", "data marts"],
+    ["crm", "Access:write", "d-customer"],
+    ["shop", "Access:read", "d-customer"],
+    ["oms", "Access:readwrite", "d-order"],
+    ["shop", "Access:write", "d-order"],
+    ["billing", "Access:write", "d-invoice"],
+    ["wms", "Access:readwrite", "d-stock"],
+    ["oms", "Access:read", "d-stock"],
+    ["p-cdn", "Serving", "p-web"],
+    ["p-web", "Serving", "shop"],
+    ["p-api", "Serving", "shop"],
+    ["p-db", "Serving", "oms"],
+    ["p-queue", "Serving", ["oms", "wms", "billing"]],
+    ["p-sso", "Serving", ["crm", "shop", "oms"]],
+    ["p-dwh", "Serving", "dwh"],
+    ["p-web", "Composition", "p-api"]
+  ],
+  "views": [
+    {
+      "name": "Application landscape",
+      "documentation": "Every application by business domain, coloured by its lifecycle.",
+      "nodes": [
+        {
+          "e": "sales",
+          "x": 24,
+          "y": 24,
+          "w": 420,
+          "h": 132,
+          "in": [{ "e": "crm", "x": 24, "y": 52, "fill": "#cfe8c6" }, { "e": "shop", "x": 276, "y": 52, "fill": "#cfe8c6" }]
+        },
+        {
+          "e": "ops",
+          "x": 504,
+          "y": 24,
+          "w": 420,
+          "h": 132,
+          "in": [{ "e": "oms", "x": 24, "y": 52, "fill": "#fbe6a8" }, { "e": "wms", "x": 276, "y": 52, "fill": "#e5e9f0" }]
+        },
+        {
+          "e": "fin",
+          "x": 24,
+          "y": 204,
+          "w": 420,
+          "h": 132,
+          "in": [{ "e": "billing", "x": 276, "y": 52, "fill": "#e5e9f0" }, { "e": "ledger", "x": 24, "y": 52, "fill": "#cfe8c6" }]
+        },
+        {
+          "e": "data",
+          "x": 504,
+          "y": 204,
+          "w": 420,
+          "h": 132,
+          "in": [{ "e": "dwh", "x": 24, "y": 52, "fill": "#cfe8c6" }, { "e": "reports", "x": 276, "y": 52, "fill": "#f6cfc4" }]
+        },
+        { "note": "Colour: lifecycle (TIME). Green invest, grey tolerate, amber migrate, red eliminate.", "x": 24, "y": 360, "w": 520, "h": 40 }
+      ]
+    },
+    {
+      "name": "Integrations",
+      "viewpoint": "application_cooperation",
+      "documentation": "What flows between the applications.",
+      "nodes": [
+        { "e": "crm", "x": 24, "y": 24 },
+        { "e": "shop", "x": 264, "y": 24 },
+        { "e": "oms", "x": 264, "y": 168 },
+        { "e": "wms", "x": 24, "y": 312 },
+        { "e": "billing", "x": 504, "y": 168 },
+        { "e": "ledger", "x": 744, "y": 168 },
+        { "e": "dwh", "x": 504, "y": 312 },
+        { "e": "reports", "x": 744, "y": 312 }
+      ]
+    },
+    {
+      "name": "Information",
+      "viewpoint": "information_structure",
+      "documentation": "Which application creates and reads which data.",
+      "nodes": [
+        { "e": "crm", "x": 24, "y": 24 },
+        { "e": "shop", "x": 204, "y": 24 },
+        { "e": "oms", "x": 384, "y": 24 },
+        { "e": "wms", "x": 564, "y": 24 },
+        { "e": "billing", "x": 744, "y": 24 },
+        { "e": "d-customer", "x": 114, "y": 168 },
+        { "e": "d-order", "x": 294, "y": 168 },
+        { "e": "d-stock", "x": 474, "y": 168 },
+        { "e": "d-invoice", "x": 744, "y": 168 }
+      ]
+    },
+    {
+      "name": "Applications and platform",
+      "documentation": "The shared platform services each application runs on.",
+      "nodes": [
+        { "e": "crm", "x": 24, "y": 24 },
+        { "e": "shop", "x": 204, "y": 24 },
+        { "e": "oms", "x": 384, "y": 24 },
+        { "e": "wms", "x": 564, "y": 24 },
+        { "e": "billing", "x": 744, "y": 24 },
+        { "e": "dwh", "x": 924, "y": 24 },
+        { "e": "p-sso", "x": 24, "y": 168 },
+        { "e": "p-web", "x": 204, "y": 168 },
+        { "e": "p-api", "x": 204, "y": 264 },
+        { "e": "p-cdn", "x": 24, "y": 264 },
+        { "e": "p-db", "x": 384, "y": 168 },
+        { "e": "p-queue", "x": 564, "y": 168 },
+        { "e": "p-dwh", "x": 924, "y": 168 }
+      ]
+    }
+  ]
+}

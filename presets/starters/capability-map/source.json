@@ -1,0 +1,221 @@
+{
+  "purpose": "A starter: a two-level capability map of a retail business, a heat map by maturity and the order-to-cash value stream with the capabilities that serve it. It uses no specializations; replace the capabilities with your own.",
+  "folders": [{ "id": "caps", "in": "strategy", "name": "Capabilities" }, { "id": "streams", "in": "strategy", "name": "Value streams" }],
+  "elements": [
+    { "id": "customer", "type": "Capability", "name": "Customer management", "in": "caps", "properties": [["owner", "Marketing"]] },
+    { "id": "onboarding", "type": "Capability", "name": "Customer onboarding", "in": "caps", "properties": [["maturity", "3"]] },
+    { "id": "service", "type": "Capability", "name": "Customer service", "in": "caps", "properties": [["maturity", "2"]] },
+    { "id": "loyalty", "type": "Capability", "name": "Loyalty", "in": "caps", "properties": [["maturity", "1"]] },
+    { "id": "product", "type": "Capability", "name": "Product management", "in": "caps", "properties": [["owner", "Product"]] },
+    { "id": "design", "type": "Capability", "name": "Product design", "in": "caps", "properties": [["maturity", "4"]] },
+    { "id": "pricing", "type": "Capability", "name": "Pricing", "in": "caps", "properties": [["maturity", "3"]] },
+    { "id": "catalogue", "type": "Capability", "name": "Catalogue management", "in": "caps", "properties": [["maturity", "4"]] },
+    { "id": "sales", "type": "Capability", "name": "Sales", "in": "caps", "properties": [["owner", "Sales"]] },
+    { "id": "leads", "type": "Capability", "name": "Lead management", "in": "caps", "properties": [["maturity", "2"]] },
+    { "id": "capture", "type": "Capability", "name": "Order capture", "in": "caps", "properties": [["maturity", "4"]] },
+    { "id": "contracts", "type": "Capability", "name": "Contract management", "in": "caps", "properties": [["maturity", "3"]] },
+    { "id": "fulfilment", "type": "Capability", "name": "Fulfilment", "in": "caps", "properties": [["owner", "Operations"]] },
+    { "id": "inventory", "type": "Capability", "name": "Inventory management", "in": "caps", "properties": [["maturity", "3"]] },
+    { "id": "shipping", "type": "Capability", "name": "Shipping", "in": "caps", "properties": [["maturity", "4"]] },
+    { "id": "returns", "type": "Capability", "name": "Returns", "in": "caps", "properties": [["maturity", "2"]] },
+    { "id": "finance", "type": "Capability", "name": "Finance", "in": "caps", "properties": [["owner", "Finance"]] },
+    { "id": "billing", "type": "Capability", "name": "Billing", "in": "caps", "properties": [["maturity", "4"]] },
+    { "id": "payments", "type": "Capability", "name": "Payment collection", "in": "caps", "properties": [["maturity", "3"]] },
+    { "id": "reporting", "type": "Capability", "name": "Financial reporting", "in": "caps", "properties": [["maturity", "5"]] },
+    { "id": "corporate", "type": "Capability", "name": "Corporate services", "in": "caps", "properties": [["owner", "COO"]] },
+    { "id": "people", "type": "Capability", "name": "People management", "in": "caps", "properties": [["maturity", "3"]] },
+    { "id": "it", "type": "Capability", "name": "IT services", "in": "caps", "properties": [["maturity", "4"]] },
+    { "id": "legal", "type": "Capability", "name": "Legal and compliance", "in": "caps", "properties": [["maturity", "2"]] },
+    { "id": "o2c", "type": "ValueStream", "name": "Order to cash", "in": "streams", "documentation": "From a customer's order to the money in the bank." },
+    { "id": "vs-capture", "type": "ValueStream", "name": "Capture order", "in": "streams" },
+    { "id": "vs-fulfil", "type": "ValueStream", "name": "Fulfil order", "in": "streams" },
+    { "id": "vs-invoice", "type": "ValueStream", "name": "Invoice", "in": "streams" },
+    { "id": "vs-collect", "type": "ValueStream", "name": "Collect payment", "in": "streams" },
+    { "id": "goal", "type": "Goal", "name": "Grow online revenue" },
+    { "id": "outcome", "type": "Outcome", "name": "Orders paid within 30 days" },
+    { "id": "data", "type": "Resource", "name": "Customer data", "in": "caps" }
+  ],
+  "relationships": [
+    ["customer", "Composition", ["onboarding", "service", "loyalty"]],
+    ["product", "Composition", ["design", "pricing", "catalogue"]],
+    ["sales", "Composition", ["leads", "capture", "contracts"]],
+    ["fulfilment", "Composition", ["inventory", "shipping", "returns"]],
+    ["finance", "Composition", ["billing", "payments", "reporting"]],
+    ["corporate", "Composition", ["people", "it", "legal"]],
+    ["o2c", "Composition", ["vs-capture", "vs-fulfil", "vs-invoice", "vs-collect"]],
+    ["vs-capture", "Flow", "vs-fulfil"],
+    ["vs-fulfil", "Flow", "vs-invoice"],
+    ["vs-invoice", "Flow", "vs-collect"],
+    ["capture", "Serving", "vs-capture"],
+    ["inventory", "Serving", "vs-fulfil"],
+    ["shipping", "Serving", "vs-fulfil"],
+    ["billing", "Serving", "vs-invoice"],
+    ["payments", "Serving", "vs-collect"],
+    ["o2c", "Realization", "outcome"],
+    ["outcome", "Influence", "goal"],
+    ["data", "Assignment", ["service", "capture"]]
+  ],
+  "views": [
+    {
+      "name": "Capability map",
+      "viewpoint": "capability",
+      "documentation": "Level 1 capabilities and the level 2 capabilities they are composed of.",
+      "nodes": [
+        {
+          "e": "customer",
+          "x": 24,
+          "y": 24,
+          "w": 420,
+          "h": 108,
+          "in": [{ "e": "onboarding", "x": 18, "y": 36 }, { "e": "service", "x": 150, "y": 36 }, { "e": "loyalty", "x": 282, "y": 36 }]
+        },
+        {
+          "e": "product",
+          "x": 468,
+          "y": 24,
+          "w": 420,
+          "h": 108,
+          "in": [{ "e": "design", "x": 18, "y": 36 }, { "e": "pricing", "x": 150, "y": 36 }, { "e": "catalogue", "x": 282, "y": 36 }]
+        },
+        {
+          "e": "sales",
+          "x": 912,
+          "y": 24,
+          "w": 420,
+          "h": 108,
+          "in": [{ "e": "leads", "x": 18, "y": 36 }, { "e": "capture", "x": 150, "y": 36 }, { "e": "contracts", "x": 282, "y": 36 }]
+        },
+        {
+          "e": "fulfilment",
+          "x": 24,
+          "y": 156,
+          "w": 420,
+          "h": 108,
+          "in": [{ "e": "inventory", "x": 18, "y": 36 }, { "e": "shipping", "x": 150, "y": 36 }, { "e": "returns", "x": 282, "y": 36 }]
+        },
+        {
+          "e": "finance",
+          "x": 468,
+          "y": 156,
+          "w": 420,
+          "h": 108,
+          "in": [{ "e": "billing", "x": 18, "y": 36 }, { "e": "payments", "x": 150, "y": 36 }, { "e": "reporting", "x": 282, "y": 36 }]
+        },
+        {
+          "e": "corporate",
+          "x": 912,
+          "y": 156,
+          "w": 420,
+          "h": 108,
+          "in": [{ "e": "people", "x": 18, "y": 36 }, { "e": "it", "x": 150, "y": 36 }, { "e": "legal", "x": 282, "y": 36 }]
+        }
+      ]
+    },
+    {
+      "name": "Capability heat map",
+      "viewpoint": "capability",
+      "documentation": "The same map, coloured by maturity.",
+      "nodes": [
+        {
+          "e": "customer",
+          "x": 24,
+          "y": 24,
+          "w": 420,
+          "h": 108,
+          "in": [
+            { "e": "onboarding", "x": 18, "y": 36, "fill": "#fbe6a8" },
+            { "e": "service", "x": 150, "y": 36, "fill": "#f6cfc4" },
+            { "e": "loyalty", "x": 282, "y": 36, "fill": "#f6cfc4" }
+          ]
+        },
+        {
+          "e": "product",
+          "x": 468,
+          "y": 24,
+          "w": 420,
+          "h": 108,
+          "in": [
+            { "e": "design", "x": 18, "y": 36, "fill": "#cfe8c6" },
+            { "e": "pricing", "x": 150, "y": 36, "fill": "#fbe6a8" },
+            { "e": "catalogue", "x": 282, "y": 36, "fill": "#cfe8c6" }
+          ]
+        },
+        {
+          "e": "sales",
+          "x": 912,
+          "y": 24,
+          "w": 420,
+          "h": 108,
+          "in": [
+            { "e": "leads", "x": 18, "y": 36, "fill": "#f6cfc4" },
+            { "e": "capture", "x": 150, "y": 36, "fill": "#cfe8c6" },
+            { "e": "contracts", "x": 282, "y": 36, "fill": "#fbe6a8" }
+          ]
+        },
+        {
+          "e": "fulfilment",
+          "x": 24,
+          "y": 156,
+          "w": 420,
+          "h": 108,
+          "in": [
+            { "e": "inventory", "x": 18, "y": 36, "fill": "#fbe6a8" },
+            { "e": "shipping", "x": 150, "y": 36, "fill": "#cfe8c6" },
+            { "e": "returns", "x": 282, "y": 36, "fill": "#f6cfc4" }
+          ]
+        },
+        {
+          "e": "finance",
+          "x": 468,
+          "y": 156,
+          "w": 420,
+          "h": 108,
+          "in": [
+            { "e": "billing", "x": 18, "y": 36, "fill": "#cfe8c6" },
+            { "e": "payments", "x": 150, "y": 36, "fill": "#fbe6a8" },
+            { "e": "reporting", "x": 282, "y": 36, "fill": "#cfe8c6" }
+          ]
+        },
+        {
+          "e": "corporate",
+          "x": 912,
+          "y": 156,
+          "w": 420,
+          "h": 108,
+          "in": [
+            { "e": "people", "x": 18, "y": 36, "fill": "#fbe6a8" },
+            { "e": "it", "x": 150, "y": 36, "fill": "#cfe8c6" },
+            { "e": "legal", "x": 282, "y": 36, "fill": "#f6cfc4" }
+          ]
+        },
+        { "note": "Maturity (the \"maturity\" property, 1 to 5): red 1–2, amber 3, green 4–5.", "x": 24, "y": 288, "w": 420, "h": 55 }
+      ]
+    },
+    {
+      "name": "Order to cash",
+      "documentation": "The value stream's stages and the capabilities that serve them.",
+      "nodes": [
+        {
+          "e": "o2c",
+          "x": 12,
+          "y": 12,
+          "w": 744,
+          "h": 108,
+          "in": [
+            { "e": "vs-capture", "x": 18, "y": 36 },
+            { "e": "vs-fulfil", "x": 198, "y": 36 },
+            { "e": "vs-invoice", "x": 378, "y": 36 },
+            { "e": "vs-collect", "x": 558, "y": 36 }
+          ]
+        },
+        { "e": "capture", "x": 30, "y": 180 },
+        { "e": "inventory", "x": 210, "y": 180 },
+        { "e": "shipping", "x": 210, "y": 264 },
+        { "e": "billing", "x": 390, "y": 180 },
+        { "e": "payments", "x": 570, "y": 180 },
+        { "e": "outcome", "x": 816, "y": 36 },
+        { "e": "goal", "x": 816, "y": 144 }
+      ]
+    }
+  ]
+}

@@ -123,11 +123,28 @@ export function openZip(bytes: Uint8Array): { names: string[]; file(name: string
   };
 }
 
+/** How a file's bytes open: the file itself, a copy with new ids (a starter) or a new model
+ *  from an Archi template (`.architemplate`). A copy and a template's model are unsaved. */
+export type OpenAs = 'file' | 'copy' | 'template';
+
+/** Whether the bytes are an Archi template (`.architemplate`). */
+export const isTemplate = (bytes: Uint8Array) => wasm.isTemplate(bytes);
+
 /** Opens a model from a file's bytes. Throws an `Error` with a readable message on failure. */
-export function openModel(bytes: Uint8Array): OpenModel {
+export function openModel(bytes: Uint8Array, as: OpenAs = 'file'): OpenModel {
   // New ids must not collide with another session's (models are merged in Git).
   const [hi, lo] = crypto.getRandomValues(new Uint32Array(2));
-  const session = wasm.Session.load(bytes, hi, lo);
+  const open = { file: wasm.Session.load, copy: wasm.Session.copyOf, template: wasm.Session.fromTemplate }[as];
+  return wrap(open(bytes, hi, lo));
+}
+
+/** A new empty model, as Archi's File › New › Empty Model makes it (unsaved). */
+export function newModel(): OpenModel {
+  const [hi, lo] = crypto.getRandomValues(new Uint32Array(2));
+  return wrap(wasm.Session.newModel(hi, lo));
+}
+
+function wrap(session: wasm.Session): OpenModel {
   const views = new Map<string, ViewData | null>();
   const folders = new Map<string, TreeItem[] | null>();
   let profiles: ProfileData[] | null = null;

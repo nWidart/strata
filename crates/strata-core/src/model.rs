@@ -29,6 +29,10 @@ pub enum LoadError {
     NotAModel(String),
     /// The `version` attribute is before 4.0.0 (ArchiMate 2.x), missing or unreadable.
     Version(Option<String>),
+    /// An Archi template (`.architemplate`) that could not be read.
+    Template(crate::template::TemplateError),
+    /// The model inside an Archi template could not be opened.
+    InTemplate(Box<LoadError>),
 }
 
 impl fmt::Display for LoadError {
@@ -56,6 +60,8 @@ impl fmt::Display for LoadError {
                 "the model has no readable version (so it predates Archi 4); open and save it \
                  in Archi 4 or later first"
             ),
+            LoadError::Template(e) => write!(f, "{e}"),
+            LoadError::InTemplate(e) => write!(f, "in the template's model.archimate, {e}"),
         }
     }
 }

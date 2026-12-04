@@ -1,0 +1,602 @@
+{
+  "purpose": "A starter: an empty architecture repository in TOGAF style. Each top folder has sub-folders by kind of element, and one sample of every ArchiMate element type sits in the folder where it belongs; the views folder has a folder for each phase of the ADM. The samples are related as ArchiMate allows, and one view shows each of the eleven relationships once. It uses no specializations.",
+  "folders": [
+    { "id": "s-cap", "in": "strategy", "name": "Capabilities" },
+    { "id": "s-vs", "in": "strategy", "name": "Value streams" },
+    { "id": "s-res", "in": "strategy", "name": "Resources" },
+    { "id": "s-coa", "in": "strategy", "name": "Courses of action" },
+    { "id": "b-act", "in": "business", "name": "Actors and roles" },
+    { "id": "b-if", "in": "business", "name": "Interfaces" },
+    { "id": "b-beh", "in": "business", "name": "Processes, functions and events" },
+    { "id": "b-svc", "in": "business", "name": "Services" },
+    { "id": "b-info", "in": "business", "name": "Information" },
+    { "id": "b-prod", "in": "business", "name": "Products" },
+    { "id": "a-comp", "in": "application", "name": "Components" },
+    { "id": "a-if", "in": "application", "name": "Interfaces" },
+    { "id": "a-beh", "in": "application", "name": "Functions, processes and events" },
+    { "id": "a-svc", "in": "application", "name": "Services" },
+    { "id": "a-data", "in": "application", "name": "Data" },
+    { "id": "t-node", "in": "technology", "name": "Nodes and devices" },
+    { "id": "t-sw", "in": "technology", "name": "System software" },
+    { "id": "t-if", "in": "technology", "name": "Interfaces" },
+    { "id": "t-net", "in": "technology", "name": "Networks" },
+    { "id": "t-beh", "in": "technology", "name": "Functions, processes and events" },
+    { "id": "t-svc", "in": "technology", "name": "Services" },
+    { "id": "t-art", "in": "technology", "name": "Artifacts" },
+    { "id": "t-phys", "in": "technology", "name": "Physical" },
+    { "id": "m-stake", "in": "motivation", "name": "Stakeholders, drivers and assessments" },
+    { "id": "m-goal", "in": "motivation", "name": "Goals and outcomes" },
+    { "id": "m-prin", "in": "motivation", "name": "Principles" },
+    { "id": "m-req", "in": "motivation", "name": "Requirements and constraints" },
+    { "id": "m-mean", "in": "motivation", "name": "Meaning and value" },
+    { "id": "i-wp", "in": "implementation_migration", "name": "Work packages" },
+    { "id": "i-del", "in": "implementation_migration", "name": "Deliverables" },
+    { "id": "i-pl", "in": "implementation_migration", "name": "Plateaus and gaps" },
+    { "id": "o-loc", "in": "other", "name": "Locations" },
+    { "id": "o-grp", "in": "other", "name": "Groupings" },
+    { "id": "v-pre", "in": "diagrams", "name": "Preliminary" },
+    { "id": "v-a", "in": "diagrams", "name": "A. Architecture vision" },
+    { "id": "v-b", "in": "diagrams", "name": "B. Business architecture" },
+    { "id": "v-c", "in": "diagrams", "name": "C. Information systems architectures" },
+    { "id": "v-d", "in": "diagrams", "name": "D. Technology architecture" },
+    { "id": "v-e", "in": "diagrams", "name": "E. Opportunities and solutions" },
+    { "id": "v-f", "in": "diagrams", "name": "F. Migration planning" },
+    { "id": "v-g", "in": "diagrams", "name": "G. Implementation governance" },
+    { "id": "v-h", "in": "diagrams", "name": "H. Architecture change management" },
+    { "id": "v-req", "in": "diagrams", "name": "Requirements management" }
+  ],
+  "elements": [
+    {
+      "id": "capability",
+      "type": "Capability",
+      "name": "Order management",
+      "in": "s-cap",
+      "documentation": "A sample Capability: rename it, reuse it or delete it."
+    },
+    {
+      "id": "valueStream",
+      "type": "ValueStream",
+      "name": "Acquire customer",
+      "in": "s-vs",
+      "documentation": "A sample ValueStream: rename it, reuse it or delete it."
+    },
+    { "id": "resource", "type": "Resource", "name": "Skilled staff", "in": "s-res", "documentation": "A sample Resource: rename it, reuse it or delete it." },
+    {
+      "id": "courseOfAction",
+      "type": "CourseOfAction",
+      "name": "Digital first",
+      "in": "s-coa",
+      "documentation": "A sample CourseOfAction: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessActor",
+      "type": "BusinessActor",
+      "name": "Customer",
+      "in": "b-act",
+      "documentation": "A sample BusinessActor: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessRole",
+      "type": "BusinessRole",
+      "name": "Account manager",
+      "in": "b-act",
+      "documentation": "A sample BusinessRole: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessCollaboration",
+      "type": "BusinessCollaboration",
+      "name": "Sales team",
+      "in": "b-act",
+      "documentation": "A sample BusinessCollaboration: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessInterface",
+      "type": "BusinessInterface",
+      "name": "Branch office",
+      "in": "b-if",
+      "documentation": "A sample BusinessInterface: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessProcess",
+      "type": "BusinessProcess",
+      "name": "Handle order",
+      "in": "b-beh",
+      "documentation": "A sample BusinessProcess: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessFunction",
+      "type": "BusinessFunction",
+      "name": "Sales",
+      "in": "b-beh",
+      "documentation": "A sample BusinessFunction: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessInteraction",
+      "type": "BusinessInteraction",
+      "name": "Contract negotiation",
+      "in": "b-beh",
+      "documentation": "A sample BusinessInteraction: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessEvent",
+      "type": "BusinessEvent",
+      "name": "Order received",
+      "in": "b-beh",
+      "documentation": "A sample BusinessEvent: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessService",
+      "type": "BusinessService",
+      "name": "Order handling",
+      "in": "b-svc",
+      "documentation": "A sample BusinessService: rename it, reuse it or delete it."
+    },
+    {
+      "id": "businessObject",
+      "type": "BusinessObject",
+      "name": "Order",
+      "in": "b-info",
+      "documentation": "A sample BusinessObject: rename it, reuse it or delete it."
+    },
+    { "id": "contract", "type": "Contract", "name": "Sales agreement", "in": "b-info", "documentation": "A sample Contract: rename it, reuse it or delete it." },
+    {
+      "id": "representation",
+      "type": "Representation",
+      "name": "Order form",
+      "in": "b-info",
+      "documentation": "A sample Representation: rename it, reuse it or delete it."
+    },
+    {
+      "id": "product",
+      "type": "Product",
+      "name": "Standard subscription",
+      "in": "b-prod",
+      "documentation": "A sample Product: rename it, reuse it or delete it."
+    },
+    {
+      "id": "applicationComponent",
+      "type": "ApplicationComponent",
+      "name": "CRM system",
+      "in": "a-comp",
+      "documentation": "A sample ApplicationComponent: rename it, reuse it or delete it."
+    },
+    {
+      "id": "applicationCollaboration",
+      "type": "ApplicationCollaboration",
+      "name": "Order platform",
+      "in": "a-comp",
+      "documentation": "A sample ApplicationCollaboration: rename it, reuse it or delete it."
+    },
+    {
+      "id": "applicationInterface",
+      "type": "ApplicationInterface",
+      "name": "CRM web UI",
+      "in": "a-if",
+      "documentation": "A sample ApplicationInterface: rename it, reuse it or delete it."
+    },
+    {
+      "id": "applicationFunction",
+      "type": "ApplicationFunction",
+      "name": "Customer administration",
+      "in": "a-beh",
+      "documentation": "A sample ApplicationFunction: rename it, reuse it or delete it."
+    },
+    {
+      "id": "applicationInteraction",
+      "type": "ApplicationInteraction",
+      "name": "Order synchronisation",
+      "in": "a-beh",
+      "documentation": "A sample ApplicationInteraction: rename it, reuse it or delete it."
+    },
+    {
+      "id": "applicationProcess",
+      "type": "ApplicationProcess",
+      "name": "Register order",
+      "in": "a-beh",
+      "documentation": "A sample ApplicationProcess: rename it, reuse it or delete it."
+    },
+    {
+      "id": "applicationEvent",
+      "type": "ApplicationEvent",
+      "name": "Order registered",
+      "in": "a-beh",
+      "documentation": "A sample ApplicationEvent: rename it, reuse it or delete it."
+    },
+    {
+      "id": "applicationService",
+      "type": "ApplicationService",
+      "name": "Customer lookup",
+      "in": "a-svc",
+      "documentation": "A sample ApplicationService: rename it, reuse it or delete it."
+    },
+    {
+      "id": "dataObject",
+      "type": "DataObject",
+      "name": "Customer record",
+      "in": "a-data",
+      "documentation": "A sample DataObject: rename it, reuse it or delete it."
+    },
+    { "id": "node", "type": "Node", "name": "Application server", "in": "t-node", "documentation": "A sample Node: rename it, reuse it or delete it." },
+    {
+      "id": "device",
+      "type": "Device",
+      "name": "Point-of-sale terminal",
+      "in": "t-node",
+      "documentation": "A sample Device: rename it, reuse it or delete it."
+    },
+    {
+      "id": "technologyCollaboration",
+      "type": "TechnologyCollaboration",
+      "name": "Server cluster",
+      "in": "t-node",
+      "documentation": "A sample TechnologyCollaboration: rename it, reuse it or delete it."
+    },
+    {
+      "id": "systemSoftware",
+      "type": "SystemSoftware",
+      "name": "Database server",
+      "in": "t-sw",
+      "documentation": "A sample SystemSoftware: rename it, reuse it or delete it."
+    },
+    {
+      "id": "technologyInterface",
+      "type": "TechnologyInterface",
+      "name": "HTTPS endpoint",
+      "in": "t-if",
+      "documentation": "A sample TechnologyInterface: rename it, reuse it or delete it."
+    },
+    { "id": "path", "type": "Path", "name": "Data center link", "in": "t-net", "documentation": "A sample Path: rename it, reuse it or delete it." },
+    {
+      "id": "communicationNetwork",
+      "type": "CommunicationNetwork",
+      "name": "Corporate LAN",
+      "in": "t-net",
+      "documentation": "A sample CommunicationNetwork: rename it, reuse it or delete it."
+    },
+    {
+      "id": "technologyFunction",
+      "type": "TechnologyFunction",
+      "name": "Data storage",
+      "in": "t-beh",
+      "documentation": "A sample TechnologyFunction: rename it, reuse it or delete it."
+    },
+    {
+      "id": "technologyProcess",
+      "type": "TechnologyProcess",
+      "name": "Nightly backup",
+      "in": "t-beh",
+      "documentation": "A sample TechnologyProcess: rename it, reuse it or delete it."
+    },
+    {
+      "id": "technologyInteraction",
+      "type": "TechnologyInteraction",
+      "name": "Database replication",
+      "in": "t-beh",
+      "documentation": "A sample TechnologyInteraction: rename it, reuse it or delete it."
+    },
+    {
+      "id": "technologyEvent",
+      "type": "TechnologyEvent",
+      "name": "Backup completed",
+      "in": "t-beh",
+      "documentation": "A sample TechnologyEvent: rename it, reuse it or delete it."
+    },
+    {
+      "id": "technologyService",
+      "type": "TechnologyService",
+      "name": "Hosting",
+      "in": "t-svc",
+      "documentation": "A sample TechnologyService: rename it, reuse it or delete it."
+    },
+    { "id": "artifact", "type": "Artifact", "name": "crm.war", "in": "t-art", "documentation": "A sample Artifact: rename it, reuse it or delete it." },
+    {
+      "id": "equipment",
+      "type": "Equipment",
+      "name": "Packing machine",
+      "in": "t-phys",
+      "documentation": "A sample Equipment: rename it, reuse it or delete it."
+    },
+    {
+      "id": "facility",
+      "type": "Facility",
+      "name": "Distribution center",
+      "in": "t-phys",
+      "documentation": "A sample Facility: rename it, reuse it or delete it."
+    },
+    {
+      "id": "distributionNetwork",
+      "type": "DistributionNetwork",
+      "name": "Delivery routes",
+      "in": "t-phys",
+      "documentation": "A sample DistributionNetwork: rename it, reuse it or delete it."
+    },
+    { "id": "material", "type": "Material", "name": "Packaging", "in": "t-phys", "documentation": "A sample Material: rename it, reuse it or delete it." },
+    { "id": "stakeholder", "type": "Stakeholder", "name": "Board", "in": "m-stake", "documentation": "A sample Stakeholder: rename it, reuse it or delete it." },
+    {
+      "id": "driver",
+      "type": "Driver",
+      "name": "Customer expectations",
+      "in": "m-stake",
+      "documentation": "A sample Driver: rename it, reuse it or delete it."
+    },
+    {
+      "id": "assessment",
+      "type": "Assessment",
+      "name": "Too many manual steps",
+      "in": "m-stake",
+      "documentation": "A sample Assessment: rename it, reuse it or delete it."
+    },
+    { "id": "goal", "type": "Goal", "name": "Faster order handling", "in": "m-goal", "documentation": "A sample Goal: rename it, reuse it or delete it." },
+    {
+      "id": "outcome",
+      "type": "Outcome",
+      "name": "Orders confirmed within an hour",
+      "in": "m-goal",
+      "documentation": "A sample Outcome: rename it, reuse it or delete it."
+    },
+    {
+      "id": "principle",
+      "type": "Principle",
+      "name": "Automate by default",
+      "in": "m-prin",
+      "documentation": "A sample Principle: rename it, reuse it or delete it."
+    },
+    {
+      "id": "requirement",
+      "type": "Requirement",
+      "name": "Confirm every order online",
+      "in": "m-req",
+      "documentation": "A sample Requirement: rename it, reuse it or delete it."
+    },
+    {
+      "id": "constraint",
+      "type": "Constraint",
+      "name": "Within this year's budget",
+      "in": "m-req",
+      "documentation": "A sample Constraint: rename it, reuse it or delete it."
+    },
+    {
+      "id": "meaning",
+      "type": "Meaning",
+      "name": "An order is a binding request",
+      "in": "m-mean",
+      "documentation": "A sample Meaning: rename it, reuse it or delete it."
+    },
+    { "id": "value", "type": "Value", "name": "Convenience", "in": "m-mean", "documentation": "A sample Value: rename it, reuse it or delete it." },
+    {
+      "id": "workPackage",
+      "type": "WorkPackage",
+      "name": "Order automation project",
+      "in": "i-wp",
+      "documentation": "A sample WorkPackage: rename it, reuse it or delete it."
+    },
+    {
+      "id": "implementationEvent",
+      "type": "ImplementationEvent",
+      "name": "Go-live",
+      "in": "i-wp",
+      "documentation": "A sample ImplementationEvent: rename it, reuse it or delete it."
+    },
+    {
+      "id": "deliverable",
+      "type": "Deliverable",
+      "name": "Online order module",
+      "in": "i-del",
+      "documentation": "A sample Deliverable: rename it, reuse it or delete it."
+    },
+    { "id": "plateau", "type": "Plateau", "name": "Target state", "in": "i-pl", "documentation": "A sample Plateau: rename it, reuse it or delete it." },
+    { "id": "gap", "type": "Gap", "name": "Manual to automated ordering", "in": "i-pl", "documentation": "A sample Gap: rename it, reuse it or delete it." },
+    { "id": "location", "type": "Location", "name": "Head office", "in": "o-loc", "documentation": "A sample Location: rename it, reuse it or delete it." },
+    { "id": "grouping", "type": "Grouping", "name": "Core platform", "in": "o-grp", "documentation": "A sample Grouping: rename it, reuse it or delete it." },
+    { "id": "junction", "type": "Junction", "name": "", "documentation": "A sample Junction: joins relationships of one type." }
+  ],
+  "relationships": [
+    ["stakeholder", "Association", "driver"],
+    ["driver", "Influence", "goal"],
+    ["assessment", "Association", "driver"],
+    ["outcome", "Realization", "goal"],
+    ["principle", "Realization", "goal"],
+    ["requirement", "Realization", "principle"],
+    ["constraint", "Realization", "principle"],
+    ["courseOfAction", "Realization", "outcome"],
+    ["capability", "Realization", "courseOfAction"],
+    ["resource", "Assignment", "capability"],
+    ["capability", "Serving", "valueStream"],
+    ["meaning", "Association", "businessObject"],
+    ["value", "Association", "product"],
+    ["businessCollaboration", "Aggregation", "businessActor"],
+    ["businessActor", "Assignment", "businessRole"],
+    ["businessRole", "Assignment", "businessProcess"],
+    ["businessRole", "Composition", "businessInterface"],
+    ["businessInterface", "Assignment", "businessService"],
+    ["businessProcess", "Realization", "businessService"],
+    ["businessService", "Serving", "businessActor"],
+    ["businessFunction", "Composition", "businessProcess"],
+    ["businessCollaboration", "Assignment", "businessInteraction"],
+    ["businessEvent", "Triggering", "businessProcess"],
+    ["businessProcess", "Access:write", "businessObject"],
+    ["contract", "Specialization", "businessObject"],
+    ["representation", "Realization", "businessObject"],
+    ["product", "Aggregation", ["businessService", "contract"]],
+    ["businessFunction", "Flow", "businessInteraction"],
+    ["applicationCollaboration", "Aggregation", "applicationComponent"],
+    ["applicationComponent", "Assignment", "applicationFunction"],
+    ["applicationComponent", "Composition", "applicationInterface"],
+    ["applicationInterface", "Assignment", "applicationService"],
+    ["applicationProcess", "Realization", "applicationService"],
+    ["applicationFunction", "Composition", "applicationProcess"],
+    ["applicationCollaboration", "Assignment", "applicationInteraction"],
+    ["applicationEvent", "Triggering", "junction"],
+    ["junction", "Triggering", "applicationProcess"],
+    ["applicationProcess", "Access:write", "dataObject"],
+    ["applicationService", "Serving", "businessProcess"],
+    ["dataObject", "Realization", "businessObject"],
+    ["applicationFunction", "Flow", "applicationInteraction"],
+    ["technologyCollaboration", "Aggregation", "node"],
+    ["node", "Composition", "systemSoftware"],
+    ["node", "Composition", "technologyInterface"],
+    ["node", "Assignment", "technologyFunction"],
+    ["technologyFunction", "Composition", "technologyProcess"],
+    ["technologyCollaboration", "Assignment", "technologyInteraction"],
+    ["technologyProcess", "Triggering", "technologyEvent"],
+    ["technologyProcess", "Realization", "technologyService"],
+    ["technologyInterface", "Assignment", "technologyService"],
+    ["technologyService", "Serving", "applicationComponent"],
+    ["node", "Assignment", "artifact"],
+    ["artifact", "Realization", "applicationComponent"],
+    ["communicationNetwork", "Realization", "path"],
+    ["device", "Association", "communicationNetwork"],
+    ["node", "Association", "communicationNetwork"],
+    ["technologyProcess", "Access:write", "artifact"],
+    ["facility", "Composition", "equipment"],
+    ["equipment", "Association", "material"],
+    ["distributionNetwork", "Association", "facility"],
+    ["location", "Aggregation", "facility"],
+    ["grouping", "Aggregation", ["node", "applicationComponent"]],
+    ["workPackage", "Realization", "deliverable"],
+    ["implementationEvent", "Triggering", "workPackage"],
+    ["deliverable", "Realization", "applicationComponent"],
+    ["plateau", "Aggregation", "applicationComponent"],
+    ["gap", "Association", "plateau"]
+  ],
+  "views": [
+    {
+      "name": "ArchiMate relationships",
+      "in": "v-pre",
+      "documentation": "One sample of each of ArchiMate's eleven relationships, between samples of the element types.",
+      "nodes": [
+        { "e": "node", "x": 24, "y": 24 },
+        { "e": "systemSoftware", "x": 264, "y": 24 },
+        { "e": "businessCollaboration", "x": 444, "y": 24 },
+        { "e": "businessActor", "x": 684, "y": 24 },
+        { "e": "businessRole", "x": 24, "y": 120 },
+        { "e": "businessProcess", "x": 264, "y": 120 },
+        { "e": "applicationProcess", "x": 444, "y": 120 },
+        { "e": "applicationService", "x": 684, "y": 120 },
+        { "e": "technologyService", "x": 24, "y": 216 },
+        { "e": "applicationComponent", "x": 264, "y": 216 },
+        { "e": "technologyProcess", "x": 444, "y": 216 },
+        { "e": "artifact", "x": 684, "y": 216 },
+        { "e": "driver", "x": 24, "y": 312 },
+        { "e": "goal", "x": 264, "y": 312 },
+        { "e": "applicationEvent", "x": 444, "y": 312 },
+        { "e": "junction", "x": 736, "y": 332, "w": 15, "h": 15 },
+        { "e": "applicationFunction", "x": 24, "y": 408 },
+        { "e": "applicationInteraction", "x": 264, "y": 408 },
+        { "e": "contract", "x": 444, "y": 408 },
+        { "e": "businessObject", "x": 684, "y": 408 },
+        { "e": "value", "x": 24, "y": 504 },
+        { "e": "product", "x": 264, "y": 504 }
+      ],
+      "only": [
+        ["driver", "Influence", "goal"],
+        ["value", "Association", "product"],
+        ["businessCollaboration", "Aggregation", "businessActor"],
+        ["businessRole", "Assignment", "businessProcess"],
+        ["contract", "Specialization", "businessObject"],
+        ["applicationProcess", "Realization", "applicationService"],
+        ["applicationEvent", "Triggering", "junction"],
+        ["applicationFunction", "Flow", "applicationInteraction"],
+        ["node", "Composition", "systemSoftware"],
+        ["technologyService", "Serving", "applicationComponent"],
+        ["technologyProcess", "Access:write", "artifact"]
+      ]
+    },
+    {
+      "name": "Stakeholders, goals and strategy",
+      "in": "v-a",
+      "documentation": "Samples of the element types of stakeholders, goals and strategy, related as ArchiMate allows.",
+      "nodes": [
+        { "e": "stakeholder", "x": 24, "y": 24 },
+        { "e": "driver", "x": 204, "y": 24 },
+        { "e": "assessment", "x": 384, "y": 24 },
+        { "e": "goal", "x": 564, "y": 24 },
+        { "e": "outcome", "x": 744, "y": 24 },
+        { "e": "principle", "x": 24, "y": 132 },
+        { "e": "requirement", "x": 204, "y": 132 },
+        { "e": "constraint", "x": 384, "y": 132 },
+        { "e": "meaning", "x": 564, "y": 132 },
+        { "e": "value", "x": 744, "y": 132 },
+        { "e": "courseOfAction", "x": 24, "y": 240 },
+        { "e": "capability", "x": 204, "y": 240 },
+        { "e": "resource", "x": 384, "y": 240 },
+        { "e": "valueStream", "x": 564, "y": 240 }
+      ]
+    },
+    {
+      "name": "Business layer",
+      "in": "v-b",
+      "documentation": "Samples of the element types of business layer, related as ArchiMate allows.",
+      "nodes": [
+        { "e": "businessActor", "x": 24, "y": 24 },
+        { "e": "businessCollaboration", "x": 204, "y": 24 },
+        { "e": "businessRole", "x": 384, "y": 24 },
+        { "e": "businessInterface", "x": 564, "y": 24 },
+        { "e": "businessService", "x": 744, "y": 24 },
+        { "e": "businessEvent", "x": 24, "y": 132 },
+        { "e": "businessFunction", "x": 204, "y": 132 },
+        { "e": "businessProcess", "x": 384, "y": 132 },
+        { "e": "businessInteraction", "x": 564, "y": 132 },
+        { "e": "product", "x": 744, "y": 132 },
+        { "e": "businessObject", "x": 24, "y": 240 },
+        { "e": "contract", "x": 204, "y": 240 },
+        { "e": "representation", "x": 384, "y": 240 }
+      ]
+    },
+    {
+      "name": "Application layer",
+      "in": "v-c",
+      "documentation": "Samples of the element types of application layer, related as ArchiMate allows.",
+      "nodes": [
+        { "e": "applicationCollaboration", "x": 24, "y": 24 },
+        { "e": "applicationComponent", "x": 204, "y": 24 },
+        { "e": "applicationInterface", "x": 384, "y": 24 },
+        { "e": "applicationService", "x": 564, "y": 24 },
+        { "e": "applicationEvent", "x": 744, "y": 24 },
+        { "e": "junction", "x": 76, "y": 152, "w": 15, "h": 15 },
+        { "e": "applicationFunction", "x": 204, "y": 132 },
+        { "e": "applicationProcess", "x": 384, "y": 132 },
+        { "e": "applicationInteraction", "x": 564, "y": 132 },
+        { "e": "dataObject", "x": 744, "y": 132 }
+      ]
+    },
+    {
+      "name": "Technology and physical layer",
+      "in": "v-d",
+      "documentation": "Samples of the element types of technology and physical layer, related as ArchiMate allows.",
+      "nodes": [
+        { "e": "technologyCollaboration", "x": 24, "y": 24 },
+        { "e": "node", "x": 204, "y": 24 },
+        { "e": "technologyInterface", "x": 384, "y": 24 },
+        { "e": "technologyService", "x": 564, "y": 24 },
+        { "e": "systemSoftware", "x": 744, "y": 24 },
+        { "e": "technologyFunction", "x": 24, "y": 132 },
+        { "e": "technologyProcess", "x": 204, "y": 132 },
+        { "e": "technologyEvent", "x": 384, "y": 132 },
+        { "e": "technologyInteraction", "x": 564, "y": 132 },
+        { "e": "artifact", "x": 744, "y": 132 },
+        { "e": "device", "x": 24, "y": 240 },
+        { "e": "communicationNetwork", "x": 204, "y": 240 },
+        { "e": "path", "x": 384, "y": 240 },
+        { "e": "grouping", "x": 564, "y": 240 },
+        { "e": "location", "x": 744, "y": 240 },
+        { "e": "facility", "x": 24, "y": 348 },
+        { "e": "equipment", "x": 204, "y": 348 },
+        { "e": "material", "x": 384, "y": 348 },
+        { "e": "distributionNetwork", "x": 564, "y": 348 }
+      ]
+    },
+    {
+      "name": "Implementation and migration",
+      "in": "v-e",
+      "documentation": "Samples of the element types of implementation and migration, related as ArchiMate allows.",
+      "nodes": [
+        { "e": "implementationEvent", "x": 24, "y": 24 },
+        { "e": "workPackage", "x": 204, "y": 24 },
+        { "e": "deliverable", "x": 384, "y": 24 },
+        { "e": "plateau", "x": 564, "y": 24 },
+        { "e": "gap", "x": 744, "y": 24 }
+      ]
+    }
+  ]
+}

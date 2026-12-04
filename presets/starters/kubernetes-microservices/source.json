@@ -1,0 +1,162 @@
+{
+  "purpose": "A starter: a shop split into microservices on one Kubernetes cluster. Each service is a Deployment behind a Kubernetes Service in the shop namespace, an Ingress routes the outside in, and PostgreSQL and Redis run as StatefulSets. Kubernetes resources are specializations from strata's Kubernetes pack (icons: the Kubernetes Icons Set, CC BY 4.0).",
+  "folders": [
+    { "id": "cluster", "in": "technology", "name": "Cluster" },
+    { "id": "workloads", "in": "technology", "name": "Workloads" },
+    { "id": "config", "in": "technology", "name": "Configuration and images" }
+  ],
+  "elements": [
+    { "id": "a-web", "type": "ApplicationComponent", "name": "Web front end", "properties": [["team", "Web"]] },
+    { "id": "a-catalog", "type": "ApplicationComponent", "name": "Catalog service", "properties": [["team", "Catalog"]] },
+    { "id": "a-cart", "type": "ApplicationComponent", "name": "Cart service", "properties": [["team", "Checkout"]] },
+    { "id": "a-orders", "type": "ApplicationComponent", "name": "Order service", "properties": [["team", "Checkout"]] },
+    { "id": "d-product", "type": "DataObject", "name": "Product" },
+    { "id": "d-cart", "type": "DataObject", "name": "Cart" },
+    { "id": "d-order", "type": "DataObject", "name": "Order" },
+    {
+      "id": "cluster",
+      "type": "Node",
+      "name": "prod",
+      "kind": "Kubernetes Cluster",
+      "in": "cluster",
+      "properties": [["provider", "any conformant Kubernetes"]]
+    },
+    { "id": "pool", "type": "Node", "name": "general", "kind": "Kubernetes Node Pool", "in": "cluster", "properties": [["nodes", "3 to 6"]] },
+    { "id": "version", "type": "SystemSoftware", "name": "Kubernetes 1.31", "kind": "Kubernetes Version", "in": "cluster" },
+    { "id": "ingctl", "type": "SystemSoftware", "name": "ingress-nginx", "kind": "Ingress Controller", "in": "cluster" },
+    { "id": "ns", "type": "Grouping", "name": "shop", "kind": "Namespace" },
+    { "id": "ingress", "type": "TechnologyInterface", "name": "shop.example.com", "kind": "Ingress", "in": "workloads" },
+    { "id": "dep-web", "type": "Node", "name": "web", "kind": "Deployment", "in": "workloads", "properties": [["replicas", "3"]] },
+    { "id": "dep-catalog", "type": "Node", "name": "catalog", "kind": "Deployment", "in": "workloads", "properties": [["replicas", "2"]] },
+    { "id": "dep-cart", "type": "Node", "name": "cart", "kind": "Deployment", "in": "workloads", "properties": [["replicas", "2"]] },
+    { "id": "dep-orders", "type": "Node", "name": "orders", "kind": "Deployment", "in": "workloads", "properties": [["replicas", "2"]] },
+    { "id": "svc-web", "type": "TechnologyInterface", "name": "web", "kind": "Kubernetes Service", "in": "workloads" },
+    { "id": "svc-catalog", "type": "TechnologyInterface", "name": "catalog", "kind": "Kubernetes Service", "in": "workloads" },
+    { "id": "svc-cart", "type": "TechnologyInterface", "name": "cart", "kind": "Kubernetes Service", "in": "workloads" },
+    { "id": "svc-orders", "type": "TechnologyInterface", "name": "orders", "kind": "Kubernetes Service", "in": "workloads" },
+    { "id": "postgres", "type": "Node", "name": "postgres", "kind": "StatefulSet", "in": "workloads", "properties": [["replicas", "1"]] },
+    { "id": "redis", "type": "Node", "name": "redis", "kind": "StatefulSet", "in": "workloads", "properties": [["replicas", "1"]] },
+    { "id": "pv", "type": "Node", "name": "postgres-data", "kind": "Persistent Volume", "in": "workloads", "properties": [["capacity", "50Gi"]] },
+    { "id": "cm", "type": "Artifact", "name": "shop-config", "kind": "ConfigMap", "in": "config" },
+    { "id": "secret", "type": "Artifact", "name": "db-credentials", "kind": "Secret", "in": "config" },
+    { "id": "chart", "type": "Artifact", "name": "shop", "kind": "Helm Chart", "in": "config", "properties": [["version", "1.4.0"]] },
+    { "id": "img-web", "type": "Artifact", "name": "web:2.3.0", "in": "config" },
+    { "id": "img-catalog", "type": "Artifact", "name": "catalog:1.8.2", "in": "config" },
+    { "id": "img-cart", "type": "Artifact", "name": "cart:1.1.0", "in": "config" },
+    { "id": "img-orders", "type": "Artifact", "name": "orders:4.0.1", "in": "config" }
+  ],
+  "relationships": [
+    ["a-catalog", "Serving", "a-web"],
+    ["a-cart", "Serving", "a-web"],
+    ["a-orders", "Serving", "a-web"],
+    ["a-cart", "Flow", "a-orders", "checkout"],
+    ["a-catalog", "Access:read", "d-product"],
+    ["a-cart", "Access:readwrite", "d-cart"],
+    ["a-orders", "Access:write", "d-order"],
+    ["cluster", "Composition", ["pool", "version", "ingctl"]],
+    [
+      "ns",
+      "Aggregation",
+      ["dep-web", "dep-catalog", "dep-cart", "dep-orders", "svc-web", "svc-catalog", "svc-cart", "svc-orders", "postgres", "redis", "pv", "cm", "secret"]
+    ],
+    ["ingctl", "Assignment", "ingress"],
+    ["ingress", "Serving", "dep-web"],
+    ["dep-web", "Composition", "svc-web"],
+    ["dep-catalog", "Composition", "svc-catalog"],
+    ["dep-cart", "Composition", "svc-cart"],
+    ["dep-orders", "Composition", "svc-orders"],
+    ["svc-catalog", "Serving", "dep-web"],
+    ["svc-cart", "Serving", "dep-web"],
+    ["svc-orders", "Serving", "dep-web"],
+    ["postgres", "Serving", ["dep-catalog", "dep-orders"]],
+    ["redis", "Serving", "dep-cart"],
+    ["pv", "Serving", "postgres"],
+    ["dep-orders", "Access:read", ["cm", "secret"]],
+    ["dep-web", "Assignment", "img-web"],
+    ["dep-catalog", "Assignment", "img-catalog"],
+    ["dep-cart", "Assignment", "img-cart"],
+    ["dep-orders", "Assignment", "img-orders"],
+    ["img-web", "Realization", "a-web"],
+    ["img-catalog", "Realization", "a-catalog"],
+    ["img-cart", "Realization", "a-cart"],
+    ["img-orders", "Realization", "a-orders"],
+    ["chart", "Association", "ns", "installs"]
+  ],
+  "views": [
+    {
+      "name": "Cluster overview",
+      "documentation": "The cluster, its node pool and the shop namespace: each service a Deployment behind a Kubernetes Service.",
+      "nodes": [
+        { "e": "ingress", "x": 204, "y": 24 },
+        {
+          "e": "cluster",
+          "x": 12,
+          "y": 108,
+          "w": 948,
+          "h": 456,
+          "in": [
+            { "e": "version", "x": 24, "y": 48 },
+            { "e": "ingctl", "x": 24, "y": 132 },
+            { "e": "pool", "x": 24, "y": 216 },
+            {
+              "e": "ns",
+              "x": 180,
+              "y": 36,
+              "w": 744,
+              "h": 396,
+              "in": [
+                { "e": "dep-web", "x": 24, "y": 48 },
+                { "e": "svc-web", "x": 24, "y": 144 },
+                { "e": "svc-catalog", "x": 204, "y": 48 },
+                { "e": "svc-cart", "x": 384, "y": 48 },
+                { "e": "svc-orders", "x": 564, "y": 48 },
+                { "e": "dep-catalog", "x": 204, "y": 144 },
+                { "e": "dep-cart", "x": 384, "y": 144 },
+                { "e": "dep-orders", "x": 564, "y": 144 },
+                { "e": "postgres", "x": 204, "y": 240 },
+                { "e": "redis", "x": 384, "y": 240 },
+                { "e": "pv", "x": 204, "y": 324 },
+                { "e": "cm", "x": 564, "y": 240 },
+                { "e": "secret", "x": 564, "y": 324 }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Service map",
+      "viewpoint": "application_cooperation",
+      "documentation": "The services the web front end calls and the data each one owns.",
+      "nodes": [
+        { "e": "a-web", "x": 24, "y": 132 },
+        { "e": "a-catalog", "x": 264, "y": 24 },
+        { "e": "a-cart", "x": 264, "y": 132 },
+        { "e": "a-orders", "x": 264, "y": 240 },
+        { "e": "d-product", "x": 504, "y": 24 },
+        { "e": "d-cart", "x": 504, "y": 132 },
+        { "e": "d-order", "x": 504, "y": 240 }
+      ]
+    },
+    {
+      "name": "Deployment",
+      "documentation": "The Helm chart installs the namespace; each Deployment runs one image, which realizes one service.",
+      "nodes": [
+        { "e": "a-web", "x": 24, "y": 24 },
+        { "e": "a-catalog", "x": 204, "y": 24 },
+        { "e": "a-cart", "x": 384, "y": 24 },
+        { "e": "a-orders", "x": 564, "y": 24 },
+        { "e": "img-web", "x": 24, "y": 132 },
+        { "e": "img-catalog", "x": 204, "y": 132 },
+        { "e": "img-cart", "x": 384, "y": 132 },
+        { "e": "img-orders", "x": 564, "y": 132 },
+        { "e": "dep-web", "x": 24, "y": 240 },
+        { "e": "dep-catalog", "x": 204, "y": 240 },
+        { "e": "dep-cart", "x": 384, "y": 240 },
+        { "e": "dep-orders", "x": 564, "y": 240 },
+        { "e": "chart", "x": 744, "y": 132 },
+        { "e": "ns", "x": 744, "y": 240 }
+      ]
+    }
+  ]
+}
