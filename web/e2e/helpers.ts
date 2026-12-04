@@ -45,7 +45,11 @@ export async function openFixture(page: Page, name: string) {
 export async function openView(page: Page, name: string) {
   await page.locator('.tree-row[data-kind="view"]', { hasText: name }).first().click();
   await expect(page.locator('.tab.active')).toContainText(name);
-  // And until its canvas, if any, has fitted the view: the transform holds between two reads.
+  await settleCanvas(page);
+}
+
+/** Waits until the canvas, if any, stops moving: its transform holds between two reads. */
+export async function settleCanvas(page: Page) {
   let last: string | null = null;
   await expect
     .poll(async () => {
