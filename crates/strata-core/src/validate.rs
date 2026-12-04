@@ -436,6 +436,7 @@ const UNCHECKED_ATTRS: &[&str] = &[
     "accessType",
     "strength",
     "directed",
+    "viewpoint",
 ];
 
 /// Whether applied primitives (each with its inverse, as [`crate::commands::delta`] takes them)

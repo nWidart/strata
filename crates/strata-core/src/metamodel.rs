@@ -385,6 +385,8 @@ pub struct Metamodel {
     pub layers: Vec<LayerInfo>,
     pub elements: &'static [ElementType],
     pub relationships: &'static [RelationshipType],
+    /// Archi's viewpoints, sorted by name.
+    pub viewpoints: Vec<crate::viewpoints::ViewpointInfo>,
 }
 
 pub fn metamodel() -> Metamodel {
@@ -398,6 +400,7 @@ pub fn metamodel() -> Metamodel {
             .collect(),
         elements: &ELEMENT_TYPES,
         relationships: &RELATIONSHIP_TYPES,
+        viewpoints: crate::viewpoints::viewpoint_list(),
     }
 }
 

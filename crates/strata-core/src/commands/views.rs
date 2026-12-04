@@ -525,6 +525,30 @@ pub fn set_style(tx: &mut Tx, ids: &[String], edit: &StyleEdit) -> Result<(), Co
     Ok(())
 }
 
+/// Sets an ArchiMate view's `viewpoint`, as Archi's Viewpoint section does: an id Archi knows,
+/// or empty for none (EMF's default, written by removing the attribute).
+pub fn set_viewpoint(tx: &mut Tx, view: &str, viewpoint: &str) -> Result<(), CommandError> {
+    let node = node_of(tx.m, view)?;
+    if tx.m.view_kind(node) != Some(crate::model::ViewKind::Archimate) {
+        return refuse(format!("{view} is not an ArchiMate view"));
+    }
+    let label = if viewpoint.is_empty() {
+        format!("Remove the viewpoint of {}", label_name(tx.m, node, false))
+    } else {
+        let Some(vp) = crate::viewpoints::viewpoint(viewpoint) else {
+            return refuse(format!("{viewpoint} is not a viewpoint"));
+        };
+        format!(
+            "Set viewpoint of {} to {}",
+            label_name(tx.m, node, false),
+            vp.name
+        )
+    };
+    tx.put_attr(node, "viewpoint", Some(viewpoint))?;
+    tx.label(label);
+    Ok(())
+}
+
 /// Sets a feature of a diagram object as Archi's `FeaturesEList.putString` does: a value equal
 /// to `default` (or `None`) removes the `<feature>`; a new one goes after the object's other
 /// features; an existing one keeps its place and changes its `value`.

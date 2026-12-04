@@ -3,7 +3,7 @@
 //! read-only queries the app makes ([`query`], [`view`]), Archi's diagram geometry
 //! ([`geometry`]), Archi's ZIP [`archive`] format, and editing: [`commands`], the undo
 //! [`history`] and the [`editor`] that holds a model with its history; ArchiMate's
-//! relationship [`rules`] and the [`validate`] report.
+//! relationship [`rules`], Archi's [`viewpoints`] and the [`validate`] report.
 
 pub mod archive;
 pub mod commands;
@@ -19,6 +19,7 @@ pub mod rules;
 pub mod schema;
 pub mod validate;
 pub mod view;
+pub mod viewpoints;
 pub mod xml;
 
 pub use commands::{Command, CommandError, Created, Delta};

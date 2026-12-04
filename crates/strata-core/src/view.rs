@@ -130,6 +130,10 @@ pub struct ViewNode {
     pub depth: u32,
     /// Other objects may be dropped in it ([`Model::holds_others`]).
     pub holds_others: bool,
+    /// The view's viewpoint does not allow the element shown: Archi draws it ghosted
+    /// ([`Model::allowed_in_view`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ghost: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -165,6 +169,9 @@ pub struct ViewConnection {
     /// `USE_NESTED_CONNECTIONS`, `HIDDEN_RELATIONS_TYPES`: every type by default), and a
     /// connection that ends on a hidden one (`DiagramModelUtils.shouldBeHiddenConnection`).
     pub hidden: bool,
+    /// The view's viewpoint does not allow the relationship or either end: drawn ghosted.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ghost: bool,
 }
 
 /// Bounds that replace an object's stored ones while it is dragged or resized (relative to the
@@ -353,6 +360,15 @@ impl Model {
             .map(|o| self.view_node(o, &objs))
             .collect::<Vec<_>>();
         data.connections = connections;
+        if let Some(vp) = self.viewpoint_of(view) {
+            let ghost = |id: &str| self.by_id(id).is_some_and(|n| !self.allowed_by(vp, n, 0));
+            for n in &mut data.nodes {
+                n.ghost = ghost(&n.id);
+            }
+            for c in &mut data.connections {
+                c.ghost = ghost(&c.id);
+            }
+        }
         data.extent = extent.unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0));
         Some(data)
     }
@@ -662,6 +678,7 @@ impl Model {
                 .map(|p| p.into_owned()),
             depth: o.depth,
             holds_others: self.holds_others(node),
+            ghost: false,
         }
     }
 }
@@ -825,6 +842,7 @@ impl Ctx<'_> {
             directed: (rel_ty == Some("AssociationRelationship"))
                 .then(|| rel.and_then(|r| m.doc().attr_raw(r, "directed")) == Some("true")),
             hidden,
+            ghost: false,
         }
     }
 }

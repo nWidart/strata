@@ -22,6 +22,7 @@ corpus for `strata-core`. Copied byte-for-byte; never edit them (the tests compa
 | `archimate.ecore` | `com.archimatetool.model/model/archimate.ecore` (the metamodel; `scripts/gen-schema` builds `crates/strata-core/src/schema/generated.rs` from it) |
 | `relationships.xml` | `com.archimatetool.model/model/relationships.xml` (the allowed relationships; `scripts/gen-rules` builds `crates/strata-core/src/rules/generated.rs` from it) |
 | `relationships-keys.xml` | `com.archimatetool.model/model/relationships-keys.xml` (the letters `relationships.xml` uses) |
+| `viewpoints.xml` | `com.archimatetool.model/model/viewpoints.xml` (the viewpoints; `scripts/gen-viewpoints` builds `crates/strata-core/src/viewpoints/generated.rs` from it) |
 | `modelimporter-test.archimate` | `tests/com.archimatetool.modelimporter.tests/testdata/test.archimate` |
 | `reports-test.archimate` | `tests/com.archimatetool.reports.tests/testdata/test.archimate` |
 

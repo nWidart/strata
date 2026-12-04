@@ -609,6 +609,8 @@ body.resizing * { pointer-events: none; }
 .insp-label { color: var(--text-secondary); font-size: 12px; }
 .insp-figure { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; padding-top: 10px; }
 .insp-figure-options { display: flex; gap: 8px; }
+.insp-select { min-width: 0; font: inherit; font-size: 12.5px; color: var(--text-primary); background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 4px 6px; }
+.insp-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .insp-figure-option {
   display: grid; place-items: center; padding: 5px; border-radius: 7px; cursor: pointer;
   background: var(--surface-sunken); border: 1px solid var(--border-subtle);
@@ -845,6 +847,9 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
 }
 
 /* Connections: drawn above every object, as in Archi. */
+/* Objects and connections the view's viewpoint does not allow: ghosted, as Archi draws them. */
+.canvas-surface .react-flow__node.ghost > * { opacity: 0.35; }
+.canvas-surface .react-flow__edge.ghost { opacity: 0.35; }
 .canvas-surface .react-flow__edge-path.am-edge { stroke: var(--edge); fill: none; stroke-linejoin: round; stroke-linecap: butt; }
 .canvas-surface .react-flow__edge-path.am-edge.dotted { stroke-linecap: round; }
 .canvas-surface .react-flow__edge-path.am-edge.explicit-line { stroke: color-mix(in oklab, var(--line) var(--explicit-stroke-mix), var(--edge)); }

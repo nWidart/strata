@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import type { MenuItem } from './ContextMenu';
 import type { ElementTypeName, HistoryState, ItemKind, Metamodel, ViewData, ViewNode } from './model';
 import type { Theme, ThemeSetting } from './theme';
+import { allowsElement } from './viewpoints';
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -320,12 +321,16 @@ export const labelOf = (a: Action, c: ActionContext) => (typeof a.label === 'fun
 const byId = new Map(ACTIONS.map((a) => [a.id, a] as const));
 
 /** One "New <type>" action per element type, for the palette and the dock: added once the
- *  metamodel is known. */
+ *  metamodel is known. Only the types the active view's viewpoint allows are enabled. */
 export function addTypeActions(mm: Metamodel) {
   for (const t of mm.elements) {
     const id = `create.type.${t.name}`;
     if (byId.has(id)) continue;
-    const a: Action = { id, group: 'Create', label: `New ${t.label}`, enabled: hasView, run: (c) => c.app.addElement(t.name) };
+    const a: Action = {
+      id, group: 'Create', label: `New ${t.label}`,
+      enabled: (c) => hasView(c) && allowsElement(mm, c.view, t.name),
+      run: (c) => c.app.addElement(t.name),
+    };
     ACTIONS.push(a);
     byId.set(id, a);
   }

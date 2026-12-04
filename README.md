@@ -21,6 +21,7 @@ Milestone M5: the PoC is complete. See [POC-PLAN.md](POC-PLAN.md) for the plan a
 - Edit fill colour, gradient, opacity, line colour, width and opacity, font, font colour and text
   alignment and position of objects and connections, one or many at once; Default removes the value.
 - Create elements, notes, groups and relationships (only those ArchiMate 3.2 allows).
+- Choose a view's viewpoint in the inspector: the dock, palette, picker and connect offer only what it allows, and objects it does not allow are ghosted, as in Archi.
 - Remove from a view or delete from the model, with undo and redo.
 - Problems panel and `strata check` report what is wrong with a model.
 - Light and dark themes, a shortcut for everything (⌘/ lists them), and a macOS app.
@@ -91,6 +92,9 @@ desktop/             Tauri 2 app wrapping web/: file watching, recent files, men
 - **Relationship rules** live only in the core. `rules.rs` is Archi's `relationships.xml` compiled
   to a table, plus Archi's extra rules for junctions and relationship ends. The canvas asks
   `Session.connectOptions` what a connection may reach.
+- **Viewpoints** (`viewpoints.rs`): Archi's `viewpoints.xml` compiled to a table. The
+  metamodel lists what each viewpoint allows; views mark the objects it does not allow as ghosts,
+  and `connectOptions` offers only allowed new elements.
 - **Figures**: an object's `type` attribute picks the box or Archi's alternate figure.
   `web/src/figures.tsx` ports each alternate figure from Archi's draw2d code, and the core's
   anchors follow its outline (a Service's pill, a Value's ellipse).
@@ -128,8 +132,8 @@ cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D wa
 - `STRATA_SCREENSHOTS=1 npm run test:e2e` refreshes the screenshots in `docs/`.
 - `web/e2e/demo.spec.ts` runs the demo script end to end and checks the saved file's diff.
 - `STRATA_PERF_MODEL=/tmp/big.archimate npm run test:e2e -- perf` times commands in the browser.
-- `scripts/gen-schema` and `scripts/gen-rules` regenerate the core's tables; `cargo test` fails
-  while either is stale.
+- `scripts/gen-schema`, `scripts/gen-rules` and `scripts/gen-viewpoints` regenerate the core's
+  tables; `cargo test` fails while any is stale.
 - Canvas performance (500 objects, 800 connections, 60 fps) is measured by hand on a production
   build (`npm run build && npx vite preview`) with `/tmp/dense.archimate`.
 

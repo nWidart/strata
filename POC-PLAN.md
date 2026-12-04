@@ -441,6 +441,19 @@ Sizes are relative (S/M/L), not dates.
   width, gradients (also on alternate figures, as SVG gradients) and, as Archi does, an object's
   line colour only once it stops deriving it from the fill. The font's family is kept in the file
   but drawn in the app's font. Line style (`lineStyle`) is not edited yet.)*
+- *(Status: viewpoints done, ported from Archi's `ViewpointManager`, `Viewpoint` and
+  `viewpoints.xml`, which strata-core compiles to a table (`scripts/gen-viewpoints`) and sends in
+  `metamodel()` with the types each viewpoint allows. The view inspector chooses the viewpoint
+  (None, then every viewpoint by name, as Archi's Viewpoint section lists them), written as the
+  view's `viewpoint` attribute (`SetViewpoint`; None removes it, EMF's default). The dock, the
+  command palette's "New …" actions and the element picker offer only the element types it
+  allows, and `connectOptions` only the new elements and relationship types it allows, as
+  Archi's palette and magic connector do; Junction and Grouping are always allowed. Objects it
+  does not allow, and connections whose relationship or either end it does not allow, are drawn
+  ghosted (Archi's default `VIEWPOINTS_GHOST_DIAGRAM_ELEMENTS`). Existing concepts may still be
+  added from the tree or the picker, as Archi allows a drop. Not ported: Archi's preferences to
+  show the full palette or hide disallowed objects, greying the model tree
+  (`TreeViewpointFilterProvider`) and the hammer's viewpoint check.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.

@@ -955,7 +955,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(15) {
+            let command = match rand(16) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -1153,6 +1153,23 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                             ids: vec![id(c)],
                             style: edit,
                         }
+                    }
+                }
+                14 => {
+                    // Set (or remove) a view's viewpoint.
+                    let views: Vec<_> = m
+                        .views
+                        .iter()
+                        .filter(|v| {
+                            m.view_kind(v.node) == Some(strata_core::model::ViewKind::Archimate)
+                        })
+                        .map(|v| v.node)
+                        .collect();
+                    let vps = &strata_core::viewpoints::VIEWPOINTS;
+                    let r = rand(vps.len() + 1);
+                    Command::SetViewpoint {
+                        view: id(pick(&views, rand(views.len()))),
+                        viewpoint: vps.get(r).map_or("", |v| v.id).to_string(),
                     }
                 }
                 _ => {

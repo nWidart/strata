@@ -432,6 +432,16 @@ impl Model {
         let view = self.by_id(view)?;
         let part = self.by_id(part)?;
         let source = self.connectable_concept(part)?;
+        // Archi's magic connector offers only the types the view's viewpoint allows.
+        let vp = self.viewpoint_of(view);
+        let relationships = RELATIONSHIP_TYPES
+            .iter()
+            .filter(|r| crate::viewpoints::allows(vp, r.name))
+            .fold(0, |m, r| m | bit(r));
+        let allowed = |m: Masks| Masks {
+            forward: m.forward & relationships,
+            reverse: m.reverse & relationships,
+        };
         let mut targets = std::collections::BTreeMap::new();
         for p in self.view_parts(view) {
             if p == part {
@@ -445,17 +455,18 @@ impl Model {
             } else {
                 self.masks_between(source, concept)
             };
-            targets.insert(self.id(p)?.into_owned(), masks);
+            targets.insert(self.id(p)?.into_owned(), allowed(masks));
         }
         let new_element = ELEMENT_TYPES
             .iter()
+            .filter(|t| crate::viewpoints::allows(vp, t.name))
             .map(|t| {
                 (
                     t.name,
-                    Masks {
+                    allowed(Masks {
                         forward: self.valid_relationships_to_new(source, t.name),
                         reverse: self.valid_relationships_from_new(t.name, source),
-                    },
+                    }),
                 )
             })
             .collect();

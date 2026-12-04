@@ -1,12 +1,14 @@
 // The creation dock at the bottom of the canvas (umlaut's CanvasDock): the element types used
 // last, every type in a popover grouped by layer, then note, group and connect. Every button
-// runs an action from the registry, so it does what the same key or palette entry does.
+// runs an action from the registry, so it does what the same key or palette entry does. Only
+// the element types the view's viewpoint allows are offered, as in Archi's palette.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { action, hintOf, isEnabled, type ActionContext } from './actions';
 import { GlyphTile, useDismissOutside } from './ElementPicker';
 import { Chevron, ConnectIcon, GroupIcon, NoteIcon } from './icons';
 import type { Metamodel } from './model';
 import { useRecentTypes } from './recentTypes';
+import { allowsElement } from './viewpoints';
 
 function DockButton({ icon, label, name, id, context, className }: { icon: ReactNode; label: string; name: string; id: string; context: ActionContext; className?: string }) {
   const a = action(id);
@@ -30,7 +32,7 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const types = new Map(mm.elements.map((t) => [t.name as string, t]));
+  const types = new Map(mm.elements.filter((t) => allowsElement(mm, context.view, t.name)).map((t) => [t.name as string, t]));
 
   useEffect(() => {
     if (!open) return;
@@ -78,7 +80,7 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
           <div className="dock-popover" role="menu" aria-label="All element types">
             <div className="dock-popover-scroll">
               {mm.layers.map((layer) => {
-                const inLayer = mm.elements.filter((t) => t.layer === layer.id);
+                const inLayer = mm.elements.filter((t) => t.layer === layer.id && types.has(t.name));
                 if (!inLayer.length) return null;
                 return (
                   <section key={layer.id} className="dock-layer" aria-label={layer.label}>
@@ -119,7 +121,10 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
 
 /** The empty view: what can be added, and how (umlaut's EmptyCanvas). */
 export function EmptyCanvas({ context, mm, name }: { context: ActionContext; mm: Metamodel; name: string }) {
-  const quick = ['BusinessActor', 'BusinessProcess', 'ApplicationComponent'];
+  // Archi's usual first elements, or the first the view's viewpoint allows.
+  const allowed = mm.elements.filter((t) => t.name !== 'Junction' && allowsElement(mm, context.view, t.name)).map((t) => t.name as string);
+  const usual = ['BusinessActor', 'BusinessProcess', 'ApplicationComponent'].filter((n) => allowed.includes(n));
+  const quick = usual.length ? usual : allowed.slice(0, 3);
   return (
     <section className="empty-canvas" aria-labelledby="empty-canvas-title">
       <h2 id="empty-canvas-title">This view is empty</h2>
