@@ -695,7 +695,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(12) {
+            let command = match rand(13) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -788,6 +788,41 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                         _ => Command::DeleteBendpoints { ids: vec![id(c)] },
                     }
                 }
+                11 => {
+                    // Move an object into a container of its view (or out to the view), with
+                    // the first nested relationship offered, if any.
+                    let o = pick(&objects, rand(objects.len()));
+                    let view = m.object(o).unwrap().view;
+                    let holders: Vec<_> = m
+                        .objects
+                        .iter()
+                        .filter(|c| {
+                            c.view == view
+                                && c.node != o
+                                && !m.doc().ancestors(c.node).any(|a| a == o)
+                                && m.holds_others(c.node)
+                        })
+                        .map(|c| c.node)
+                        .collect();
+                    let parent = (!holders.is_empty() && rand(4) != 0)
+                        .then(|| pick(&holders, rand(holders.len())));
+                    let relationships = parent
+                        .and_then(|p| m.nested_types(p, o).first().copied())
+                        .map(|t| strata_core::commands::NestedRelationship {
+                            child: id(o),
+                            relationship_type: t.name.into(),
+                        });
+                    Command::Reparent {
+                        view: id(view),
+                        parent: parent.map(id),
+                        items: vec![strata_core::commands::Placement {
+                            id: id(o),
+                            x: rand(300) as i32,
+                            y: rand(200) as i32,
+                        }],
+                        relationships: relationships.into_iter().collect(),
+                    }
+                }
                 _ => {
                     // Edit or reorder the properties of something that has some.
                     let with: Vec<_> = concepts
@@ -829,6 +864,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
             );
         }
         assert_index_current(&e);
+        assert_indented(&e);
         assert_undo_redo(&mut e, ARCHISURANCE);
         assert_archi_invariants(&e, &format!("seed {seed} after redo"));
     }
@@ -1146,5 +1182,372 @@ fn bendpoint_drag_routes_match_the_routes_after_the_command() {
     );
     for r in &live {
         assert_eq!(r.points, route_of(&e, "v-cases", &r.id), "{}", r.id);
+    }
+}
+
+/// The relationship viewer-cases.archimate leaves dangling on purpose.
+const CASES_DANGLING: &[&str] = &["r-dangling"];
+
+fn reparent(view: &str, parent: Option<&str>, items: &[(&str, i32, i32)]) -> Command {
+    nest(view, parent, items, &[])
+}
+
+fn nest(
+    view: &str,
+    parent: Option<&str>,
+    items: &[(&str, i32, i32)],
+    relationships: &[(&str, &str)],
+) -> Command {
+    Command::Reparent {
+        view: view.into(),
+        parent: parent.map(str::to_string),
+        items: items
+            .iter()
+            .map(|&(id, x, y)| strata_core::commands::Placement {
+                id: id.into(),
+                x,
+                y,
+            })
+            .collect(),
+        relationships: relationships
+            .iter()
+            .map(|&(child, ty)| strata_core::commands::NestedRelationship {
+                child: child.into(),
+                relationship_type: ty.into(),
+            })
+            .collect(),
+    }
+}
+
+/// Every element on its own line is indented one step (two spaces) deeper than its parent.
+fn assert_indented(e: &Editor) {
+    let s = text(e);
+    let mut depth: Vec<usize> = Vec::new();
+    for line in s.lines().skip(1) {
+        let body = line.trim_start();
+        let indent = line.len() - body.len();
+        if body.starts_with("</") {
+            assert_eq!(depth.pop(), Some(indent), "close tag at {indent}: {line}");
+            continue;
+        }
+        if !body.starts_with('<') {
+            continue;
+        }
+        if let Some(&parent) = depth.last() {
+            assert_eq!(indent, parent + 2, "{line}");
+        }
+        // An opening tag alone on its line (not one with text that runs on).
+        if body.ends_with('>') && !body.ends_with("/>") && !body.contains("</") {
+            depth.push(indent);
+        }
+    }
+}
+
+fn parent_id(e: &Editor, id: &str) -> String {
+    let m = e.model();
+    let o = m.object(m.by_id(id).unwrap()).unwrap();
+    m.id(o.parent).unwrap().into_owned()
+}
+
+#[test]
+fn moving_an_object_into_a_group_moves_its_lines_one_level_deeper() {
+    let mut e = editor(CASES);
+    let out = run(
+        &mut e,
+        reparent("v-cases", Some("d-group"), &[("d-object", 180, 60)]),
+    );
+    assert_eq!(parent_id(&e, "d-object"), "d-group");
+    let s = text(&e);
+    let block = "        <child xsi:type=\"archimate:DiagramObject\" id=\"d-object\" textAlignment=\"1\" archimateElement=\"object\" targetConnections=\"c-read c-write\">
+          <bounds x=\"180\" y=\"60\" width=\"120\" height=\"55\"/>
+          <sourceConnection xsi:type=\"archimate:Connection\" id=\"c-assoc\" source=\"d-object\" target=\"c-assign\" archimateRelationship=\"r-assoc\"/>
+        </child>
+      </child>";
+    assert!(s.contains(block), "last in the group, re-indented:\n{s}");
+    assert_eq!(
+        out.history.undo.as_deref(),
+        Some("Move “Claim” into “Claims”")
+    );
+    assert_indented(&e);
+    assert_index_current(&e);
+    assert_archi_invariants_with(&e, "into a group", CASES_DANGLING);
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn moving_an_object_out_to_the_view_and_back() {
+    let mut e = editor(CASES);
+    let out = run(&mut e, reparent("v-cases", None, &[("d-event", 36, 430)]));
+    assert_eq!(parent_id(&e, "d-event"), "v-cases");
+    assert_eq!(
+        out.history.undo.as_deref(),
+        Some("Move “Claim received” out of “Claims”")
+    );
+    assert!(text(&e).contains(
+        "      <child xsi:type=\"archimate:DiagramObject\" id=\"d-event\" archimateElement=\"event\" textPosition=\"1\">
+        <bounds x=\"36\" y=\"430\"/>"
+    ));
+    assert_indented(&e);
+    // The last child out: the function keeps its bounds and connection.
+    run(
+        &mut e,
+        reparent("v-cases", None, &[("d-process2", 720, 64)]),
+    );
+    assert_indented(&e);
+    // Back in, among others that only move.
+    run(
+        &mut e,
+        reparent(
+            "v-cases",
+            Some("d-group"),
+            &[("d-event", 12, 130), ("d-process", 24, 36)],
+        ),
+    );
+    assert_eq!(parent_id(&e, "d-event"), "d-group");
+    assert_indented(&e);
+    assert_index_current(&e);
+    assert_archi_invariants_with(&e, "out and back", CASES_DANGLING);
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn an_object_put_inside_another_is_clamped_to_its_corner() {
+    let mut e = editor(CASES);
+    run(
+        &mut e,
+        reparent("v-cases", Some("d-function"), &[("d-goal", -30, 100)]),
+    );
+    assert!(text(&e).contains("<bounds y=\"100\" width=\"120\" height=\"55\"/>"));
+    // Moving within the same parent is not clamped, as Archi's SetConstraintObjectCommand.
+    run(
+        &mut e,
+        reparent("v-cases", Some("d-function"), &[("d-goal", -30, 100)]),
+    );
+    assert!(text(&e).contains("<bounds x=\"-30\" y=\"100\" width=\"120\" height=\"55\"/>"));
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn nested_relationships_offered_follow_archi() {
+    let e = editor(CASES);
+    let m = e.model();
+    let ids = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    // A grouping may compose or aggregate anything.
+    let choices = m.nested_choices("d-grouping", &ids(&["d-goal"]));
+    assert_eq!(choices.len(), 1);
+    assert_eq!(
+        choices[0].types[..2]
+            .iter()
+            .map(|t| t.name)
+            .collect::<Vec<_>>(),
+        ["CompositionRelationship", "AggregationRelationship"]
+    );
+    // An offered type already joins them (actor assigned to role, app accessing object).
+    assert!(m.nested_choices("d-actor", &ids(&["d-role"])).is_empty());
+    assert!(m.nested_choices("d-app", &ids(&["d-object"])).is_empty());
+    // A junction is offered nothing; a group's children neither.
+    assert!(m.nested_choices("d-grouping", &ids(&["d-and"])).is_empty());
+    assert!(m.nested_choices("d-group", &ids(&["d-goal"])).is_empty());
+}
+
+#[test]
+fn a_chosen_nested_relationship_is_created_with_a_hidden_connection() {
+    let mut e = editor(CASES);
+    let out = run(
+        &mut e,
+        nest(
+            "v-cases",
+            Some("d-grouping"),
+            &[("d-goal", 24, 36)],
+            &[("d-goal", "CompositionRelationship")],
+        ),
+    );
+    assert_eq!(
+        out.history.undo.as_deref(),
+        Some("Move “Pay fast” into “Front office”")
+    );
+    let m = e.model();
+    let rel = m
+        .relationships
+        .iter()
+        .find(|r| r.source == m.by_id("grouping") && r.target == m.by_id("goal"))
+        .expect("a new relationship");
+    assert_eq!(m.concept_type(rel.node), Some("CompositionRelationship"));
+    let conn = m
+        .connections
+        .iter()
+        .find(|c| c.relationship == Some(rel.node))
+        .expect("its connection");
+    assert_eq!(conn.source, m.by_id("d-grouping"));
+    assert_eq!(conn.target, m.by_id("d-goal"));
+    let view = m.view("v-cases").unwrap();
+    let id = m.id(conn.node).unwrap();
+    assert!(
+        view.connections.iter().any(|c| c.id == id && c.hidden),
+        "nested: hidden, as Archi hides it"
+    );
+    assert_index_current(&e);
+    assert_archi_invariants_with(&e, "nested relationship", CASES_DANGLING);
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn a_specialization_goes_from_the_child_to_the_parent() {
+    let mut e = editor(CASES);
+    // Two boxes of business roles: add a second role and put it inside the first.
+    run(
+        &mut e,
+        Command::CreateElement {
+            element_type: "BusinessRole".into(),
+            name: Some("Claimant".into()),
+            place: Some(strata_core::commands::Place {
+                view: "v-cases".into(),
+                parent: None,
+                x: 1100,
+                y: 24,
+                width: None,
+                height: None,
+            }),
+        },
+    );
+    let m = e.model();
+    let new = m.objects.last().unwrap().node;
+    let new_id = m.id(new).unwrap().into_owned();
+    let types = m.nested_choices("d-role", std::slice::from_ref(&new_id));
+    assert!(
+        types[0]
+            .types
+            .iter()
+            .any(|t| t.name == "SpecializationRelationship" && t.child_first)
+    );
+    run(
+        &mut e,
+        nest(
+            "v-cases",
+            Some("d-role"),
+            &[(&new_id, 12, 30)],
+            &[(&new_id, "SpecializationRelationship")],
+        ),
+    );
+    let m = e.model();
+    let shown = m.object(m.by_id(&new_id).unwrap()).unwrap().target;
+    assert!(m.relationships.iter().any(|r| {
+        r.source == shown
+            && r.target == m.by_id("role")
+            && m.concept_type(r.node) == Some("SpecializationRelationship")
+    }));
+    assert_archi_invariants_with(&e, "specialization", CASES_DANGLING);
+}
+
+#[test]
+fn putting_an_object_inside_draws_its_missing_nested_connections() {
+    let mut e = editor(CASES);
+    // Without their connections in the view: app accesses object; object is about the
+    // assignment drawn as c-assign (from d-actor).
+    run(
+        &mut e,
+        Command::RemoveFromView {
+            ids: vec!["c-write".into(), "c-assoc".into()],
+        },
+    );
+    let out = run(
+        &mut e,
+        reparent("v-cases", Some("d-app"), &[("d-object", 12, 30)]),
+    );
+    assert_eq!(out.created.connections.len(), 1);
+    let m = e.model();
+    let c = m
+        .connections
+        .iter()
+        .find(|c| c.relationship == m.by_id("r-write"))
+        .expect("the access drawn again");
+    assert_eq!(
+        (c.source, c.target),
+        (m.by_id("d-app"), m.by_id("d-object"))
+    );
+    // The actor goes inside the object: the association with its assignment is drawn.
+    let out = run(
+        &mut e,
+        reparent("v-cases", Some("d-object"), &[("d-actor", 0, 0)]),
+    );
+    assert_eq!(out.created.connections.len(), 1);
+    let m = e.model();
+    let c = m
+        .connections
+        .iter()
+        .find(|c| c.relationship == m.by_id("r-assoc"))
+        .expect("the association drawn again");
+    assert_eq!(
+        (c.source, c.target),
+        (m.by_id("d-object"), m.by_id("c-assign"))
+    );
+    assert_indented(&e);
+    assert_index_current(&e);
+    assert_archi_invariants_with(&e, "missing connections", CASES_DANGLING);
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn reparent_is_refused_where_archi_cannot_drop() {
+    let e = editor(CASES);
+    let cases: &[(Command, &str)] = &[
+        (
+            reparent("v-cases", Some("d-process"), &[("d-group", 0, 0)]),
+            "cannot go inside itself",
+        ),
+        (
+            reparent("v-cases", Some("d-note"), &[("d-goal", 0, 0)]),
+            "A note cannot hold other objects",
+        ),
+        (
+            reparent("v-cases", Some("d-and"), &[("d-goal", 0, 0)]),
+            "A junction cannot hold other objects",
+        ),
+        (
+            reparent("v-cases", Some("d-ref"), &[("d-goal", 0, 0)]),
+            "A view reference cannot hold other objects",
+        ),
+        (
+            reparent("v-cases", None, &[("d2-actor", 0, 0)]),
+            "d2-actor is not an object of this view",
+        ),
+        (
+            reparent("v-cases", None, &[("d-group", 0, 0), ("d-event", 0, 0)]),
+            "moves with what holds it",
+        ),
+        (
+            nest(
+                "v-cases",
+                Some("d-grouping"),
+                &[("d-goal", 0, 0)],
+                &[("d-goal", "TriggeringRelationship")],
+            ),
+            "is not offered",
+        ),
+        (
+            nest(
+                "v-cases",
+                Some("d-grouping"),
+                &[("d-goal", 0, 0)],
+                &[("d-driver", "CompositionRelationship")],
+            ),
+            "is not being put inside",
+        ),
+        (
+            nest(
+                "v-cases",
+                Some("d-group"),
+                &[("d-goal", 0, 0)],
+                &[("d-goal", "CompositionRelationship")],
+            ),
+            "is not offered",
+        ),
+        (reparent("v-cases", None, &[]), "nothing to move"),
+    ];
+    for (command, why) in cases {
+        let mut e2 = editor(CASES);
+        let err = e2.execute(command, 0.0).expect_err(why).to_string();
+        assert!(err.contains(why), "{command:?}: {err}");
+        assert_eq!(text(&e2), text(&e));
     }
 }

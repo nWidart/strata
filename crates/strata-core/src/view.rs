@@ -120,6 +120,8 @@ pub struct ViewNode {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     pub depth: u32,
+    /// Other objects may be dropped in it ([`Model::holds_others`]).
+    pub holds_others: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -640,6 +642,7 @@ impl Model {
                 .filter(|p| !p.is_empty())
                 .map(|p| p.into_owned()),
             depth: o.depth,
+            holds_others: self.holds_others(node),
         }
     }
 }

@@ -24,7 +24,7 @@
 use serde::Deserialize;
 
 use super::{CommandError, Tx, display_name, label_name, node_of, refuse};
-use crate::metamodel::{self, ElementType, FolderType, element_type};
+use crate::metamodel::{self, ElementType, FolderType, RelationshipType, element_type};
 use crate::model::{ObjectKind, RefKind, ViewKind};
 use crate::query::ItemKind;
 use crate::schema;
@@ -101,7 +101,7 @@ fn bounds_xml(x: i32, y: i32, width: i32, height: i32) -> String {
 }
 
 /// The ArchiMate view an id names, refused for anything else.
-fn archimate_view(tx: &Tx, id: &str) -> Result<NodeId, CommandError> {
+pub(super) fn archimate_view(tx: &Tx, id: &str) -> Result<NodeId, CommandError> {
     let node = node_of(tx.m, id)?;
     match tx.m.view_entry(node).map(|v| v.kind) {
         Some(ViewKind::Archimate) => Ok(node),
@@ -113,7 +113,11 @@ fn archimate_view(tx: &Tx, id: &str) -> Result<NodeId, CommandError> {
 
 /// Where new objects go: the view, or an object of it that can hold others (an element's box
 /// or a group).
-fn container(tx: &Tx, view: NodeId, parent: Option<&str>) -> Result<NodeId, CommandError> {
+pub(super) fn container(
+    tx: &Tx,
+    view: NodeId,
+    parent: Option<&str>,
+) -> Result<NodeId, CommandError> {
     let Some(parent) = parent else {
         return Ok(view);
     };
@@ -122,6 +126,16 @@ fn container(tx: &Tx, view: NodeId, parent: Option<&str>) -> Result<NodeId, Comm
         return refuse(format!("{parent} is not an object of this view"));
     };
     match o.kind {
+        ObjectKind::Element if !tx.m.holds_others(node) => {
+            let what =
+                tx.m.shown_element(node)
+                    .and_then(|e| tx.m.element(e))
+                    .map_or("This element", |e| e.ty.label);
+            refuse(format!(
+                "A {} cannot hold other objects",
+                what.to_lowercase()
+            ))
+        }
         ObjectKind::Element | ObjectKind::Group => Ok(node),
         ObjectKind::Note => refuse("A note cannot hold other objects"),
         ObjectKind::Reference => refuse("A view reference cannot hold other objects"),
@@ -265,7 +279,7 @@ fn occurrences(tx: &Tx, view: NodeId, concept: NodeId) -> Vec<NodeId> {
 
 /// Draws a relationship in a view: a connection under `source` (an object or a connection),
 /// listed in `target`'s `targetConnections`.
-fn add_connection(
+pub(super) fn add_connection(
     tx: &mut Tx,
     source: NodeId,
     target: NodeId,
@@ -473,6 +487,31 @@ fn place_new_end(
     Ok((object, element))
 }
 
+/// Creates a relationship of `rt` from the concept `source` to `target` in the Relations folder.
+/// The caller checks the rules.
+pub(super) fn new_relationship(
+    tx: &mut Tx,
+    rt: &RelationshipType,
+    source: NodeId,
+    target: NodeId,
+    name: Option<&str>,
+) -> Result<NodeId, CommandError> {
+    let relations = folder(tx, FolderType::Relations)?;
+    let doc = tx.doc();
+    let raw = |n: NodeId| doc.attr_raw(n, "id").unwrap_or_default().to_string();
+    let (source_id, target_id) = (raw(source), raw(target));
+    let id = tx.new_id();
+    let mut xml = format!("<element xsi:type=\"archimate:{}\"", rt.name);
+    if let Some(name) = name.map(one_line).filter(|n| !n.is_empty()) {
+        xml.push_str(&attr("name", &name));
+    }
+    xml.push_str(&attr("id", &id));
+    xml.push_str(&attr("source", &source_id));
+    xml.push_str(&attr("target", &target_id));
+    xml.push_str("/>");
+    insert_concept(tx, relations, &xml)
+}
+
 pub fn connect(
     tx: &mut Tx,
     view: &str,
@@ -506,20 +545,7 @@ pub fn connect(
     if let Err(refusal) = tx.m.relationship_verdict(sc, tc, rt) {
         return refuse(tx.m.explain(refusal, rt, sc, tc));
     }
-    let relations = folder(tx, FolderType::Relations)?;
-    let doc = tx.doc();
-    let raw = |n: NodeId| doc.attr_raw(n, "id").unwrap_or_default().to_string();
-    let (source_id, target_id) = (raw(sc), raw(tc));
-    let id = tx.new_id();
-    let mut xml = format!("<element xsi:type=\"archimate:{}\"", rt.name);
-    if let Some(name) = name.map(one_line).filter(|n| !n.is_empty()) {
-        xml.push_str(&attr("name", &name));
-    }
-    xml.push_str(&attr("id", &id));
-    xml.push_str(&attr("source", &source_id));
-    xml.push_str(&attr("target", &target_id));
-    xml.push_str("/>");
-    let rel = insert_concept(tx, relations, &xml)?;
+    let rel = new_relationship(tx, rt, sc, tc, name)?;
     add_connection(tx, sp, tp, rel)?;
     tx.label(format!(
         "Create {} relationship from {} to {}",

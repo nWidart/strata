@@ -14,10 +14,10 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type MutableR
 import type { ReactFlowInstance } from '@xyflow/react';
 import { ConnectPopover, type ConnectRequest } from './ConnectPopover';
 import { ElementPicker, type Picked, type PickerRequest } from './ElementPicker';
-import type { Command, ConnectOptions, ElementTypeName, Masks, Metamodel, NewEnd, Place, Point, RelationshipTypeName, ViewData, ViewNode } from './model';
+import type { Command, ConnectOptions, ElementTypeName, Masks, Metamodel, NewEnd, Place, Point, RelationshipTypeName, ViewData } from './model';
 import { noteUsed } from './recentTypes';
 import type { Workspace } from './workspaceState';
-import type { ConnectionEdge } from './viewGraph';
+import { holders, topmostAt, type ConnectionEdge } from './viewGraph';
 
 /** The data type of a concept dragged from the model tree. */
 export const TREE_DRAG = 'application/x-strata-item';
@@ -89,18 +89,6 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     return { client: { x: p.x, y: p.y } };
   }, [surface]);
 
-  /** The object that holds a new object at `p` (view coordinates): the deepest element box or
-   *  group containing it. */
-  const containerAt = useCallback((p: Point): ViewNode | null => {
-    let best: ViewNode | null = null;
-    for (const n of viewRef.current.nodes) {
-      const ok = (n.kind === 'element' && n.type !== 'Junction') || n.kind === 'group';
-      const a = n.absolute;
-      if (ok && p.x >= a.x && p.y >= a.y && p.x <= a.x + a.width && p.y <= a.y + a.height && (!best || n.depth > best.depth)) best = n;
-    }
-    return best;
-  }, []);
-
   /** A free spot in the middle of the visible canvas for an object of `size`. */
   const freeSpot = useCallback((size: { width: number; height: number }): Point => {
     const r = rect();
@@ -117,11 +105,11 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
    *  relative to the parent, snapped to the grid in view coordinates, never left of or above the
    *  parent's origin (Archi puts a new object's corner at the click; the core clamps too). */
   const placeAt = useCallback((p: Point, size: { width: number; height: number }, inside = true) => {
-    const parent = inside ? containerAt(p) : null;
+    const parent = inside ? topmostAt(holders(viewRef.current), p) : null;
     const x = snap(p.x - size.width / 2), y = snap(p.y - size.height / 2);
     const ox = parent ? parent.absolute.x : 0, oy = parent ? parent.absolute.y : 0;
     return { parent: parent?.id ?? null, x: Math.max(0, Math.round(x - ox)), y: Math.max(0, Math.round(y - oy)) };
-  }, [containerAt]);
+  }, []);
 
   /** The view point where a new object goes: the pointer (or `client`), else a free spot. */
   const target = useCallback((size: { width: number; height: number }, client?: Point): Point => {
@@ -495,5 +483,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     openPicker,
     onDragOver,
     onDrop,
+    nameOf,
+    boxOf,
   };
 }

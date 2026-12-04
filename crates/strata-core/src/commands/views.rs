@@ -1,11 +1,16 @@
-//! Diagram commands: move and resize objects, choose their figure, edit connections'
+//! Diagram commands: move and resize objects, move them into and out of others, choose their figure, edit connections'
 //! bendpoints, remove objects and connections from a view.
 
 use std::collections::BTreeSet;
 
-use super::{BoundsChange, CommandError, Tx, label_name, node_of, plural, refuse};
+use super::{
+    BoundsChange, CommandError, NestedRelationship, Placement, Tx, create, display_name,
+    label_name, node_of, plural, refuse,
+};
 use crate::geometry::{self, Point};
+use crate::metamodel::RelationshipType;
 use crate::model::RefKind;
+use crate::nesting;
 use crate::schema;
 use crate::xml::NodeId;
 
@@ -29,26 +34,7 @@ pub fn set_bounds(tx: &mut Tx, items: &[BoundsChange], nudge: bool) -> Result<()
         .iter()
         .any(|i| i.width.is_some() || i.height.is_some());
     for (item, &node) in items.iter().zip(&nodes) {
-        let bounds = match tx.doc().child_named(node, "bounds") {
-            Some(b) => b,
-            None => {
-                let doc = tx.doc();
-                let before = schema::class_of(doc, node)
-                    .and_then(|c| schema::child_before(doc, node, c, "bounds"));
-                tx.insert_xml(node, before, "<bounds/>")?
-            }
-        };
-        let values = [
-            ("x", item.x),
-            ("y", item.y),
-            ("width", item.width.map(|w| w.max(-1))),
-            ("height", item.height.map(|h| h.max(-1))),
-        ];
-        for (name, value) in values {
-            if let Some(v) = value {
-                tx.put_attr(bounds, name, Some(&v.to_string()))?;
-            }
-        }
+        put_bounds(tx, node, [item.x, item.y, item.width, item.height])?;
     }
     let verb = if resized { "Resize" } else { "Move" };
     let label = match nodes.as_slice() {
@@ -62,6 +48,183 @@ pub fn set_bounds(tx: &mut Tx, items: &[BoundsChange], nudge: bool) -> Result<()
         tx.merge_key(format!("nudge:{}", ids.join(" ")));
     }
     Ok(())
+}
+
+/// Writes an object's bounds: `[x, y, width, height]`, each left as it is when `None`.
+fn put_bounds(tx: &mut Tx, node: NodeId, values: [Option<i32>; 4]) -> Result<(), CommandError> {
+    let bounds = match tx.doc().child_named(node, "bounds") {
+        Some(b) => b,
+        None => {
+            let doc = tx.doc();
+            let before = schema::class_of(doc, node)
+                .and_then(|c| schema::child_before(doc, node, c, "bounds"));
+            tx.insert_xml(node, before, "<bounds/>")?
+        }
+    };
+    let [x, y, w, h] = values;
+    let values = [
+        ("x", x),
+        ("y", y),
+        ("width", w.map(|w| w.max(-1))),
+        ("height", h.map(|h| h.max(-1))),
+    ];
+    for (name, value) in values {
+        if let Some(v) = value {
+            tx.put_attr(bounds, name, Some(&v.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Moves diagram objects into a container, as Archi's drop on one does
+/// (`DiagramLayoutPolicy.getAddCommand`, `ArchimateContainerLayoutPolicy`): an object from
+/// elsewhere goes last among the container's children (drawn on top), its lines re-indented,
+/// at a position clamped to the container's top-left corner (`createAddCommand`); one already
+/// there only moves. Put inside an element's box, new children get the chosen nested
+/// relationships, and connections for the relationships already joining them to the parent
+/// (`CreateNestedArchimateConnectionsWithDialogCommand`), in the same step.
+pub fn reparent(
+    tx: &mut Tx,
+    view: &str,
+    parent: Option<&str>,
+    items: &[Placement],
+    relationships: &[NestedRelationship],
+) -> Result<(), CommandError> {
+    if items.is_empty() {
+        return refuse("nothing to move");
+    }
+    let view = create::archimate_view(tx, view)?;
+    let target = create::container(tx, view, parent)?;
+    let mut nodes = Vec::with_capacity(items.len());
+    for item in items {
+        let node = node_of(tx.m, &item.id)?;
+        if tx.m.object(node).is_none_or(|o| o.view != view) {
+            return refuse(format!("{} is not an object of this view", item.id));
+        }
+        if node == target || tx.doc().ancestors(target).any(|a| a == node) {
+            return refuse(format!(
+                "{} cannot go inside itself",
+                display_name(tx.m, node)
+            ));
+        }
+        nodes.push(node);
+    }
+    let moving: BTreeSet<NodeId> = nodes.iter().copied().collect();
+    for &node in &nodes {
+        if tx.doc().ancestors(node).any(|a| moving.contains(&a)) {
+            return refuse(format!(
+                "{} moves with what holds it",
+                display_name(tx.m, node)
+            ));
+        }
+    }
+    let added: Vec<NodeId> = nodes
+        .iter()
+        .copied()
+        .filter(|&n| tx.m.object(n).is_some_and(|o| o.parent != target))
+        .collect();
+    let nested = nested_plan(tx, target, &added, relationships)?;
+    let old_parents: BTreeSet<NodeId> = added
+        .iter()
+        .filter_map(|&n| tx.m.object(n).map(|o| o.parent))
+        .collect();
+    // Each new child goes last among the children: before the same element every time.
+    let doc = tx.doc();
+    let before =
+        schema::class_of(doc, target).and_then(|c| schema::child_before(doc, target, c, "child"));
+    for (item, &node) in items.iter().zip(&nodes) {
+        let (mut x, mut y) = (item.x, item.y);
+        if added.contains(&node) {
+            if target != view {
+                (x, y) = (x.max(0), y.max(0));
+            }
+            tx.relocate(node, target, before)?;
+        }
+        put_bounds(tx, node, [Some(x), Some(y), None, None])?;
+    }
+    for (source, target, rel) in nested.connections {
+        create::add_connection(tx, source, target, rel)?;
+    }
+    for (rt, source, target) in nested.relationships {
+        let (sc, tc) = (
+            tx.m.shown_element(source).expect("an element's box"),
+            tx.m.shown_element(target).expect("an element's box"),
+        );
+        let rel = create::new_relationship(tx, rt, sc, tc, None)?;
+        create::add_connection(tx, source, target, rel)?;
+    }
+    let what = match nodes.as_slice() {
+        [one] => label_name(tx.m, *one, false),
+        many => plural(many.len(), "object", "objects"),
+    };
+    let label = if target != view {
+        format!("Move {what} into {}", label_name(tx.m, target, false))
+    } else if let (1, Some(&from)) = (old_parents.len(), old_parents.first()) {
+        format!("Move {what} out of {}", label_name(tx.m, from, false))
+    } else {
+        format!("Move {what}")
+    };
+    tx.label(label);
+    Ok(())
+}
+
+/// What putting objects inside `parent` adds: connections for existing relationships, then new
+/// relationships with their connections, each as `(source object, target object, ...)`.
+struct NestedPlan {
+    connections: Vec<(NodeId, NodeId, NodeId)>,
+    relationships: Vec<(&'static RelationshipType, NodeId, NodeId)>,
+}
+
+/// Plans [`reparent`]'s nested relationships and connections before anything moves, as Archi
+/// builds its sub-commands first. The chosen relationships must be among those
+/// [`crate::model::Model::nested_types`] offers, at most one for each new child.
+fn nested_plan(
+    tx: &Tx,
+    parent: NodeId,
+    added: &[NodeId],
+    chosen: &[NestedRelationship],
+) -> Result<NestedPlan, CommandError> {
+    let m = &*tx.m;
+    let mut relationships = Vec::with_capacity(chosen.len());
+    let mut seen = BTreeSet::new();
+    for choice in chosen {
+        let child = node_of(m, &choice.child)?;
+        if !added.contains(&child) {
+            return refuse(format!(
+                "{} is not being put inside {}",
+                display_name(m, child),
+                display_name(m, parent)
+            ));
+        }
+        if !seen.insert(child) {
+            return refuse(format!(
+                "choose one relationship for {}",
+                display_name(m, child)
+            ));
+        }
+        let Some(rt) = m
+            .nested_types(parent, child)
+            .into_iter()
+            .find(|t| t.name == choice.relationship_type)
+        else {
+            return refuse(format!(
+                "a {} relationship is not offered from {} to {}",
+                choice.relationship_type,
+                display_name(m, parent),
+                display_name(m, child)
+            ));
+        };
+        let (s, t) = if nesting::child_first(rt) {
+            (child, parent)
+        } else {
+            (parent, child)
+        };
+        relationships.push((rt, s, t));
+    }
+    Ok(NestedPlan {
+        connections: m.nested_connections(parent, added),
+        relationships,
+    })
 }
 
 /// Chooses the figure of diagram objects, as Archi's Figure Type section does: 0 is the box

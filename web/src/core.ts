@@ -1,7 +1,7 @@
 // The only caller of the wasm core. Call `initCore` once before anything else here.
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
-  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, Outcome,
+  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
   Report, RouteUpdate, SearchHit, TreeItem, ViewData,
 } from './model';
 
@@ -54,6 +54,9 @@ export interface OpenModel {
   connectOptions(view: string, part: string): ConnectOptions | null;
   /** Relationship types allowed between two concepts (or the concepts two diagram parts show). */
   relationshipsBetween(a: string, b: string): Masks | null;
+  /** The nested relationships Archi offers when diagram objects are put inside the element box
+   *  `parent`: only the children offered one. */
+  nestedChoices(parent: string, children: string[]): NestedChoice[];
   /** Runs a command. Throws an `Error` worded for the user when it is refused (nothing changed). */
   execute(command: Command): Outcome;
   /** Null when there is nothing to undo or redo. */
@@ -155,6 +158,7 @@ export function openModel(bytes: Uint8Array): OpenModel {
     },
     connectOptions: (view, part) => JSON.parse(session.connectOptions(view, part)),
     relationshipsBetween: (a, b) => JSON.parse(session.relationshipsBetween(a, b)),
+    nestedChoices: (parent, children) => JSON.parse(session.nestedChoices(parent, JSON.stringify(children))),
     execute: (command) => applied(JSON.parse(session.execute(JSON.stringify(command), Date.now())))!,
     undo: () => applied(JSON.parse(session.undo())),
     redo: () => applied(JSON.parse(session.redo())),

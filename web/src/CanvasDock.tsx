@@ -3,7 +3,7 @@
 // runs an action from the registry, so it does what the same key or palette entry does.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { action, hintOf, isEnabled, type ActionContext } from './actions';
-import { GlyphTile } from './ElementPicker';
+import { GlyphTile, useDismissOutside } from './ElementPicker';
 import { Chevron, ConnectIcon, GroupIcon, NoteIcon } from './icons';
 import type { Metamodel } from './model';
 import { useRecentTypes } from './recentTypes';
@@ -35,12 +35,8 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
   useEffect(() => {
     if (!open) return;
     more.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const outside = (e: PointerEvent) => {
-      if (!(e.target instanceof Node) || !more.current?.contains(e.target)) setOpen(false);
-    };
-    addEventListener('pointerdown', outside, true);
-    return () => removeEventListener('pointerdown', outside, true);
   }, [open]);
+  useDismissOutside(more, () => setOpen(false), open);
 
   const close = () => {
     setOpen(false);

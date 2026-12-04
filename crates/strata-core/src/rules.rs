@@ -117,7 +117,7 @@ fn capitalized(s: &str) -> String {
         .unwrap_or_default()
 }
 
-fn is_junction(m: &Model, node: NodeId) -> bool {
+pub(crate) fn is_junction(m: &Model, node: NodeId) -> bool {
     m.element(node).is_some_and(|e| e.ty.name == "Junction")
 }
 

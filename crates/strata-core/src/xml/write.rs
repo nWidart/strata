@@ -407,7 +407,7 @@ impl Document {
 
     /// The indentation of a node: the whitespace after the last newline of the blank text
     /// node just before it.
-    fn indent_of(&self, id: NodeId) -> Option<&str> {
+    pub(crate) fn indent_of(&self, id: NodeId) -> Option<&str> {
         let parent = self.parent(id)?;
         let i = self.index_of(parent, id)?;
         let prev = *self.children(parent).get(i.checked_sub(1)?)?;
@@ -705,6 +705,45 @@ impl Document {
                     child,
                     shape: None,
                 });
+            }
+        }
+        Ok(edits)
+    }
+
+    /// Plans re-indenting the lines inside an element that was moved from a line indented with
+    /// `from` to where it is now, so its children sit one level deeper than it, as a fresh save
+    /// would put them. Only whitespace between elements changes; text content (such as a
+    /// multi-line `documentation`) is kept as it is.
+    pub fn plan_reindent(&mut self, node: NodeId, from: &str) -> Result<Vec<Edit>, EditError> {
+        let to = self.indent_of(node).unwrap_or("").to_string();
+        if to == from {
+            return Ok(Vec::new());
+        }
+        let mut edits = Vec::new();
+        let texts: Vec<NodeId> = std::iter::once(node)
+            .chain(self.descendants(node))
+            .filter(|&e| self.children(e).iter().any(|&c| self.is_element(c)))
+            .flat_map(|e| self.children(e).iter().copied())
+            .filter(|&n| self.kind(n) == NodeKind::Text && is_blank(self.raw(n)))
+            .collect();
+        for text in texts {
+            let raw = self.raw(text);
+            let mut out = String::with_capacity(raw.len());
+            for (i, line) in raw.split('\n').enumerate() {
+                if i > 0 {
+                    out.push('\n');
+                }
+                match line.strip_prefix(from) {
+                    Some(rest) if i > 0 => {
+                        out.push_str(&to);
+                        out.push_str(rest);
+                    }
+                    _ => out.push_str(line),
+                }
+            }
+            if out != raw {
+                let span = self.push_added(&out)?;
+                edits.push(Edit::SetText { node: text, span });
             }
         }
         Ok(edits)

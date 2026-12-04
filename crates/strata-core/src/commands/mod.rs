@@ -47,6 +47,18 @@ pub enum Command {
         #[serde(default)]
         nudge: bool,
     },
+    /// Move diagram objects into `parent` (an element's box or a group; the view itself when
+    /// left out) at `x`, `y` relative to it, as Archi's drop on a container does. An object
+    /// already there just moves. `relationships` are the nested relationships chosen for
+    /// children put inside an element (see [`crate::nesting`]); connections for relationships
+    /// already joining the parent and a new child are added, in the same undo step.
+    Reparent {
+        view: String,
+        parent: Option<String>,
+        items: Vec<Placement>,
+        #[serde(default)]
+        relationships: Vec<NestedRelationship>,
+    },
     /// Show diagram objects in box form (`figure` 0) or as Archi's alternate figure (1). Only
     /// objects showing an ArchiMate element other than a Junction have an alternate figure.
     SetFigure {
@@ -173,6 +185,23 @@ pub struct BoundsChange {
     pub height: Option<i32>,
 }
 
+/// Where an object goes, relative to its new parent.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Placement {
+    pub id: String,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// A nested relationship to create for a child put inside an element: `relationship_type`
+/// from the parent to the child (a Specialization goes from the child to the parent).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NestedRelationship {
+    pub child: String,
+    pub relationship_type: String,
+}
+
 /// Why a command was refused; worded for the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandError(pub String);
@@ -239,6 +268,12 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
     let mut tx = Tx::new(m, ids);
     let result = match command {
         Command::SetBounds { items, nudge } => views::set_bounds(&mut tx, items, *nudge),
+        Command::Reparent {
+            view,
+            parent,
+            items,
+            relationships,
+        } => views::reparent(&mut tx, view, parent.as_deref(), items, relationships),
         Command::SetFigure { ids, figure } => views::set_figure(&mut tx, ids, *figure),
         Command::CreateBendpoint { id, index, x, y } => {
             views::create_bendpoint(&mut tx, id, *index, *x, *y)
@@ -487,6 +522,20 @@ impl<'a> Tx<'a> {
     /// Detaches an element with the whitespace that put it on its own line.
     pub(crate) fn detach(&mut self, node: NodeId) -> Result<(), CommandError> {
         self.run(move |d| d.plan_detach(node))
+    }
+
+    /// Moves an element, with everything in it, under `parent` before `before` (default: last),
+    /// re-indenting its lines for their new depth.
+    pub(crate) fn relocate(
+        &mut self,
+        node: NodeId,
+        parent: NodeId,
+        before: Option<NodeId>,
+    ) -> Result<(), CommandError> {
+        let from = self.doc().indent_of(node).unwrap_or("").to_string();
+        self.detach(node)?;
+        self.attach(parent, before, node)?;
+        self.run(move |d| d.plan_reindent(node, &from))
     }
 }
 

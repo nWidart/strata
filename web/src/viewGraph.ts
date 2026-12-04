@@ -35,6 +35,23 @@ function nodeType(n: ViewNode, t: ElementType | undefined): DiagramNodeType {
   return t ? 'element' : 'other';
 }
 
+/** The objects that can hold others (`holdsOthers`, from the core), in file order, leaving
+ *  out `skip` (what is being dragged, with everything in it). */
+export function holders(view: ViewData, skip: ReadonlySet<string> = new Set()): ViewNode[] {
+  return view.nodes.filter((n) => n.holdsOthers && !skip.has(n.id));
+}
+
+/** Of `holders`, the one a drop at `p` (view coordinates) goes into: the topmost containing
+ *  `p`, the last in the file's pre-order (a child, or a later sibling, is drawn over); null for
+ *  the view itself. */
+export function topmostAt(holders: readonly ViewNode[], p: Point): ViewNode | null {
+  for (let i = holders.length - 1; i >= 0; i--) {
+    const a = holders[i].absolute;
+    if (p.x >= a.x && p.y >= a.y && p.x <= a.x + a.width && p.y <= a.y + a.height) return holders[i];
+  }
+  return null;
+}
+
 /** Draw2d's PointList.getMidpoint: the middle point, or the middle of the middle segment. */
 export function midpoint(points: Point[]): Point {
   const n = points.length;

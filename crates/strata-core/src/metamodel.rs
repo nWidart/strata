@@ -121,6 +121,9 @@ pub struct ElementType {
     /// Has a second figure besides the box with its icon (a diagram object's `type="1"`):
     /// every element but Junction (`IArchimateElementUIProvider.hasAlternateFigure`).
     pub alternate_figure: bool,
+    /// Its box can hold other objects: every element but Junction, which Archi draws as a leaf
+    /// (`JunctionUIProvider` makes a `LeafEditPart`; `ArchimateElementEditPart` takes children).
+    pub container: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -148,6 +151,7 @@ const fn el(name: &'static str, label: &'static str, layer: Layer, aspect: Aspec
         aspect,
         folder,
         alternate_figure: !matches!(aspect, Aspect::Connector),
+        container: !matches!(aspect, Aspect::Connector),
     }
 }
 
@@ -502,6 +506,7 @@ mod tests {
                 "aspect": "activeStructure",
                 "folder": "business",
                 "alternateFigure": true,
+                "container": true,
             })
         );
         let junction = json["elements"]
@@ -511,6 +516,7 @@ mod tests {
             .find(|e| e["name"] == "Junction")
             .unwrap();
         assert_eq!(junction["alternateFigure"], false);
+        assert_eq!(junction["container"], false);
         assert_eq!(json["layers"][6]["id"], "implementation");
     }
 }
