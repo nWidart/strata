@@ -13,7 +13,7 @@
 use serde::Serialize;
 
 use crate::archive::{self, Archive, ArchiveImage, DosTime};
-use crate::commands::{self, Command, CommandError, Created, Delta};
+use crate::commands::{self, Command, CommandError, Created, Delta, NewProfile};
 use crate::history::{History, HistoryState};
 use crate::ids::IdGen;
 use crate::model::{LoadError, Model};
@@ -46,6 +46,15 @@ pub struct Editor {
     archive: Option<Archive>,
     /// Images added in this session or read from an `images` folder: (path, bytes).
     added: Vec<(String, Vec<u8>)>,
+}
+
+/// What [`Editor::import_profiles`] did (`ImportResult` in `web/src/model.ts`): the command's
+/// outcome (none when nothing was new), and the names added and skipped as already present.
+#[derive(Debug, Clone, Serialize)]
+pub struct Imported {
+    pub outcome: Option<Outcome>,
+    pub added: Vec<String>,
+    pub skipped: Vec<String>,
 }
 
 /// Why an image was not added.
@@ -99,15 +108,7 @@ impl Editor {
     pub fn execute(&mut self, command: &Command, now: f64) -> Result<Outcome, CommandError> {
         // A specialization's image must be one the model holds, or the file would refer to an
         // image it does not have.
-        if let Command::CreateProfile {
-            image: Some(path), ..
-        }
-        | Command::SetProfileImage {
-            image: Some(path), ..
-        } = command
-            && !path.is_empty()
-            && !self.has_image(path)
-        {
+        if let Some(path) = command_images(command).find(|p| !p.is_empty() && !self.has_image(p)) {
             return Err(CommandError(format!("the model holds no image {path}")));
         }
         let change = commands::execute(&mut self.model, &mut self.ids, command)?;
@@ -330,6 +331,69 @@ impl Editor {
         true
     }
 
+    /// Imports the specializations `picks` (by name and type) from another model's bytes (a
+    /// pack or any model), as [`Command::ImportProfiles`]: those this model has by name and
+    /// type are skipped; the others are added with their images, copied and stored once
+    /// (bytes this model holds already give that image). A pick may name an image this session
+    /// holds instead (a user's icon). Nothing changes when every pick is skipped.
+    pub fn import_profiles(
+        &mut self,
+        source: Vec<u8>,
+        picks: &[NewProfile],
+    ) -> Result<Imported, CommandError> {
+        let from = Editor::load(source).map_err(|e| CommandError(e.to_string()))?;
+        let mut new: Vec<NewProfile> = Vec::new();
+        let mut skipped = Vec::new();
+        for pick in picks {
+            let Some(p) = from.model.profile_by_name(&pick.name, &pick.concept_type) else {
+                return Err(CommandError(format!(
+                    "the model has no specialization “{}”",
+                    pick.name
+                )));
+            };
+            let name = from.model.name_of(p);
+            let same = |n: &NewProfile| {
+                n.concept_type == pick.concept_type && n.name.to_lowercase() == name.to_lowercase()
+            };
+            if self
+                .model
+                .profile_by_name(&name, &pick.concept_type)
+                .is_some()
+                || new.iter().any(same)
+            {
+                skipped.push(name);
+                continue;
+            }
+            let image = match &pick.image {
+                Some(own) => Some(own.clone()),
+                None => from
+                    .model
+                    .doc()
+                    .attr(p, "imagePath")
+                    .and_then(|path| from.image(&path))
+                    .map(|bytes| self.add_image(bytes, None))
+                    .transpose()
+                    .map_err(|e| CommandError(e.to_string()))?,
+            };
+            new.push(NewProfile {
+                name,
+                concept_type: pick.concept_type.clone(),
+                image,
+            });
+        }
+        let added = new.iter().map(|p| p.name.clone()).collect();
+        let outcome = if new.is_empty() {
+            None
+        } else {
+            Some(self.execute(&Command::ImportProfiles { profiles: new }, 0.0)?)
+        };
+        Ok(Imported {
+            outcome,
+            added,
+            skipped,
+        })
+    }
+
     /// What was saved is now what is on disk: the model is clean.
     pub fn mark_saved(&mut self) -> HistoryState {
         self.history.mark_saved();
@@ -338,6 +402,27 @@ impl Editor {
 
     pub fn history(&self) -> HistoryState {
         self.history.state()
+    }
+}
+
+/// The images a command refers to, which the model must hold.
+fn command_images(command: &Command) -> Box<dyn Iterator<Item = &str> + '_> {
+    match command {
+        Command::CreateProfile { image, .. } | Command::SetProfileImage { image, .. } => {
+            Box::new(image.as_deref().into_iter())
+        }
+        Command::ImportProfiles { profiles } => {
+            Box::new(profiles.iter().filter_map(|p| p.image.as_deref()))
+        }
+        Command::CreateElement { preset, .. } => {
+            Box::new(preset.iter().filter_map(|p| p.image.as_deref()))
+        }
+        Command::Connect { new_end, .. } => Box::new(
+            new_end
+                .iter()
+                .filter_map(|e| e.preset.as_ref()?.image.as_deref()),
+        ),
+        _ => Box::new(std::iter::empty()),
     }
 }
 

@@ -34,9 +34,9 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 pub use align::Alignment;
-pub use create::{NewEnd, Place};
+pub use create::{NewEnd, Place, Preset, PropertyDefault};
 pub use paste::{Point, Snapshot};
-pub use profiles::Repair;
+pub use profiles::{NewProfile, Repair};
 pub use reconnect::End;
 pub use views::StyleEdit;
 
@@ -195,15 +195,19 @@ pub enum Command {
     DeleteFromModel {
         ids: Vec<String>,
     },
-    /// Create an element of `element_type` in its default folder (named after its type unless
-    /// `name` is given), and show it in a view when `place` is given. With `profile`, it has
-    /// that specialization (of its type), in the same undo step.
+    /// Create an element of `element_type` in its default folder (named after its
+    /// specialization, else its type, unless `name` is given), and show it in a view when
+    /// `place` is given. With `profile`, it has that specialization (of its type); with
+    /// `preset`, a pack's kind: its specialization, added on first use, and its defaults. All
+    /// in one undo step.
     CreateElement {
         element_type: String,
         name: Option<String>,
         place: Option<Place>,
         #[serde(default)]
         profile: Option<String>,
+        #[serde(default)]
+        preset: Option<Preset>,
     },
     /// Show an existing concept in a view: an element as a new object (with connections for its
     /// relationships to elements already in the view, as Archi's drop does unless
@@ -249,6 +253,12 @@ pub enum Command {
         image: Option<String>,
         #[serde(default)]
         assign: Option<String>,
+    },
+    /// Import specializations (from a pack or another model), merged by name and type: those
+    /// the model has are kept untouched, the others appended with new ids and the images the
+    /// session holds for them. Refused when none is new. See [`crate::Editor::import_profiles`].
+    ImportProfiles {
+        profiles: Vec<NewProfile>,
     },
     /// Rename a specialization; refused when the name is blank or taken for its type.
     RenameProfile {
@@ -436,12 +446,14 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             name,
             place,
             profile,
+            preset,
         } => create::create_element(
             &mut tx,
             element_type,
             name.as_deref(),
             place.as_ref(),
             profile.as_deref(),
+            preset.as_ref(),
         ),
         Command::AddToView {
             concept,
@@ -482,6 +494,7 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             image.as_deref(),
             assign.as_deref(),
         ),
+        Command::ImportProfiles { profiles: list } => profiles::import(&mut tx, list),
         Command::RenameProfile { id, name } => profiles::rename(&mut tx, id, name),
         Command::SetProfileImage { id, image } => {
             profiles::set_image(&mut tx, id, image.as_deref())

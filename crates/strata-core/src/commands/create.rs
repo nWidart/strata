@@ -21,9 +21,9 @@
 //!   children in file order with groups filled, so a group drawn over elements hides them until
 //!   the user sends it backward; strata does that step for them.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use super::profiles::{assign, profile_for_new};
+use super::profiles::{NewProfile, assign, find_or_add, profile_for_new};
 use super::{CommandError, Tx, display_name, label_name, node_of, refuse};
 use crate::metamodel::{self, ElementType, FolderType, RelationshipType, element_type};
 use crate::model::{ObjectKind, RefKind, ViewKind};
@@ -55,11 +55,43 @@ pub struct NewEnd {
     /// The new element's specialization.
     #[serde(default)]
     pub profile: Option<String>,
+    /// Or a pack's kind (see [`Preset`]).
+    #[serde(default)]
+    pub preset: Option<Preset>,
     pub parent: Option<String>,
     pub x: i32,
     pub y: i32,
     pub width: Option<i32>,
     pub height: Option<i32>,
+}
+
+/// A pack's kind for a new element (PLAN.md §7, Presets): the specialization it gets, the
+/// model's of that name and type or, on first use, a new one with `image`, and defaults written
+/// onto it as plain data Archi reads: properties on the element, a fill colour and a label
+/// expression on its diagram object.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preset {
+    /// The specialization's name; its type is the new element's.
+    pub profile: String,
+    /// Its image (one the session holds), used only when the specialization is added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub properties: Vec<PropertyDefault>,
+    /// `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_expression: Option<String>,
+}
+
+/// A property a [`Preset`] gives a new element.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PropertyDefault {
+    pub key: String,
+    #[serde(default)]
+    pub value: String,
 }
 
 /// Archi's default size for a new object showing an element of this type.
@@ -226,17 +258,32 @@ pub(super) fn insert_concept(
     Ok(node)
 }
 
-/// Creates an element of `ty` in its default folder, named `name` (else after its type), with
-/// the specialization `profile`.
+/// Creates an element of `ty` in its default folder with the specialization `profile` or the
+/// [`Preset`]'s (added on first use) and the preset's properties. It is named `name`, else
+/// after its specialization, else after its type, as Archi's `ArchimateDiagramModelFactory`
+/// names it.
 fn new_element(
     tx: &mut Tx,
     ty: &ElementType,
     name: Option<&str>,
     profile: Option<&str>,
+    preset: Option<&Preset>,
 ) -> Result<NodeId, CommandError> {
-    let profile = profile_for_new(tx, profile)?;
+    let profile = match (profile, preset) {
+        (Some(_), Some(_)) => return refuse("a new element has one specialization"),
+        (_, Some(p)) => {
+            let wanted = NewProfile {
+                name: p.profile.clone(),
+                concept_type: ty.name.to_string(),
+                image: p.image.clone(),
+            };
+            Some(find_or_add(tx, &wanted)?.0)
+        }
+        (p, None) => profile_for_new(tx, p)?,
+    };
     let folder = folder(tx, ty.folder)?;
-    let name = one_line(name.unwrap_or(ty.label));
+    let profile_name = profile.map(|p| tx.m.name_of(p));
+    let name = one_line(name.or(profile_name.as_deref()).unwrap_or(ty.label));
     let id = tx.new_id();
     let mut xml = format!("<element xsi:type=\"archimate:{}\"", ty.name);
     if !name.is_empty() {
@@ -248,7 +295,23 @@ fn new_element(
     if let Some(p) = profile {
         assign(tx, element, p)?;
     }
+    for d in preset.map_or(&[][..], |p| &p.properties) {
+        super::properties::add(tx, &id, None, &d.key, &d.value)?;
+    }
     Ok(element)
+}
+
+/// Gives a new diagram object its [`Preset`]'s fill colour and label expression.
+fn style_object(tx: &mut Tx, object: NodeId, preset: Option<&Preset>) -> Result<(), CommandError> {
+    let Some(p) = preset else { return Ok(()) };
+    let ids = [tx.m.id(object).unwrap_or_default().into_owned()];
+    if let Some(fill) = &p.fill_color {
+        super::views::set_style(tx, &ids, &super::StyleEdit::FillColor(Some(fill.clone())))?;
+    }
+    if let Some(expression) = p.label_expression.as_deref().filter(|e| !e.is_empty()) {
+        super::views::set_label_expression(tx, &ids, Some(expression))?;
+    }
+    Ok(())
 }
 
 /// Shows an element in a view: a new diagram object at `(x, y)` in `container`.
@@ -328,6 +391,7 @@ pub fn create_element(
     name: Option<&str>,
     place: Option<&Place>,
     profile: Option<&str>,
+    preset: Option<&Preset>,
 ) -> Result<(), CommandError> {
     let Some(ty) = metamodel::element_type(element_type) else {
         return refuse(format!("{element_type} is not an ArchiMate element type"));
@@ -339,9 +403,10 @@ pub fn create_element(
         }
         None => None,
     };
-    let element = new_element(tx, ty, name, profile)?;
+    let element = new_element(tx, ty, name, profile, preset)?;
     if let (Some(c), Some(p)) = (target, place) {
-        show_element(tx, c, element, (p.x, p.y), (p.width, p.height))?;
+        let object = show_element(tx, c, element, (p.x, p.y), (p.width, p.height))?;
+        style_object(tx, object, preset)?;
     }
     let name = tx.m.name_of(element);
     tx.label(if name.is_empty() || name == ty.label {
@@ -480,7 +545,16 @@ fn place_new_end(
             let Some(ty) = element_type(ty) else {
                 return refuse(format!("{ty} is not an ArchiMate element type"));
             };
-            new_element(tx, ty, end.name.as_deref(), end.profile.as_deref())?
+            let element = new_element(
+                tx,
+                ty,
+                end.name.as_deref(),
+                end.profile.as_deref(),
+                end.preset.as_ref(),
+            )?;
+            let object = show_element(tx, c, element, (end.x, end.y), (end.width, end.height))?;
+            style_object(tx, object, end.preset.as_ref())?;
+            return Ok((object, element));
         }
         (None, None) => return refuse("the new end needs an element type or a concept"),
     };

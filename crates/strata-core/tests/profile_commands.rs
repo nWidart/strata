@@ -351,6 +351,7 @@ fn creating_with_a_profile_is_one_step() {
             name: Some(s("Orders")),
             place: Some(place),
             profile: Some(s("p-func")),
+            preset: None,
         },
     );
     let id = &o.created.concepts[0];
@@ -390,6 +391,7 @@ fn creating_with_a_profile_is_one_step() {
                 y: 200,
                 width: None,
                 height: None,
+                preset: None,
             }),
             relationship_type: s("FlowRelationship"),
             name: None,
@@ -407,6 +409,7 @@ fn creating_with_a_profile_is_one_step() {
                 name: None,
                 place: None,
                 profile: Some(s("p-func")),
+                preset: None,
             }
         )
         .contains("not of Device")

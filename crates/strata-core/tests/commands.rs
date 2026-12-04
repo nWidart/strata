@@ -1848,6 +1848,7 @@ fn a_specialization_goes_from_the_child_to_the_parent() {
                 width: None,
                 height: None,
             }),
+            preset: None,
         },
     );
     let m = e.model();

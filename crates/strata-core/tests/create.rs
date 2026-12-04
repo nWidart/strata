@@ -52,6 +52,7 @@ fn create(ty: &str, name: Option<&str>, at: Option<Place>) -> Command {
         element_type: ty.into(),
         name: name.map(str::to_string),
         place: at,
+        preset: None,
     }
 }
 
@@ -582,6 +583,7 @@ fn invalid_relationships_are_refused_with_the_reason() {
                     y: 0,
                     width: None,
                     height: None,
+                    preset: None,
                 }),
                 relationship_type: "AssignmentRelationship".into(),
                 name: None,
@@ -646,6 +648,7 @@ fn connecting_to_a_new_element_is_one_undo_step() {
                 y: 360,
                 width: None,
                 height: None,
+                preset: None,
             }),
             relationship_type: "RealizationRelationship".into(),
             name: None,
@@ -692,6 +695,7 @@ fn connecting_to_a_new_element_is_one_undo_step() {
                 y: 500,
                 width: None,
                 height: None,
+                preset: None,
             }),
             relationship_type: "AssociationRelationship".into(),
             name: Some("knows".into()),
