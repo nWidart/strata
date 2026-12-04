@@ -1,44 +1,44 @@
-//! strata desktop: the web app in a native window, editing one `.archimate` file on disk.
+//! strata desktop: the web app in native windows, each editing one `.archimate` file on disk.
 //!
-//! The web app owns the model and decides what to open, save or discard (it asks the user). This
+//! Each window's web app owns its model and decides what to open, save or discard (it asks the user). This
 //! side owns the files: reading them as bytes and saving the bytes the web app hands over exactly
 //! (line endings untouched), atomically, so a failed save never leaves a half-written model; it
 //! watches the open file for changes by other programs (our own saves are not reported), keeps the
 //! recent files list, the menus and the window title (with a dot for unsaved changes), and holds
 //! back closing the window or quitting while there are unsaved changes, letting the web app ask.
+//! Several models open in several windows; see [`windows`] for which window a model opens in.
 
 mod document;
 mod json_file;
 mod recent;
 mod save;
 mod watch;
+mod windows;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{Menu, MenuItem, MenuItemBuilder, PredefinedMenuItem, Submenu, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
+};
 
 use document::Document;
 use recent::Recent;
 use watch::FileWatch;
+use windows::{Route, Windows};
 
-const WINDOW: &str = "main";
+/// The window the app starts with (`tauri.conf.json`); later ones are `window-<n>`.
+const MAIN: &str = "main";
 const RECENT_MENU: &str = "recent";
 
 #[derive(Default)]
 struct Shared {
-    doc: Document,
-    watch: Option<FileWatch>,
+    windows: Windows,
     recent: Recent,
     recent_file: PathBuf,
-    /// The web app has started and listens for events.
-    started: bool,
-    /// File to open once the web app has started (command line, or opened from the OS).
-    pending: Option<PathBuf>,
-    /// The web app has asked about unsaved changes: close or quit without asking again.
-    force_close: bool,
 }
 
 type AppState = Mutex<Shared>;
@@ -50,15 +50,26 @@ fn lock<R: Runtime>(app: &AppHandle<R>) -> std::sync::MutexGuard<'_, Shared> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
-/// Called by the web app once it listens for events. Returns the file to open first: one given
-/// on the command line or by the OS, or, when the page was reloaded, the file that was shown.
+/// Called by a window's web app once it listens for events. Returns the file to open first: one
+/// given on the command line, by the OS or for a new window, or, when the page was reloaded, the
+/// file that was shown.
 #[tauri::command]
-fn startup(app: AppHandle) -> Option<PathBuf> {
+fn startup(app: AppHandle, window: WebviewWindow) -> Option<PathBuf> {
     let mut s = lock(&app);
-    s.started = true;
-    s.pending
+    let w = s.windows.get(window.label())?;
+    w.started = true;
+    w.pending
         .take()
-        .or_else(|| s.doc.path().map(Path::to_path_buf))
+        .or_else(|| w.doc.path().map(Path::to_path_buf))
+}
+
+/// Asks to open `path` from a window (its Open dialog, a recent file, a drop): true when that
+/// window should read and show it; otherwise the window already showing it comes to the front,
+/// or a new window opens it. Async: a window is built off the main thread (a synchronous
+/// command building one deadlocks on Windows).
+#[tauri::command]
+async fn request_open(app: AppHandle, window: WebviewWindow, path: PathBuf) -> bool {
+    route(&app, &path, Some(window.label())) == Route::Here
 }
 
 /// The file's bytes, as a raw response (not JSON): a 20 MB model crosses as 20 MB.
@@ -83,18 +94,25 @@ fn recent_files(app: AppHandle) -> Vec<PathBuf> {
     lock(&app).recent.paths().to_vec()
 }
 
-/// The web app now shows this file (`None`: the start screen): watch it, list it in the recent
-/// files and name the window after it.
+/// The window's web app now shows a model (`open`), from this file (`None`: one without a file,
+/// such as the sample), or the start screen: watch the file, list it in the recent files and name
+/// the window after it.
 #[tauri::command]
-fn show_file(app: AppHandle, path: Option<PathBuf>) {
+fn show_file(app: AppHandle, window: WebviewWindow, path: Option<PathBuf>, open: bool) {
+    let label = window.label();
     let mut s = lock(&app);
-    s.doc.show(path.as_deref());
-    s.watch = path.as_deref().and_then(|p| start_watch(&app, p));
+    let watch = path.as_deref().and_then(|p| start_watch(&app, label, p));
+    let Some(w) = s.windows.get(label) else {
+        return;
+    };
+    w.doc.show(path.as_deref());
+    w.watch = watch;
+    w.open = open;
+    set_title_of(&window, &w.doc);
     if let Some(p) = &path {
         s.recent.add(p);
         save_recent(&app, &s);
     }
-    set_title_of(&app, &s.doc);
 }
 
 /// Saves the model: the body is the file's bytes (raw, not JSON: a 20 MB model crosses as 20 MB)
@@ -105,7 +123,11 @@ fn show_file(app: AppHandle, path: Option<PathBuf>) {
 /// we wrote and does not report our own save as a change by another program. Async, so a large
 /// write runs off the main thread.
 #[tauri::command]
-async fn save_file(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+async fn save_file(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<(), String> {
     let path = request
         .headers()
         .get("path")
@@ -119,17 +141,22 @@ async fn save_file(app: AppHandle, request: Request<'_>) -> Result<(), String> {
             path.display()
         ));
     };
+    let label = window.label();
     let mut s = lock(&app);
-    let moved = s.doc.path() != Some(path.as_path());
-    s.doc
+    let w = s
+        .windows
+        .get(label)
+        .ok_or("Could not save: the window has closed.")?;
+    let moved = w.doc.path() != Some(path.as_path());
+    w.doc
         .save(&path, bytes)
         .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
     if moved {
-        s.watch = start_watch(&app, &path);
+        w.watch = start_watch(&app, label, &path);
     }
+    set_title_of(&window, &w.doc);
     s.recent.add(&path);
     save_recent(&app, &s);
-    set_title_of(&app, &s.doc);
     Ok(())
 }
 
@@ -151,62 +178,89 @@ fn percent_decode(s: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// The web app's model has (or no longer has) unsaved changes.
+/// The window's model has (or no longer has) unsaved changes.
 #[tauri::command]
-fn set_dirty(app: AppHandle, dirty: bool) {
-    let mut s = lock(&app);
-    s.doc.dirty = dirty;
-    set_title_of(&app, &s.doc);
-}
-
-/// What the web app shows, for the window title (`None`: the start screen).
-#[tauri::command]
-fn set_title(app: AppHandle, title: Option<String>) {
-    let mut s = lock(&app);
-    s.doc.name = title;
-    set_title_of(&app, &s.doc);
-}
-
-/// Closes the window without asking again (the web app has asked already).
-#[tauri::command]
-fn close_window(app: AppHandle) {
-    lock(&app).force_close = true;
-    if let Some(w) = app.get_webview_window(WINDOW) {
-        let _ = w.close();
+fn set_dirty(app: AppHandle, window: WebviewWindow, dirty: bool) {
+    if let Some(w) = lock(&app).windows.get(window.label()) {
+        w.doc.dirty = dirty;
+        set_title_of(&window, &w.doc);
     }
 }
 
-/// Quits without asking again (the web app has asked already).
+/// What the window's web app shows, for its title (`None`: the start screen).
 #[tauri::command]
-fn quit_app(app: AppHandle) {
-    lock(&app).force_close = true;
+fn set_title(app: AppHandle, window: WebviewWindow, title: Option<String>) {
+    if let Some(w) = lock(&app).windows.get(window.label()) {
+        w.doc.name = title;
+        set_title_of(&window, &w.doc);
+    }
+}
+
+/// Closes the window without asking again (its web app has asked already).
+#[tauri::command]
+fn close_window(app: AppHandle, window: WebviewWindow) {
+    force_close(&app, window.label());
+    let _ = window.close();
+}
+
+/// Quitting, this window's web app has asked about its unsaved changes: close it and go on
+/// quitting, which asks the next window with unsaved changes, if any.
+#[tauri::command]
+fn quit_app(app: AppHandle, window: WebviewWindow) {
+    force_close(&app, window.label());
+    let _ = window.destroy();
     app.exit(0);
 }
 
-/// Closing or quitting now would lose unsaved changes: hold it back and let the web app ask
-/// (Save / Don't Save / Cancel). It answers with `close_window` or `quit_app`, or nothing.
-fn ask_before_closing<R: Runtime>(app: &AppHandle<R>, action: &str) -> bool {
-    let s = lock(app);
-    let ask = s.doc.dirty && !s.force_close;
-    drop(s);
+/// The window `label`'s web app has asked about unsaved changes: close it without asking again.
+fn force_close<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if let Some(w) = lock(app).windows.get(label) {
+        w.force_close = true;
+    }
+}
+
+/// Closing the window `label` now would lose unsaved changes: hold it back and let its web app
+/// ask (Save / Don't Save / Cancel). It answers with `close_window`, or nothing.
+fn ask_before_closing<R: Runtime>(app: &AppHandle<R>, label: &str) -> bool {
+    let ask = lock(app)
+        .windows
+        .find(label)
+        .is_some_and(|w| w.doc.dirty && !w.force_close);
     if ask {
-        let _ = app.emit("close-requested", action);
+        let _ = app.emit_to(label, "close-requested", "close");
     }
     ask
 }
 
-fn start_watch<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Option<FileWatch> {
+/// Quitting now would lose unsaved changes: hold it back and let the first window with some
+/// ask. It answers with `quit_app`, which closes it and quits again, so each window is asked in
+/// turn; Cancel stops there.
+fn ask_before_quitting<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let label = lock(app).windows.next_unsaved().map(str::to_string);
+    let Some(label) = label else { return false };
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.set_focus();
+    }
+    let _ = app.emit_to(label.as_str(), "close-requested", "quit");
+    true
+}
+
+fn start_watch<R: Runtime>(app: &AppHandle<R>, label: &str, path: &Path) -> Option<FileWatch> {
     let handle = app.clone();
+    let label = label.to_string();
     let watched = path.to_owned();
     let on_change = move || {
         let mut s = lock(&handle);
-        // A change reported for a file we switched away from.
-        if s.doc.path() != Some(watched.as_path()) {
+        // A change reported for a window that has closed, or a file it switched away from.
+        let Some(w) = s.windows.get(&label) else {
+            return;
+        };
+        if w.doc.path() != Some(watched.as_path()) {
             return;
         }
-        if s.doc.disk_changed() {
+        if w.doc.disk_changed() {
             drop(s);
-            let _ = handle.emit("file-changed", &watched);
+            let _ = handle.emit_to(label.as_str(), "file-changed", &watched);
         }
     };
     // Without a watch the app still works; external changes are just not noticed.
@@ -222,9 +276,74 @@ fn save_recent<R: Runtime>(app: &AppHandle<R>, s: &Shared) {
     rebuild_recent_menu(app, &s.recent);
 }
 
-fn set_title_of<R: Runtime>(app: &AppHandle<R>, doc: &Document) {
-    if let Some(w) = app.get_webview_window(WINDOW) {
-        let _ = w.set_title(&doc.title());
+fn set_title_of<R: Runtime>(window: &WebviewWindow<R>, doc: &Document) {
+    let _ = window.set_title(&doc.title());
+}
+
+/// The focused window, which the menus act on.
+fn focused<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
+    app.webview_windows()
+        .into_values()
+        .find(|w| w.is_focused().unwrap_or(false))
+}
+
+/// Opens a new window like the first one (`tauri.conf.json`), on the start screen or opening
+/// `pending` once its web app has started, a little below and right of the focused window.
+fn open_window<R: Runtime>(app: &AppHandle<R>, pending: Option<PathBuf>) {
+    let label = lock(app).windows.add(pending);
+    let built = (|| {
+        let mut config = app.config().app.windows[0].clone();
+        config.label = label.clone();
+        config.url = WebviewUrl::default();
+        let mut builder = WebviewWindowBuilder::from_config(app, &config)?;
+        if let Some(w) = focused(app) {
+            let at = w.outer_position()?.to_logical::<f64>(w.scale_factor()?);
+            builder = builder.position(at.x + 28.0, at.y + 28.0);
+        }
+        builder.build()
+    })();
+    if let Err(e) = built {
+        eprintln!("cannot open a window: {e}");
+        lock(app).windows.remove(&label);
+    }
+}
+
+/// Decides where `path` opens when `target` asks (see [`Windows::route`]) and acts on it: brings
+/// the window showing it forward, or opens a new window with it. `Here` is left to the caller.
+fn route<R: Runtime>(app: &AppHandle<R>, path: &Path, target: Option<&str>) -> Route {
+    let route = lock(app).windows.route(path, target);
+    match &route {
+        Route::Focus(label) => {
+            if let Some(w) = app.get_webview_window(label) {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }
+        Route::New => open_window(app, Some(path.to_owned())),
+        Route::Here => {}
+    }
+    route
+}
+
+/// Opens `path` from outside a window (the Open Recent menu, the OS): in the focused window when
+/// it shows nothing yet, else as [`route`] decides.
+fn open_from_app<R: Runtime>(app: &AppHandle<R>, path: PathBuf) {
+    let Some(label) = focused(app).map(|w| w.label().to_string()) else {
+        route(app, &path, None);
+        return;
+    };
+    if route(app, &path, Some(&label)) == Route::Here {
+        let mut s = lock(app);
+        let Some(w) = s.windows.get(&label) else {
+            return;
+        };
+        if w.started {
+            drop(s);
+            let _ = app.emit_to(label.as_str(), "open-path", path);
+        } else {
+            // Opened at launch, before the web app listens: it asks with `startup`.
+            w.pending = Some(path);
+        }
     }
 }
 
@@ -301,6 +420,8 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         )?)
         .build()?;
     let window = SubmenuBuilder::new(app, "Window")
+        .item(&item("new-window", "New Window", Some("CmdOrCtrl+N"))?)
+        .separator()
         .minimize()
         .maximize()
         .build()?;
@@ -404,17 +525,26 @@ fn rebuild_recent_menu<R: Runtime>(app: &AppHandle<R>, recent: &Recent) {
     }
 }
 
+/// The focused window's web app runs menu command `id`.
+fn send_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    match focused(app) {
+        Some(w) => {
+            let _ = app.emit_to(w.label(), "menu", id);
+        }
+        None if id == "open" => open_window(app, None),
+        None => {}
+    }
+}
+
+/// A menu command, for the focused window. With none focused, Open… opens a new window.
 fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
         "open" | "save" | "save-as" | "close-model" | "undo" | "redo" | "select-all" | "delete"
-        | "palette" | "goto" | "shortcuts" | "about" => {
-            let _ = app.emit("menu", id);
-        }
-        _ if id.starts_with("action:") => {
-            let _ = app.emit("menu", id);
-        }
+        | "palette" | "goto" | "shortcuts" | "about" => send_menu(app, id),
+        _ if id.starts_with("action:") => send_menu(app, id),
+        "new-window" => open_window(app, None),
         "close" => {
-            if let Some(w) = app.get_webview_window(WINDOW) {
+            if let Some(w) = focused(app) {
                 let _ = w.close();
             }
         }
@@ -434,20 +564,9 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
             };
             let path = lock(app).recent.paths().get(i).cloned();
             if let Some(path) = path {
-                let _ = app.emit("open-path", path);
+                open_from_app(app, path);
             }
         }
-    }
-}
-
-/// A file handed over by the OS ("Open With", double-click) or the command line.
-fn open_external<R: Runtime>(app: &AppHandle<R>, path: PathBuf) {
-    let mut s = lock(app);
-    if s.started {
-        drop(s);
-        let _ = app.emit("open-path", path);
-    } else {
-        s.pending = Some(path);
     }
 }
 
@@ -466,15 +585,18 @@ pub fn run() {
         .manage(AppState::default())
         .menu(build_menu)
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && ask_before_closing(window.app_handle(), "close")
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. }
+                if ask_before_closing(window.app_handle(), window.label()) =>
             {
                 api.prevent_close();
             }
+            WindowEvent::Destroyed => lock(window.app_handle()).windows.remove(window.label()),
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             startup,
+            request_open,
             read_file,
             recent_files,
             show_file,
@@ -486,9 +608,7 @@ pub fn run() {
         ])
         .setup(|app| {
             let handle = app.handle();
-            if let Some(path) = path_argument() {
-                open_external(handle, path);
-            }
+            lock(handle).windows.insert(MAIN).pending = path_argument();
             let recent_file = app.path().app_config_dir()?.join("recent.json");
             let mut recent = Recent::load(&recent_file);
             recent.prune();
@@ -496,22 +616,21 @@ pub fn run() {
             s.recent_file = recent_file;
             s.recent = recent;
             save_recent(handle, &s);
-            set_title_of(handle, &s.doc);
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building the strata desktop app")
         .run(|app, event| {
             #[cfg(any(target_os = "macos", target_os = "ios"))]
-            if let tauri::RunEvent::Opened { urls } = &event
-                && let Some(path) = urls.iter().find_map(|u| u.to_file_path().ok())
-            {
-                open_external(app, path);
+            if let tauri::RunEvent::Opened { urls } = &event {
+                for path in urls.iter().filter_map(|u| u.to_file_path().ok()) {
+                    open_from_app(app, path);
+                }
             }
             // Quit from the menu or `app.exit`; also after the last window closed, which has
             // asked already (or had nothing to ask).
             if let RunEvent::ExitRequested { api, .. } = &event
-                && ask_before_closing(app, "quit")
+                && ask_before_quitting(app)
             {
                 api.prevent_exit();
             }

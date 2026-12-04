@@ -31,10 +31,14 @@ export interface HostEvents {
 
 export interface Host {
   kind: 'browser' | 'desktop';
-  /** Asks the user for a model file; null when cancelled. */
+  /** Asks the user for a model file; null when cancelled (desktop: or when it opens in another
+   *  window, as `request`). */
   pickFile(): Promise<OpenedFile | null>;
-  /** Reads a file by path (desktop: recent files). */
+  /** Reads a file by path (desktop: reloading the open file). */
   openPath(path: string): Promise<OpenedFile>;
+  /** Asks to open a file by path (desktop: recent files): reads it when it opens in this window;
+   *  null when another window shows it (and comes to the front) or a new window opens it. */
+  request(path: string): Promise<OpenedFile | null>;
   /** Recently opened files, newest first (desktop only). */
   recents(): Promise<string[]>;
   /** The app now shows `file` (null: the start screen). The desktop watches it, lists it in its
@@ -82,6 +86,7 @@ function createBrowserHost(): Host {
         input.click();
       }),
     openPath: () => Promise.reject(new Error('The browser cannot open files by path.')),
+    request: () => Promise.reject(new Error('The browser cannot open files by path.')),
     recents: async () => [],
     showing: () => {},
     connect: () => () => {},

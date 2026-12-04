@@ -57,7 +57,7 @@ test('no two actions share a key unless they apply in different places, and the 
   expect(items.length).toBeGreaterThan(10);
   const native: Record<string, string> = {
     open: 'file.open', save: 'file.save', 'save-as': 'file.saveAs', undo: 'edit.undo', redo: 'edit.redo', 'select-all': 'selection.all',
-    palette: 'palette.open', goto: 'goto.open', shortcuts: 'help.shortcuts', close: '', quit: '',
+    palette: 'palette.open', goto: 'goto.open', shortcuts: 'help.shortcuts', close: '', quit: '', 'new-window': '',
   };
   for (const { id, key } of items) {
     const action = id.startsWith('action:') ? id.slice(7) : native[id];

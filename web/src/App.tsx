@@ -145,9 +145,12 @@ export function App({ host }: { host: Host }) {
     host.showing(null);
   }, [host, confirmLeave]);
 
-  /** Opens another file, after asking about unsaved changes. */
-  const replace = useCallback(async (file: () => Promise<OpenedFile | null>) => {
-    if (await confirmLeave()) await open(file());
+  /** Opens another file in place of this one, after asking about unsaved changes. Nothing to
+   *  open (cancelled, or opening in another window): nothing to ask. A failure opens nothing, so
+   *  it is reported without asking. */
+  const replace = useCallback(async (file: Promise<OpenedFile | null>) => {
+    if (!(await file.then(Boolean, () => true))) return;
+    if (await confirmLeave()) await open(file);
   }, [confirmLeave, open]);
 
   /** Undo and redo from the native menu: in a text field they are the field's own. */
@@ -166,7 +169,7 @@ export function App({ host }: { host: Host }) {
   const events = useRef<HostEvents | null>(null);
   useEffect(() => {
     const e: HostEvents = {
-      open: (f) => void replace(() => Promise.resolve(f)),
+      open: (f) => void replace(Promise.resolve(f)),
       changedOnDisk: (path) => { if (docRef.current?.file.path === path) setChangedOnDisk(path); },
       command: (id) => {
         if (id === 'close-model') void closeModel();
@@ -195,8 +198,8 @@ export function App({ host }: { host: Host }) {
   }, [host, replace, closeModel, save, confirmLeave, textOrModel, runFirst, showToast]);
 
   const base = useMemo(() => ({
-    openFile: () => void replace(() => host.pickFile()),
-    openSample: () => void replace(sampleFile),
+    openFile: () => void replace(host.pickFile()),
+    openSample: () => void replace(sampleFile()),
     closeModel: () => void closeModel(),
     openPalette: () => setPalette(true),
     openShortcuts: () => { setPalette(false); setPanel('shortcuts'); },
