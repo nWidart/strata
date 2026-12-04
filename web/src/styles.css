@@ -1239,6 +1239,30 @@ dialog.about { width: min(400px, calc(100vw - 32px)); }
 .about-version { font-size: 12.5px; font-variant-numeric: tabular-nums; margin-bottom: 6px !important; }
 .about-fine { margin-top: 10px !important; font-size: 11.5px; color: var(--text-tertiary) !important; }
 dialog.about .confirm-actions { justify-content: center; }
+.about-notices { margin-top: 6px; max-width: 100%; text-align: left; font-size: 11.5px; color: var(--text-tertiary); }
+.about-notices summary { cursor: pointer; text-align: center; color: var(--text-secondary); }
+.about-notices p { margin: 6px 0 0 !important; font-size: 11.5px; line-height: 1.5; color: var(--text-tertiary) !important; overflow-wrap: anywhere; }
+
+/* Import specializations: the source, then a checklist by category. */
+dialog.import-dialog { width: min(560px, calc(100vw - 32px)); }
+.import-sources { list-style: none; margin: 4px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.import-sources button {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; text-align: left;
+  border: 1px solid var(--border-subtle); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.import-sources button:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+.import-sources button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.import-source-name { font-weight: 600; }
+.import-source-detail { color: var(--text-tertiary); font-size: 12px; line-height: 1.45; }
+.import-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.import-tools-gap { flex: 1; }
+.import-list { max-height: min(52vh, 420px); overflow: auto; margin: 0 0 12px; padding: 4px 0; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.import-category, .import-row { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; }
+.import-category { position: sticky; top: -4px; z-index: 1; padding-top: 8px; background: var(--surface-elevated); font-size: 11.5px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.import-row { padding-left: 32px; }
+.import-row:hover { background: var(--surface-hover); }
+.import-category input, .import-row input { margin: 0; accent-color: var(--accent); }
+.import-back { margin-right: auto; }
 
 /* Why a model did not open (start screen). */
 .start-error > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }

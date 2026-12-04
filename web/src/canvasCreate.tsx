@@ -18,6 +18,7 @@ import type { ReactFlowInstance } from '@xyflow/react';
 import { ConnectPopover, type ConnectRequest } from './ConnectPopover';
 import { ElementPicker, type Picked, type PickerRequest } from './ElementPicker';
 import type { Command, ConnectionEnd, ConnectOptions, ElementTypeName, Masks, Metamodel, NewEnd, Place, Point, RelationshipTypeName, ViewData } from './model';
+import { creationOf, type PackKind } from './packs';
 import { kindKey, noteUsed } from './recentTypes';
 import { allowsElement } from './viewpoints';
 import type { Workspace } from './workspaceState';
@@ -55,9 +56,6 @@ type Connecting = {
 );
 
 type Flow = ReactFlowInstance;
-
-/** A specialization's name, by id. */
-const profileName = (model: Workspace['model'], id?: string) => (id ? model.profiles().find((p) => p.id === id)?.name : undefined);
 
 export function useCreate({ view, mm, ws, flow, surface, edges }: {
   view: ViewData;
@@ -134,15 +132,16 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     store.set({ selection: [id], renaming: { id, where: 'canvas', fresh, created: true } });
   }, [store]);
 
-  /** Creates an element of `type` (with the specialization `profile`, an id) at `p` (view
-   *  coordinates), named right away. */
-  const createAt = useCallback((type: ElementTypeName, p: Point, name?: string, profile?: string) => {
+  /** Creates an element of `type` (with the specialization `profile`, an id, or the pack kind
+   *  `pack`, added on first use) at `p` (view coordinates), named right away. */
+  const createAt = useCallback((type: ElementTypeName, p: Point, name?: string, profile?: string, pack?: PackKind) => {
     const size = defaultSize(type);
     const { parent, x, y } = placeAt(p, size);
     const place: Place = { view: viewRef.current.id, parent, x, y };
-    const o = run({ type: 'createElement', elementType: type, name, place, profile });
+    const kind = creationOf(model, profile, pack);
+    const o = run({ type: 'createElement', elementType: type, name, place, profile: kind.profile, preset: kind.preset });
     if (!o?.created) return;
-    noteUsed(kindKey(type, profileName(model, profile)));
+    noteUsed(kindKey(type, kind.name));
     select(o.created.objects[0], { useExisting: (concept) => ({ type: 'addToView', concept, place }) });
   }, [placeAt, run, select, model]);
 
@@ -164,15 +163,15 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
       pick: (picked) => {
         setPicker(null);
         if (picked.concept) addExisting(picked.concept, p, picked.type);
-        else createAt(picked.type, p, opts.name, picked.profile);
+        else createAt(picked.type, p, opts.name, picked.profile, picked.pack);
       },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow, freeSpot, addExisting, createAt]);
 
-  const addElement = useCallback((type?: ElementTypeName, profile?: string) => {
+  const addElement = useCallback((type?: ElementTypeName, profile?: string, pack?: PackKind) => {
     if (!type) return openPicker(pointerAt()?.client ?? null);
-    createAt(type, target(defaultSize(type)), undefined, profile);
+    createAt(type, target(defaultSize(type)), undefined, profile, pack);
   }, [openPicker, pointerAt, createAt, target]);
 
   const addBox = useCallback((kind: 'Note' | 'Group') => {
@@ -353,12 +352,13 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
           pick: (type, reverse) => {
             setPopover(null);
             const { parent, x, y } = placeAt(p, size);
-            const newEnd: NewEnd = picked.concept ? { concept: picked.concept, parent, x, y } : { elementType: picked.type, profile: picked.profile, parent, x, y };
+            const kind = picked.concept ? {} : creationOf(model, picked.profile, picked.pack);
+            const newEnd: NewEnd = picked.concept ? { concept: picked.concept, parent, x, y } : { elementType: picked.type, profile: kind.profile, preset: kind.preset, parent, x, y };
             const o = run({ type: 'connect', view: v.id, ...(reverse ? { target: c.source } : { source: c.source }), newEnd, relationshipType: type });
             if (!o?.created) return;
             const obj = o.created.objects[0];
             if (picked.concept) return store.set({ selection: [obj] });
-            noteUsed(kindKey(picked.type, profileName(model, picked.profile)));
+            noteUsed(kindKey(picked.type, kind.name));
             select(obj, {
               useExisting: (concept) => ({
                 type: 'connect', view: v.id, ...(reverse ? { target: c.source } : { source: c.source }),

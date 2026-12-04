@@ -17,10 +17,11 @@ import { ElementPicker } from './ElementPicker';
 import { BackIcon, CheckCircleIcon, DiagramIcon, ErrorIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
 import { Inspector } from './Inspector';
 import { viewpointName } from './viewpoints';
-import type { Command, DeleteImpact, FindHit, HistoryState, Metamodel, Outcome, Problem, SearchHit, TreeItem, ViewData } from './model';
+import type { Command, DeleteImpact, FindHit, HistoryState, Metamodel, Outcome, Problem, ProfilePick, SearchHit, TreeItem, ViewData } from './model';
 import { ModelTree, subjectOf } from './ModelTree';
 import { ProblemsPanel } from './Problems';
 import { pickImageFile, SpecializationsPanel } from './Specializations';
+import { ImportSpecializationsDialog } from './ImportSpecializations';
 import { usePane, Splitter } from './Splitter';
 import { useStore } from './store';
 import { Tabs } from './Tabs';
@@ -108,6 +109,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   const inspector = usePane({ key: 'strata.inspector', width: 320, min: 260, max: 520 });
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [specsOpen, setSpecsOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [goto, setGoto] = useState(false);
   /** Find and replace: open (a new key each time ⌘F opens it afresh). */
@@ -167,6 +169,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     toggleInspector: inspector.toggle,
     toggleProblems: () => setProblemsOpen((o) => !o),
     toggleSpecializations: (open) => setSpecsOpen((o) => open ?? !o),
+    importSpecializations: () => { setMenu(null); setImporting(true); },
     setSidebarMode: (m) => {
       setMode(m);
       sidebar.setPane((p) => ({ ...p, open: true }));
@@ -285,7 +288,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     align: (ids, alignment) => {
       if (ids.length) run({ type: 'align', ids, alignment });
     },
-    addElement: (type, profile) => canvas.current ? canvas.current.addElement(type, profile) : base.toast('Open a view to add elements to it'),
+    addElement: (type, profile, pack) => canvas.current ? canvas.current.addElement(type, profile, pack) : base.toast('Open a view to add elements to it'),
     addNote: () => canvas.current ? canvas.current.addNote() : base.toast('Open a view to add a note to it'),
     addGroup: () => canvas.current ? canvas.current.addGroup() : base.toast('Open a view to add a group to it'),
     connect: () => canvas.current?.connect(),
@@ -453,6 +456,17 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
       const c = model.concept(p.id);
       if (c) store.set({ subject: { id: c.id, kind: c.kind, name: c.name } });
       commands.revealInTree(p.id);
+    }
+  };
+
+  /** Imports the chosen specializations from a pack's or model file's bytes, in one step. */
+  const importProfiles = (source: Uint8Array, picks: ProfilePick[]) => {
+    try {
+      const r = model.importProfiles(source, picks);
+      if (r.outcome) applyOutcome(r.outcome, false);
+      base.toast(`Added ${r.added.length}, skipped ${r.skipped.length} already present`);
+    } catch (e) {
+      base.toast(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -647,6 +661,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
             }}
           />
         )}
+        {importing && <ImportSpecializationsDialog onImport={importProfiles} onClose={() => setImporting(false)} />}
         {goto && <GoTo onPick={pick} onCreate={createNamed} onClose={() => setGoto(false)} />}
       </div>
     </WorkspaceContext>

@@ -1,13 +1,14 @@
 // The creation dock at the bottom of the canvas (umlaut's CanvasDock): the element types and
-// specializations used last, the model's specializations and every type in a popover grouped by
-// layer, then note, group and connect. Every button
+// specializations used last, the model's specializations, every type grouped by layer and the
+// bundled packs' kinds grouped by pack in a popover, then note, group and connect. Every button
 // runs an action from the registry, so it does what the same key or palette entry does. Only
 // the element types the view's viewpoint allows are offered, as in Archi's palette.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { action, hintOf, isEnabled, type ActionContext } from './actions';
-import { GlyphTile, ProfileTile, useDismissOutside } from './ElementPicker';
+import { GlyphTile, KindTile, ProfileTile, useDismissOutside } from './ElementPicker';
 import { Chevron, ConnectIcon, GroupIcon, NoteIcon } from './icons';
-import type { ElementType, Metamodel, ProfileData } from './model';
+import type { ElementType, ElementTypeName, Metamodel, ProfileData } from './model';
+import { inModel, kindNamed, usePacks, type PackKind } from './packs';
 import { parseKind, useRecentTypes } from './recentTypes';
 import { allowsElement } from './viewpoints';
 
@@ -35,16 +36,25 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
   const trigger = useRef<HTMLButtonElement>(null);
   const types = new Map(mm.elements.filter((t) => allowsElement(mm, context.view, t.name)).map((t) => [t.name as string, t]));
   const profiles = context.profiles.filter((p) => types.has(p.conceptType));
-  /** A remembered kind: a type, or a specialization of it in this model (by name). */
-  const resolve = (key: string): { type: ElementType; profile?: ProfileData } | null => {
+  const packs = usePacks();
+  /** A remembered kind: a type, or a specialization of it in this model (by name), else a
+   *  pack's kind of that name. */
+  const resolve = (key: string): { type: ElementType; profile?: ProfileData; pack?: PackKind } | null => {
     const { type, profile } = parseKind(key);
     const t = types.get(type);
     if (!t) return null;
     if (profile === undefined) return { type: t };
     const p = profiles.find((x) => x.conceptType === type && x.name.toLowerCase() === profile.toLowerCase());
-    return p ? { type: t, profile: p } : null;
+    if (p) return { type: t, profile: p };
+    const k = kindNamed(profile, type, packs);
+    return k ? { type: t, pack: k } : null;
   };
   const addProfile = (p: ProfileData) => context.app.addElement(types.get(p.conceptType)!.name, p.id);
+  const addKind = (k: PackKind) => context.app.addElement(k.conceptType as ElementTypeName, undefined, k);
+  /** Each pack's kinds the view allows and the model does not have yet. */
+  const packKinds = packs
+    .map((pack) => ({ pack, kinds: pack.kinds.filter((k) => types.has(k.conceptType) && !inModel(k, profiles)) }))
+    .filter((p) => p.kinds.length);
 
   useEffect(() => {
     if (!open) return;
@@ -72,12 +82,13 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
       {recent.map((key) => {
         const kind = resolve(key);
         if (!kind) return null;
-        const { type: t, profile: p } = kind;
-        if (!p) return <DockButton key={key} icon={<GlyphTile type={t} />} label={t.label} name={`New ${t.label}`} id={`create.type.${t.name}`} context={context} />;
+        const { type: t, profile: p, pack: k } = kind;
+        if (!p && !k) return <DockButton key={key} icon={<GlyphTile type={t} />} label={t.label} name={`New ${t.label}`} id={`create.type.${t.name}`} context={context} />;
+        const name = p?.name ?? k!.name;
         return (
-          <button key={key} className="dock-btn" aria-label={`New ${p.name}`} title={`New ${p.name} (${t.label})`} disabled={!isEnabled(action('create.element'), context)} onClick={() => addProfile(p)}>
-            <ProfileTile profile={p} type={t} />
-            <span className="dock-label">{p.name}</span>
+          <button key={key} className="dock-btn" aria-label={`New ${name}`} title={`New ${name} (${t.label})`} disabled={!isEnabled(action('create.element'), context)} onClick={() => (p ? addProfile(p) : addKind(k!))}>
+            {p ? <ProfileTile profile={p} type={t} /> : <KindTile kind={k!} type={t} />}
+            <span className="dock-label">{name}</span>
           </button>
         );
       })}
@@ -142,6 +153,27 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
                   </section>
                 );
               })}
+              {packKinds.map(({ pack, kinds }) => (
+                <section key={pack.id} className="dock-layer" data-pack={pack.id} aria-label={pack.manifest.name}>
+                  <h3 className="dock-layer-head">{pack.manifest.name}</h3>
+                  <div className="dock-popover-grid">
+                    {kinds.map((k) => (
+                      <button
+                        key={`${k.conceptType}|${k.name}`}
+                        role="menuitem"
+                        title={`${k.name} (${types.get(k.conceptType)!.label})`}
+                        onClick={() => {
+                          setOpen(false);
+                          addKind(k);
+                        }}
+                      >
+                        <KindTile kind={k} type={types.get(k.conceptType)!} />
+                        <span>{k.name}<span className="dock-spec-type">{types.get(k.conceptType)!.label}</span></span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
             </div>
             <div className="dock-popover-foot">
               Or press <kbd>{hintOf('create.element')}</kbd> and type: “bp” finds Business Process

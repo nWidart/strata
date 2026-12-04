@@ -1,20 +1,24 @@
 // The element picker (E, double-click on the canvas, a drop on empty canvas while connecting):
 // a popover at the pointer listing the element types, layer by layer, narrowed by fuzzy search
 // ("bp" finds Business Process), the model's specializations (an "Azure Function" is a Node with
-// that specialization; matched on its name and its type's), and the model's elements whose names
-// match, to add them instead of a duplicate. While connecting it lists only what can be related
+// that specialization; matched on its name and its type's), the bundled packs' kinds the model
+// does not have yet (added on first use; after the types), and the model's elements whose names match, to add
+// them instead of a duplicate. While connecting it lists only what can be related
 // to the source.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { fuzzyMatch } from './fuzzy';
 import { SpecializationImage } from './ModelTree';
 import type { ElementType, ElementTypeName, ProfileData, SearchHit } from './model';
+import { inModel, kindImageUrl, usePacks, type PackKind } from './packs';
 import { TextInput } from './TextInput';
 import { useWorkspace } from './workspaceState';
 
-/** A new element of `type`, with the specialization `profile` (an id) when given; or an
- *  existing element. */
-export type Picked = { type: ElementTypeName; profile?: string; concept?: undefined } | { type: ElementTypeName; concept: string; name: string; profile?: undefined };
+/** A new element of `type`, with the specialization `profile` (an id) or the pack kind `pack`
+ *  when given; or an existing element. */
+export type Picked =
+  | { type: ElementTypeName; profile?: string; pack?: PackKind; concept?: undefined }
+  | { type: ElementTypeName; concept: string; name: string; profile?: undefined; pack?: undefined };
 
 export interface PickerRequest {
   /** Where to open, in surface pixels. */
@@ -43,6 +47,7 @@ export function GlyphTile({ type }: { type: ElementType }) {
 type Item =
   | { kind: 'type'; type: ElementType; label: ReactNode }
   | { kind: 'profile'; profile: ProfileData; type: ElementType; label: ReactNode; typeLabel: ReactNode }
+  | { kind: 'pack'; pack: PackKind; type: ElementType; label: ReactNode; typeLabel: ReactNode }
   | { kind: 'existing'; hit: SearchHit; type: ElementType; label: ReactNode };
 
 export function ElementPicker({ request, bounds, onPick, onClose }: {
@@ -64,6 +69,11 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
     const allowed = new Set(types.map((t) => t.name as string));
     return model.profiles().filter((p) => allowed.has(p.conceptType));
   }, [model, types]);
+  const packs = usePacks();
+  const kinds = useMemo(() => {
+    const allowed = new Set(types.map((t) => t.name as string));
+    return packs.flatMap((p) => p.kinds).filter((k) => allowed.has(k.conceptType) && !inModel(k, profiles));
+  }, [packs, types, profiles]);
 
   // Grouped by layer with no query; ranked with one, then matching elements of the model.
   const { items, sections } = useMemo(() => {
@@ -81,6 +91,12 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
         if (!inLayer.length) continue;
         sections.push({ at: out.length, label: layer.label });
         for (const t of inLayer) out.push({ kind: 'type', type: t, label: t.label });
+      }
+      for (const k of kinds) {
+        const label = k.pack.manifest.name;
+        if (sections.at(-1)?.label !== label) sections.push({ at: out.length, label });
+        const type = byName.get(k.conceptType)!;
+        out.push({ kind: 'pack', pack: k, type, label: k.name, typeLabel: type.label });
       }
       return { items: out, sections };
     }
@@ -110,6 +126,19 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
     }
     if (ranked.length) sections.push({ at: out.length, label: 'New element' });
     for (const { t, m } of ranked) out.push({ kind: 'type', type: t, label: marked(t.label, m!.indices) });
+    // A pack's kind, after the types: on its name only, as there are many of each type.
+    const fromPacks = kinds
+      .flatMap((k) => {
+        const m = fuzzyMatch(q, k.name);
+        return m ? [{ k, m }] : [];
+      })
+      .sort((a, b) => b.m.score - a.m.score)
+      .slice(0, 6);
+    if (fromPacks.length) sections.push({ at: out.length, label: 'From packs' });
+    for (const { k, m } of fromPacks) {
+      const type = byName.get(k.conceptType)!;
+      out.push({ kind: 'pack', pack: k, type, label: marked(k.name, m.indices), typeLabel: `${type.label} · ${k.pack.manifest.name}` });
+    }
     if (request.existing !== false && request.existing !== undefined) {
       const ok = typeof request.existing === 'function' ? request.existing : () => true;
       const hits = model
@@ -124,7 +153,7 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
       }
     }
     return { items: out, sections };
-  }, [query, types, mm, model, request, byName, profiles]);
+  }, [query, types, mm, model, request, byName, profiles, kinds]);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
@@ -136,6 +165,7 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
     if (!item) return;
     if (item.kind === 'type') onPick({ type: item.type.name });
     else if (item.kind === 'profile') onPick({ type: item.type.name, profile: item.profile.id });
+    else if (item.kind === 'pack') onPick({ type: item.type.name, pack: item.pack });
     else onPick({ type: item.type.name, concept: item.hit.id, name: item.hit.name });
   };
 
@@ -177,7 +207,7 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
       <ul className="picker-list" role="listbox" id={`${id}-list`} aria-label="Element types" ref={list}>
         {items.map((item, i) => (
           <Row
-            key={item.kind === 'type' ? item.type.name : item.kind === 'profile' ? `profile:${item.profile.id}` : item.hit.id}
+            key={item.kind === 'type' ? item.type.name : item.kind === 'profile' ? `profile:${item.profile.id}` : item.kind === 'pack' ? `pack:${item.pack.pack.id}:${item.pack.conceptType}:${item.pack.name}` : item.hit.id}
             heading={sections.find((s) => s.at === i)?.label}
             id={`${id}-${i}`}
             index={i}
@@ -185,11 +215,11 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
             onHover={() => i !== active && setActive(i)}
             onPick={() => pick(item)}
           >
-            {item.kind === 'profile' ? <ProfileTile profile={item.profile} type={item.type} /> : <GlyphTile type={item.type} />}
+            {item.kind === 'profile' ? <ProfileTile profile={item.profile} type={item.type} /> : item.kind === 'pack' ? <KindTile kind={item.pack} type={item.type} /> : <GlyphTile type={item.type} />}
             <span className="picker-label">{item.label}</span>
             {item.kind === 'existing'
               ? <span className="picker-meta">{item.type.label}<span className="picker-badge">existing</span></span>
-              : item.kind === 'profile'
+              : item.kind === 'profile' || item.kind === 'pack'
                 ? <span className="picker-meta">{item.typeLabel}</span>
                 : <span className="picker-meta">{query.trim() ? mm.layers.find((l) => l.id === item.type.layer)?.label : ''}</span>}
           </Row>
@@ -209,6 +239,12 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
 export function ProfileTile({ profile, type }: { profile: ProfileData; type: ElementType }) {
   const { model } = useWorkspace();
   return profile.image && model.imageUrl(profile.image) ? <SpecializationImage path={profile.image} /> : <GlyphTile type={type} />;
+}
+
+/** A pack kind's tile: its image, else its type's glyph. */
+export function KindTile({ kind, type }: { kind: PackKind; type: ElementType }) {
+  const url = kindImageUrl(kind);
+  return url ? <span className="item-icon spec-image"><img src={url} alt="" draggable={false} /></span> : <GlyphTile type={type} />;
 }
 
 /** Calls `onClose` when the pointer goes down outside `ref` (while `active`). */

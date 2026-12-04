@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react';
 import type { MenuItem } from './ContextMenu';
 import type { Alignment, ElementTypeName, HistoryState, ItemKind, Metamodel, ProfileData, Snapshot, ViewData, ViewNode } from './model';
+import { inModel, type Pack, type PackKind } from './packs';
 import type { Theme, ThemeSetting } from './theme';
 import { allowsElement } from './viewpoints';
 
@@ -36,6 +37,8 @@ export interface AppCommands {
   /** Shows or hides (or, with `open`, shows or hides as asked) the specializations manager,
    *  beside the problems (non-modal). */
   toggleSpecializations(open?: boolean): void;
+  /** Opens the import of specializations from a bundled pack or a model file. */
+  importSpecializations(): void;
   setSidebarMode(mode: 'views' | 'model'): void;
   // Views and tabs
   openView(id: string): void;
@@ -79,9 +82,10 @@ export interface AppCommands {
   /** Runs an alignment tool on the objects `ids`, the last being the primary selection. */
   align(ids: string[], alignment: Alignment): void;
   // Creating (in the active view)
-  /** Adds an element of `type` (with the specialization `profile`, an id) at the pointer or a
-   *  free spot, named right away; without a type, opens the element picker there. */
-  addElement(type?: ElementTypeName, profile?: string): void;
+  /** Adds an element of `type` (with the specialization `profile`, an id, or the pack kind
+   *  `pack`, added on first use) at the pointer or a free spot, named right away; without a
+   *  type, opens the element picker there. */
+  addElement(type?: ElementTypeName, profile?: string, pack?: PackKind): void;
   addNote(): void;
   addGroup(): void;
   /** Connects from the selected object or connection, or asks which one first. */
@@ -319,6 +323,7 @@ export const ACTIONS: Action[] = [
     label: (c) => (c.selection.length === 1 ? 'Connect from the selection…' : 'Connect…'),
     enabled: hasView, run: (c) => c.app.connect(),
   },
+  { id: 'create.importSpecializations', group: 'Create', label: 'Import specializations…', enabled: (c) => c.hasModel, run: (c) => c.app.importSpecializations() },
 
   // Archi's View › Position, on the selection's primary object (the last selected).
   position('left', 'Align left', alignable),
@@ -420,19 +425,22 @@ export function addTypeActions(mm: Metamodel) {
   }
 }
 
-/** One "New <specialization>" action per element specialization of the model, for the palette:
- *  "New Azure Function", its type as the detail. Enabled where its type is. */
-export function profileActions(mm: Metamodel, c: ActionContext): Action[] {
-  return c.profiles.flatMap((p): Action[] => {
-    const t = mm.elements.find((e) => e.name === p.conceptType);
-    if (!t) return [];
-    return [{
-      id: `create.profile.${p.id}`, group: 'Create', label: `New ${p.name}`, detail: t.label,
-      enabled: (c) => hasView(c) && allowsElement(mm, c.view, t.name),
-      run: (c) => c.app.addElement(t.name, p.id),
-    }];
-  });
+/** A "New <name>" action for a kind of `type`, enabled where its type is. */
+function kindAction(mm: Metamodel, id: string, name: string, type: string, detail: (label: string) => string, run: Action['run']): Action[] {
+  const t = mm.elements.find((e) => e.name === type);
+  return t ? [{ id, group: 'Create', label: `New ${name}`, detail: detail(t.label), enabled: (c) => hasView(c) && allowsElement(mm, c.view, t.name), run }] : [];
 }
+
+/** One "New <specialization>" action per element specialization of the model, for the palette:
+ *  "New Azure Function", its type as the detail. */
+export const profileActions = (mm: Metamodel, c: ActionContext): Action[] =>
+  c.profiles.flatMap((p) => kindAction(mm, `create.profile.${p.id}`, p.name, p.conceptType, (l) => l, (c) => c.app.addElement(p.conceptType as ElementTypeName, p.id)));
+
+/** One "New <kind>" action per kind of the bundled packs the model does not have yet, its pack
+ *  after the type ("Node · Azure"); the palette offers them only to a search, as there are many. */
+export const packActions = (mm: Metamodel, c: ActionContext, packs: Pack[]): Action[] =>
+  packs.flatMap((pack) => pack.kinds.filter((k) => !inModel(k, c.profiles)).flatMap((k) =>
+    kindAction(mm, `create.pack.${pack.id}.${k.conceptType}.${k.name}`, k.name, k.conceptType, (l) => `${l} · ${pack.manifest.name}`, (c) => c.app.addElement(k.conceptType as ElementTypeName, undefined, k))));
 
 export const action = (id: string) => {
   const a = byId.get(id);

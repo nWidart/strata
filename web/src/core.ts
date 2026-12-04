@@ -1,8 +1,8 @@
 // The only caller of the wasm core. Call `initCore` once before anything else here.
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
-  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, FindHit, FindQuery, HistoryState, ItemRef, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
-  ProfileData, Report, RouteUpdate, SearchHit, Snapshot, TreeItem, ViewData,
+  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, FindHit, FindQuery, HistoryState, ImportResult, ItemRef, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
+  ProfileData, ProfilePick, Report, RouteUpdate, SearchHit, Snapshot, TreeItem, ViewData,
 } from './model';
 
 let cachedMetamodel: Metamodel | null = null;
@@ -50,10 +50,16 @@ export interface OpenModel {
   profiles(): ProfileData[];
   /** The concepts that have a specialization; null for another id. */
   profileUses(id: string): ItemRef[] | null;
+  /** Imports specializations from another model's bytes (a pack or any model), merged by name
+   *  and type in one undo step, their images copied and stored once. Throws an `Error` worded
+   *  for the user when the source is not a model or lacks a pick. */
+  importProfiles(source: Uint8Array, picks: ProfilePick[]): ImportResult;
   /** A blob URL showing an image the model refers to (`ViewNode.image`, `ProfileData.image`),
    *  made once and revoked on `close()`; null when the file does not hold it or it is not an
    *  image a browser shows. */
   imageUrl(path: string): string | null;
+  /** The bytes of an image the model holds; null otherwise. */
+  imageBytes(path: string): Uint8Array | null;
   /** Rows inside a folder; the top-level folders for null. Null when `id` is not a folder. */
   folderChildren(id: string | null): TreeItem[] | null;
   /** A view ready to draw; null when `id` is not a view. The same object until the view changes. */
@@ -104,6 +110,17 @@ export interface OpenModel {
   subscribe(listener: () => void): () => void;
   /** Frees the core's memory for this model. */
   close(): void;
+}
+
+/** A ZIP file's files (a vendor's icon set): names, and each one's bytes on demand. Throws an
+ *  `Error` when the bytes are not a ZIP file. Call `close()` when done. */
+export function openZip(bytes: Uint8Array): { names: string[]; file(name: string): Uint8Array | null; close(): void } {
+  const zip = wasm.Zip.read(bytes);
+  return {
+    names: JSON.parse(zip.names()) as string[],
+    file: (name) => (zip.file(name) as Uint8Array | undefined) ?? null,
+    close: () => zip.free(),
+  };
 }
 
 /** Opens a model from a file's bytes. Throws an `Error` with a readable message on failure. */
@@ -201,6 +218,13 @@ export function openModel(bytes: Uint8Array): OpenModel {
     },
     profiles: () => (profiles ??= JSON.parse(session.profiles()) as ProfileData[]),
     profileUses: (id) => JSON.parse(session.profileUses(id)),
+    importProfiles: (source, picks) => {
+      const result = JSON.parse(session.importProfiles(source, JSON.stringify(picks))) as ImportResult;
+      images = null;
+      applied(result.outcome);
+      return result;
+    },
+    imageBytes,
     imageUrl: (path) => {
       if (!imageUrls.has(path)) {
         const image = closed ? undefined : session.image(path);

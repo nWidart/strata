@@ -38,6 +38,7 @@ import { nodeTypes } from './diagramNodes';
 import { InlineEdit } from './InlineEdit';
 import type { BendpointsOverride, BoundsChange, BoundsOverride, Command, ElementTypeName, NestedRelationship, Placement, Point, ViewData, ViewNode } from './model';
 import { NestedPopover, type NestedRequest } from './NestedPopover';
+import type { PackKind } from './packs';
 import { MarkerDefs } from './relationships';
 import { useStore } from './store';
 import { useTheme } from './theme';
@@ -50,7 +51,7 @@ export interface CanvasApi {
   fit(): void;
   zoomTo(zoom: number): void;
   zoomBy(dir: 1 | -1): void;
-  addElement(type?: ElementTypeName, profile?: string): void;
+  addElement(type?: ElementTypeName, profile?: string, pack?: PackKind): void;
   addNote(): void;
   addGroup(): void;
   connect(): void;
