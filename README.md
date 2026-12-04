@@ -88,10 +88,14 @@ Editing builds on those primitives:
   implementation of Archi's routing; the drop is one command.
 - **Creating** (`commands/create.rs`) writes what Archi writes for the same action: an element in the
   default folder for its type, named after it, with an `id-` + 32 hex id; an object at the figure's
-  default size; a relationship at the end of the Relations folder with its connection under the
-  source and its id appended to the target's `targetConnections`. A connection to a new element
-  creates both in one undo step. Dropping a concept from the tree adds connections for its
-  relationships to what the view shows, as Archi's drop does.
+  default size, never left of or above its parent's origin; a relationship at the end of the
+  Relations folder with its connection under the source and its id appended to the target's
+  `targetConnections`. A connection to a new element creates both in one undo step. Dropping a
+  concept from the tree adds connections for its relationships to what the view shows, as Archi's
+  drop does. Archi paints a view's objects in file order and fills groups, so a new group or
+  grouping goes before the first object it overlaps (behind it) rather than last, where it would
+  hide what it covers; the canvas stacks objects in file order too, with groups filled, so it
+  shows what Archi shows.
 
 **Relationship rules** live in the core only. `rules.rs` holds Archi's `relationships.xml` compiled to
 a 62 x 62 table of 11-bit masks (the 61 element types and Archi's "Relationship" pseudo-concept for

@@ -67,13 +67,20 @@ are what it cannot cover: native dialogs, saving in place, the close prompt and 
   “Archisurance”?* with Save, Don't Save and Cancel. ⌘Q asks the same before quitting.
 - **File watch.** With the model open and saved, change the file elsewhere, for example
   `sed -i '' 's/Insurance company/Insurer/' /tmp/strata-demo/Archisurance.archimate`.
-  strata asks *“Archisurance.archimate” changed on disk. Reload it?* Reload keeps your tabs. With
-  unsaved changes, the question warns that reloading loses them. strata's own saves never ask.
-- **Save As.** ⇧⌘S opens the native save dialog; the window then edits the new file.
-- **Recent files.** File › Open Recent, and the start screen (the back arrow at the top left), list
-  the models you opened.
-- **Menus and keys.** ⌘/ lists every shortcut; View has the panes and zoom with their keys; Help ›
-  Keyboard Shortcuts and strata › About strata (the version) are there too.
+  strata asks *“Archisurance.archimate” changed on disk*: ↵ reloads (keeping your tabs). With
+  unsaved changes, it warns that reloading loses them, and ↵ (or Esc) keeps them instead.
+  strata's own saves never ask.
+- **Save As.** ⇧⌘S opens the native save dialog; the window then edits the new file, and its
+  title names it.
+- **Recent files.** File › Open Recent lists the models you opened by file name (with the folder
+  where two share a name), the start screen (the back arrow at the top left) with their folders. A
+  file reached through a symbolic link (`/tmp` is `/private/tmp` on macOS) is listed once.
+- **Menus and keys.** ⌘/ lists every shortcut; Edit has Select All (⌘A: every object on the
+  canvas, or the text of the field being edited) and Delete; View has the panes and zoom with
+  their keys; Help › Keyboard Shortcuts and strata › About strata (the version) are there too.
+- **Naming in place.** A new element, note or group opens its name (or text) for typing; ↵, Esc or
+  a click elsewhere keeps what you typed. Renaming something that already existed, Esc gives up
+  and keeps the old name.
 - **Archive models.** Open `fixtures/archi/model_zipped.archimate` (a ZIP with images): its notes
   show an image placeholder, the inspector says the image is kept in the archive, and saving
   writes the archive back with the images unchanged.
