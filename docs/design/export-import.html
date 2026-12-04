@@ -1,0 +1,337 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export and import mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a product design review of one dialog
+   IDEA strata's own window, Export dialog open over the Archisurance workspace
+   PICTURE the dialog itself, with a live preview drawn from the real Business Process View
+   COLOUR strata's tokens (slate neutrals, blue accent), both themes
+   TYPE Inter + JetBrains Mono, as strata ships
+   LAYOUT laptop: mock window full width, settings table below; phone: dialog stacks, preview under settings */
+:root{color-scheme:light;--page:#eef2f6;--page-ink:#0f172a;--page-mute:#64748b;--page-rule:#d8dee6}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--page:#070b14;--page-ink:#e2e8f0;--page-mute:#94a3b8;--page-rule:#1e293b}}
+:root[data-theme=dark]{color-scheme:dark;--page:#070b14;--page-ink:#e2e8f0;--page-mute:#94a3b8;--page-rule:#1e293b}
+.app{--bg-canvas:#f8fafc;--bg-chrome:#fff;--surface:#fff;--sunken:#f1f5f9;--hover:#f1f5f9;--border:#e2e8f0;--border-strong:#94a3b8;--node:#cbd5e1;--t1:#0f172a;--t2:#64748b;--t3:#94a3b8;--accent:#2563eb;--accent-soft:#eff6ff;--accent-strong:#dbeafe;--accent-text:#1e40af;--ring:rgba(37,99,235,.22);--on-accent:#fff;--danger:#dc2626;--danger-text:#b91c1c;--danger-soft:#fef2f2;--danger-border:#fecaca;--warn-text:#a16207;--warn-soft:#fffbeb;--warn-border:#fde68a;--ok:#15803d;--ok-soft:#f0fdf4;--backdrop:rgba(15,23,42,.35);--shadow:0 24px 60px rgba(15,23,42,.25);--dot:#cbd5e1}
+.app.dark{--bg-canvas:#0b1120;--bg-chrome:#111827;--surface:#1e293b;--sunken:#0f172a;--hover:#273449;--border:#2d3b50;--border-strong:#475569;--node:#334155;--t1:#e2e8f0;--t2:#94a3b8;--t3:#64748b;--accent:#60a5fa;--accent-soft:rgba(96,165,250,.12);--accent-strong:rgba(96,165,250,.22);--accent-text:#bfdbfe;--ring:rgba(96,165,250,.28);--on-accent:#0b1120;--danger:#ef4444;--danger-text:#fca5a5;--danger-soft:rgba(248,113,113,.12);--danger-border:rgba(248,113,113,.35);--warn-text:#fbbf24;--warn-soft:rgba(251,191,36,.1);--warn-border:rgba(251,191,36,.3);--ok:#4ade80;--ok-soft:rgba(74,222,128,.1);--backdrop:rgba(2,6,23,.6);--shadow:0 24px 60px rgba(0,0,0,.5);--dot:#1e293b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--page-ink);font:14px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:28px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+h1{font-size:32px;line-height:1.1;letter-spacing:-.02em;margin:0 0 6px;font-weight:600}
+h2{font-size:20px;letter-spacing:-.01em;margin:0 0 4px;font-weight:600}
+.lede{color:var(--page-mute);max-width:72ch;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:18px 0 14px}
+.bar label{color:var(--page-mute);font-size:13px;margin-right:6px}
+.seg{display:inline-flex;border:1px solid var(--page-rule);border-radius:8px;padding:2px;gap:2px;background:color-mix(in srgb,var(--page) 60%,transparent)}
+.seg button{all:unset;cursor:pointer;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--page-mute)}
+.seg button[aria-pressed=true]{background:var(--page-ink);color:var(--page)}
+.seg button:focus-visible{outline:2px solid #2563eb}
+.app{border-radius:12px;overflow:hidden;border:1px solid var(--page-rule);background:var(--bg-canvas);color:var(--t1);font-size:13px;position:relative;box-shadow:0 12px 40px rgba(15,23,42,.12)}
+.chrome{height:42px;display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--bg-chrome);border-bottom:1px solid var(--border)}
+.lights{display:flex;gap:6px}.lights i{width:11px;height:11px;border-radius:50%;background:var(--node)}
+.chrome b{font-weight:600}.chrome .tab{padding:5px 10px;border-radius:6px;background:var(--sunken);color:var(--t2)}
+.chrome .tab.on{background:var(--accent-soft);color:var(--accent-text)}
+.work{position:relative;min-height:720px;background-image:radial-gradient(var(--dot) 1px,transparent 1px);background-size:16px 16px}
+.scrim{position:absolute;inset:0;background:var(--backdrop);display:grid;place-items:center;padding:24px}
+.dlg{width:min(1040px,100%);background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);display:grid;grid-template-rows:auto 1fr auto;max-height:680px;overflow:hidden}
+.dh{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border)}
+.dh h3{margin:0;font-size:15px;font-weight:600}
+.dh .what{margin-left:auto}
+.x{all:unset;cursor:pointer;width:28px;height:28px;display:grid;place-items:center;border-radius:6px;color:var(--t2)}.x:hover{background:var(--hover)}
+.dsel{display:inline-flex;gap:2px;background:var(--sunken);border-radius:8px;padding:2px}
+.dsel button{all:unset;cursor:pointer;padding:5px 10px;border-radius:6px;color:var(--t2);white-space:nowrap}
+.dsel button[aria-pressed=true]{background:var(--surface);color:var(--t1);box-shadow:0 1px 2px rgba(15,23,42,.12)}
+.dsel button:disabled{opacity:.4;cursor:default}
+.dsel button:focus-visible,.fmt:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.db{display:grid;grid-template-columns:184px 280px minmax(0,1fr);min-height:0}
+.formats{border-right:1px solid var(--border);padding:10px 8px;overflow:auto}
+.grp{font-size:12px;color:var(--t3);padding:10px 8px 4px}
+.fmt{all:unset;display:flex;justify-content:space-between;align-items:center;width:100%;box-sizing:border-box;padding:7px 8px;border-radius:6px;cursor:pointer;color:var(--t1)}
+.fmt small{color:var(--t3);font-family:'JetBrains Mono',monospace;font-size:11px}
+.fmt:hover{background:var(--hover)}
+.fmt[aria-selected=true]{background:var(--accent-soft);color:var(--accent-text)}
+.fmt[aria-selected=true] small{color:var(--accent-text)}
+.settings{border-right:1px solid var(--border);padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.row{display:grid;gap:6px}
+.row>span{font-weight:500}
+.row .hint{color:var(--t3);font-size:12px}
+.chk{display:flex;gap:8px;align-items:flex-start}
+.chk input{margin:2px 0 0;accent-color:var(--accent)}
+.chk div small{display:block;color:var(--t3);font-size:12px}
+select,input[type=text]{font:inherit;color:var(--t1);background:var(--surface);border:1px solid var(--border-strong);border-radius:6px;padding:6px 8px;width:100%}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.rangeline{display:flex;gap:10px;align-items:center}.rangeline output{font-variant-numeric:tabular-nums;width:60px;text-align:right;white-space:nowrap}
+details.meta summary{cursor:pointer;font-weight:500}
+details.meta .row{margin-top:8px}
+.preview{display:grid;grid-template-rows:auto 1fr;min-height:0;background:var(--sunken)}
+.ph{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;color:var(--t2);font-size:12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.ph b{color:var(--t1);font-weight:500}
+.stage{position:relative;overflow:auto;padding:16px;display:grid;place-items:center;min-height:360px}
+.paper{background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.2);max-width:100%}
+.paper.clear{background:repeating-conic-gradient(#e5e7eb 0 25%,#fff 0 50%) 0 0/14px 14px}
+.paper.night{background:#0b1120}
+.paper svg{display:block;width:100%;height:auto}
+.code{font:12px/1.6 'JetBrains Mono',monospace;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;white-space:pre;overflow:auto;width:100%;max-height:420px;align-self:start}
+.ftabs{display:flex;gap:4px;margin-bottom:8px;width:100%}
+.ftabs button{all:unset;cursor:pointer;font:12px 'JetBrains Mono',monospace;padding:4px 8px;border-radius:6px;color:var(--t2)}
+.ftabs button[aria-pressed=true]{background:var(--surface);color:var(--t1);border:1px solid var(--border)}
+.colwrap{width:100%;align-self:start}
+.sheet{border-collapse:collapse;font-size:12px;background:var(--surface);width:100%}
+.sheet td,.sheet th{border:1px solid var(--border);padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;text-align:left}
+.sheet th{background:var(--sunken);color:var(--t2);font-weight:500}
+.sheet tr:first-child td{font-weight:600}
+.df{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--border);flex-wrap:wrap}
+.dest{color:var(--t2);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dest code{font:12px 'JetBrains Mono',monospace;color:var(--t1);background:var(--sunken);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+.link{all:unset;cursor:pointer;color:var(--accent)}
+.sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+.kbd{font:11px 'JetBrains Mono',monospace;color:var(--t3);border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+.btn{all:unset;cursor:pointer;padding:7px 14px;border-radius:6px;border:1px solid var(--border-strong);color:var(--t1);font-weight:500;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn:disabled,.btn[aria-disabled=true]{opacity:.45;cursor:default}
+.progress{flex:1;min-width:160px;display:grid;gap:4px;color:var(--t2)}
+.progress i{display:block;height:6px;border-radius:3px;background:var(--border);overflow:hidden}
+.progress i b{display:block;height:100%;width:58%;background:var(--accent)}
+.err{display:flex;gap:8px;align-items:flex-start;background:var(--danger-soft);border:1px solid var(--danger-border);color:var(--danger-text);border-radius:8px;padding:8px 10px;flex:1;min-width:200px}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#1e293b;color:#f8fafc;border-radius:8px;padding:9px 14px;display:flex;gap:14px;align-items:center;box-shadow:0 10px 30px rgba(15,23,42,.3);white-space:nowrap}
+.toast a{color:#93c5fd;cursor:pointer}
+.canvasview{position:absolute;inset:0;display:grid;place-items:center;padding:30px;opacity:.9}
+.canvasview svg{width:min(760px,100%);height:auto}
+/* import */
+.drop{margin:18px;border:2px dashed var(--border-strong);border-radius:12px;display:grid;place-items:center;text-align:center;gap:10px;padding:48px 18px;color:var(--t2)}
+.drop b{color:var(--t1);font-size:15px}
+.fileset{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chip{font:12px 'JetBrains Mono',monospace;background:var(--sunken);border:1px solid var(--border);border-radius:6px;padding:3px 8px;color:var(--t1)}
+.rep{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:0}
+.counts{border-right:1px solid var(--border);padding:14px 16px;display:grid;gap:10px;align-content:start}
+.count{display:flex;justify-content:space-between;align-items:baseline;padding:8px 10px;border-radius:8px;background:var(--sunken)}
+.count b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.count.bad{background:var(--danger-soft);color:var(--danger-text)}
+.count.add b{color:var(--ok)}
+.items{padding:14px 16px;overflow:auto;display:grid;gap:14px;align-content:start}
+.pgroup h4{margin:0 0 6px;font-size:13px;font-weight:600;display:flex;gap:8px;align-items:center}
+.pgroup h4 .n{font-weight:500;color:var(--t3)}
+.prob{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);margin-bottom:6px}
+.prob .loc{font:12px 'JetBrains Mono',monospace;color:var(--t2);white-space:nowrap}
+.prob .fix{color:var(--accent);white-space:nowrap;cursor:pointer}
+.prob .why{grid-column:2/4;color:var(--t2);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--danger);display:inline-block}
+.dot.w{background:#f59e0b}.dot.g{background:var(--ok)}
+.chg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border)}
+.chg s{color:var(--t3)}
+.note{background:var(--warn-soft);border:1px solid var(--warn-border);color:var(--warn-text);border-radius:8px;padding:8px 10px;font-size:12.5px}
+/* reference */
+.ref{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:8px}
+.ref h3{font-size:15px;margin:18px 0 6px}
+.ref ul{margin:0;padding-left:18px;color:var(--page-ink)}
+.ref li{margin:4px 0}
+.tw{overflow-x:auto;border:1px solid var(--page-rule);border-radius:10px;margin-top:10px}
+table.st{border-collapse:collapse;width:100%;font-size:13px}
+table.st th,table.st td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--page-rule);vertical-align:top}
+table.st th{color:var(--page-mute);font-weight:500;background:color-mix(in srgb,var(--page-rule) 35%,transparent)}
+table.st td.f{font-weight:600;white-space:nowrap}
+table.st .tag{font-size:11px;border-radius:4px;padding:1px 6px;white-space:nowrap}
+.tag.same{background:color-mix(in srgb,#64748b 18%,transparent)}
+.tag.add{background:color-mix(in srgb,#2563eb 20%,transparent)}
+.tag.drop{background:color-mix(in srgb,#dc2626 18%,transparent)}
+.tag.chg{background:color-mix(in srgb,#f59e0b 25%,transparent)}
+@media (max-width:980px){.db{grid-template-columns:150px minmax(0,1fr)}.preview{grid-column:1/-1;border-top:1px solid var(--border)}.dlg{max-height:none}.settings{border-right:0}}
+@media (max-width:640px){.db{grid-template-columns:minmax(0,1fr)}.formats{display:flex;flex-wrap:wrap;gap:4px;border-right:0;border-bottom:1px solid var(--border)}.grp{display:none}.fmt{width:auto}.fmt small{display:none}.scrim{padding:8px;position:relative;inset:auto}.work{min-height:0}.canvasview{display:none}.dh{flex-wrap:wrap}.dh .what{margin-left:0;order:3;width:100%;overflow-x:auto}.rep{grid-template-columns:minmax(0,1fr)}.counts{border-right:0;grid-template-columns:repeat(3,minmax(0,1fr))}.ref{grid-template-columns:minmax(0,1fr)}h1{font-size:26px}.chrome .tab:not(.on){display:none}}
+</style>
+
+<div class="band">
+  <h1>Export and import, E0</h1>
+  <p class="lede">One modal dialog for every export, with the format on the left, its settings in the middle and a live preview on the right. Import is a second dialog that reports every change and problem before anything is written. The data is Archisurance's; the window is strata's, in its own tokens. Everything below is clickable.</p>
+  <div class="bar">
+    <span><label>Dialog</label><span class="seg" id="mode"><button aria-pressed="true" data-v="export">Export</button><button aria-pressed="false" data-v="import">Import</button></span></span>
+    <span><label>State</label><span class="seg" id="state"></span></span>
+    <span><label>App theme</label><span class="seg" id="theme"><button aria-pressed="true" data-v="light">Light</button><button aria-pressed="false" data-v="dark">Dark</button></span></span>
+    <span><label>Platform</label><span class="seg" id="plat"><button aria-pressed="true" data-v="desktop">Desktop</button><button aria-pressed="false" data-v="browser">Browser</button></span></span>
+  </div>
+  <div class="app" id="app">
+    <div class="chrome"><span class="lights"><i></i><i></i><i></i></span><b>Archisurance</b><span class="tab on">Business Process View</span><span class="tab">Layered View</span><span class="tab">Matrix</span></div>
+    <div class="work"><div class="canvasview" id="canvasview"></div><div id="layer"></div></div>
+  </div>
+</div>
+
+<div class="band">
+  <h2>Settings per format</h2>
+  <p class="lede">Archi's options and defaults, read in Archi's source, against what strata proposes. Tags: <span class="tag same">same</span> as Archi, <span class="tag chg">changed</span> default, <span class="tag add">added</span> by strata, <span class="tag drop">dropped</span>.</p>
+  <div class="tw"><table class="st" id="settable"><thead><tr><th>Format</th><th>Setting</th><th>Archi</th><th>strata</th><th></th><th>Why</th></tr></thead><tbody></tbody></table></div>
+  <div class="ref">
+    <div>
+      <h3>Decisions in this design</h3>
+      <ul>
+        <li>A modal dialog, not a panel: export is done once and left, and the preview needs the room.</li>
+        <li>The scope (view, selection, all views, model) heads the dialog; formats that cannot export a scope are disabled, not hidden.</li>
+        <li>Settings are kept per model and per format. ⇧⌘E repeats the last export without the dialog; ⇧⌘C copies the view as PNG.</li>
+        <li>Nothing is written until Export. Long exports show progress in the dialog and can be cancelled; a finished export closes the dialog and shows a toast.</li>
+        <li>Desktop asks where to save once, then remembers the folder per model; the browser downloads, as a ZIP when there are several files.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Import</h3>
+      <ul>
+        <li>Step one: drop or choose files. CSV takes any one of Archi's three files and finds the others by prefix.</li>
+        <li>Step two: the report. Counts of added, updated and refused; every problem at once, grouped, with its file and line and a fix where one is obvious.</li>
+        <li>CSV and XLSX go into the open model as one undo step. Each problem is resolved in the report (the suggested fix, or skip the row) or in the files, then Check again re-reads them; Import stays disabled until none is left.</li>
+        <li>An Exchange file makes a new model. Relationships the rules forbid are kept and flagged in Problems, so another tool's model is never cut.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const D={"layered": {"name": "Layered View", "nodes": [[20, 510, 710, 120, "Group", "External Application Services", 0], [284, 553, 133, 60, "BusinessService", "Customer data mutation Service", 1], [40, 553, 101, 60, "BusinessService", "Insurance Application Service", 1], [560, 553, 90, 60, "BusinessService", "Premium Payment Service", 1], [20, 820, 710, 120, "Group", "External infrastructure services", 0], [60, 863, 100, 40, "TechnologyService", "Claim Files Service", 1], [451, 863, 109, 40, "TechnologyService", "Customer File Service", 1], [20, 170, 710, 130, "Group", "External Business Services", 0], [372, 213, 100, 60, "BusinessService", "Claims Payment Service", 1], [40, 213, 103, 60, "BusinessService", "Claim Registration Service", 1], [152, 213, 110, 60, "BusinessService", "Customer Information Service", 1], [20, 970, 710, 270, "Group", "Infrastructure", 0], [50, 1013, 120, 190, "Node", "Mainframe", 1], [60, 1053, 90, 40, "SystemSoftware", "CICS", 2], [60, 1103, 90, 40, "SystemSoftware", "DBMS", 2], [58, 1153, 93, 38, "SystemSoftware", "Message Queing", 2], [460, 1083, 90, 50, "Device", "NAS File Server", 1], [210, 1063, 220, 90, "Node", "Unix Server Farm", 1], [220, 1093, 80, 50, "Device", "Unix Server", 2], [320, 1093, 80, 50, "Device", "Unix Server", 2], [20, 660, 710, 130, "Group", "Application Components and Services", 0], [440, 713, 87, 40, "ApplicationService", "Claim InfoServ", 1], [550, 703, 110, 60, "ApplicationComponent", "Financial Application", 1], [30, 703, 120, 60, "ApplicationComponent", "CRM System", 1], [290, 703, 120, 60, "ApplicationComponent", "Policy Data Management", 1], [180, 713, 80, 40, "ApplicationService", "CIS", 1], [20, 330, 710, 150, "Group", "Business processes and internal actors / roles", 0], [509, 393, 80, 40, "BusinessRole", "Insurer", 1], [31, 373, 450, 80, "BusinessProcess", "Handle Claim", 1], [269, 403, 82, 40, "BusinessProcess", "Valuate", 2], [371, 403, 100, 40, "BusinessProcess", "Pay", 2], [41, 403, 100, 40, "BusinessProcess", "Register", 2], [161, 403, 90, 40, "BusinessProcess", "Accept", 2], [602, 393, 115, 40, "BusinessActor", "Archisurance", 1], [20, 20, 710, 120, "Group", "External Roles and Actors", 0], [240, 63, 90, 40, "BusinessRole", "Insurant", 1], [390, 63, 90, 40, "BusinessActor", "Client", 1]], "conns": [[284, 553, 133, 60, 41, 403, 100, 40, "ServingRelationship"], [40, 553, 101, 60, 41, 403, 100, 40, "ServingRelationship"], [560, 553, 90, 60, 371, 403, 100, 40, "ServingRelationship"], [60, 863, 100, 40, 30, 703, 120, 60, "ServingRelationship"], [60, 863, 100, 40, 290, 703, 120, 60, "ServingRelationship"], [451, 863, 109, 40, 290, 703, 120, 60, "ServingRelationship"], [451, 863, 109, 40, 550, 703, 110, 60, "ServingRelationship"], [372, 213, 100, 60, 240, 63, 90, 40, "ServingRelationship"], [40, 213, 103, 60, 240, 63, 90, 40, "ServingRelationship"], [152, 213, 110, 60, 240, 63, 90, 40, "ServingRelationship"], [50, 1013, 120, 190, 60, 863, 100, 40, "RealizationRelationship"], [460, 1083, 90, 50, 451, 863, 109, 40, "RealizationRelationship"], [440, 713, 87, 40, 550, 703, 110, 60, "ServingRelationship"], [550, 703, 110, 60, 560, 553, 90, 60, "RealizationRelationship"], [30, 703, 120, 60, 180, 713, 80, 40, "RealizationRelationship"], [30, 703, 120, 60, 40, 553, 101, 60, "RealizationRelationship"], [290, 703, 120, 60, 440, 713, 87, 40, "RealizationRelationship"], [290, 703, 120, 60, 284, 553, 133, 60, "RealizationRelationship"], [180, 713, 80, 40, 290, 703, 120, 60, "ServingRelationship"], [509, 393, 80, 40, 31, 373, 450, 80, "AssignmentRelationship"], [269, 403, 82, 40, 371, 403, 100, 40, "TriggeringRelationship"], [371, 403, 100, 40, 372, 213, 100, 60, "RealizationRelationship"], [41, 403, 100, 40, 161, 403, 90, 40, "TriggeringRelationship"], [41, 403, 100, 40, 40, 213, 103, 60, "RealizationRelationship"], [161, 403, 90, 40, 152, 213, 110, 60, "RealizationRelationship"], [161, 403, 90, 40, 269, 403, 82, 40, "TriggeringRelationship"], [602, 393, 115, 40, 509, 393, 80, 40, "AssignmentRelationship"], [390, 63, 90, 40, 240, 63, 90, 40, "AssignmentRelationship"]]}, "process": {"name": "Business Process View", "nodes": [[200, 663, 120, 60, "BusinessRole", "Customer", 0], [20, 184, 120, 40, "BusinessEvent", "Damage Occured", 0], [139, 302, 120, 55, "BusinessObject", "Customer File", 0], [480, 24, 100, 50, "BusinessObject", "Damage Claim", 0], [603, 663, 120, 60, "BusinessCollaboration", "Contracting", 0], [170, 154, 660, 90, "BusinessProcess", "Handle Claim", 0], [350, 174, 120, 60, "BusinessProcess", "Accept", 1], [190, 174, 120, 60, "BusinessProcess", "Register", 1], [520, 174, 120, 60, "BusinessProcess", "Valuate", 1], [680, 174, 120, 60, "BusinessProcess", "Pay", 1], [414, 514, 120, 60, "BusinessRole", "Insurer", 0], [350, 604, 120, 60, "BusinessRole", "Intermediary", 0], [20, 424, 120, 60, "BusinessEvent", "Request for Insurance", 0], [180, 24, 80, 50, "Representation", "Claim Form", 0], [170, 394, 587, 100, "BusinessProcess", "Close Contract", 0], [410, 424, 129, 60, "BusinessProcess", "Create Contract", 1], [602, 424, 120, 60, "BusinessInteraction", "Check and  Sign Contract", 1], [185, 424, 150, 60, "BusinessInteraction", "Formalise Request", 1], [440, 302, 120, 55, "BusinessObject", "Insurance Policy", 0], [190, 514, 140, 60, "BusinessCollaboration", "Negotiation", 0], [680, 302, 120, 55, "BusinessObject", "Customer File", 0]], "conns": [[200, 663, 120, 60, 20, 424, 120, 60, "TriggeringRelationship"], [20, 184, 120, 40, 190, 174, 120, 60, "TriggeringRelationship"], [603, 663, 120, 60, 414, 514, 120, 60, "AggregationRelationship"], [603, 663, 120, 60, 350, 604, 120, 60, "AggregationRelationship"], [603, 663, 120, 60, 602, 424, 120, 60, "AssignmentRelationship"], [603, 663, 120, 60, 200, 663, 120, 60, "AggregationRelationship"], [350, 174, 120, 60, 139, 302, 120, 55, "AccessRelationship"], [350, 174, 120, 60, 480, 24, 100, 50, "AccessRelationship"], [350, 174, 120, 60, 440, 302, 120, 55, "AccessRelationship"], [350, 174, 120, 60, 520, 174, 120, 60, "TriggeringRelationship"], [190, 174, 120, 60, 139, 302, 120, 55, "AccessRelationship"], [190, 174, 120, 60, 350, 174, 120, 60, "TriggeringRelationship"], [190, 174, 120, 60, 480, 24, 100, 50, "AccessRelationship"], [520, 174, 120, 60, 480, 24, 100, 50, "AccessRelationship"], [520, 174, 120, 60, 680, 174, 120, 60, "TriggeringRelationship"], [680, 174, 120, 60, 139, 302, 120, 55, "AccessRelationship"], [680, 174, 120, 60, 680, 302, 120, 55, "AccessRelationship"], [414, 514, 120, 60, 410, 424, 129, 60, "AssignmentRelationship"], [20, 424, 120, 60, 185, 424, 150, 60, "TriggeringRelationship"], [180, 24, 80, 50, 480, 24, 100, 50, "RealizationRelationship"], [410, 424, 129, 60, 602, 424, 120, 60, "TriggeringRelationship"], [185, 424, 150, 60, 410, 424, 129, 60, "TriggeringRelationship"], [190, 514, 140, 60, 185, 424, 150, 60, "AssignmentRelationship"], [190, 514, 140, 60, 350, 604, 120, 60, "AggregationRelationship"], [190, 514, 140, 60, 414, 514, 120, 60, "AggregationRelationship"], [190, 514, 140, 60, 200, 663, 120, 60, "AggregationRelationship"]]}, "elements": [["1813", "ApplicationComponent", "Bank System", ""], ["1793", "ApplicationComponent", "Call center application", ""], ["867", "ApplicationComponent", "Claim Data Management", ""], ["1393", "ApplicationComponent", "CRM System", ""], ["855", "ApplicationComponent", "Customer Data  Access", ""], ["1399", "ApplicationComponent", "Financial Application", ""], ["843", "ApplicationComponent", "Home & Away Policy Administration", ""], ["861", "ApplicationComponent", "Policy Data Management", ""], ["849", "ApplicationComponent", "Risk Assessment", ""], ["1800", "ApplicationComponent", "Web portal", ""], ["897", "ApplicationFunction", "Calculate Premium", ""], ["891", "ApplicationFunction", "Calculate Risk", ""], ["903", "ApplicationFunction", "Create Policy", ""], ["885", "ApplicationFunction", "Policy Creation", ""]], "nE": 120, "relations": [["880", "AccessRelationship", "", "", "855", "837"], ["882", "AccessRelationship", "", "", "867", "839"], ["884", "AccessRelationship", "", "", "861", "838"], ["972", "AccessRelationship", "", "", "903", "838"], ["974", "AccessRelationship", "", "", "909", "837"], ["976", "AccessRelationship", "", "", "891", "946"], ["693", "AccessRelationship", "create/ update", "", "564", "674"], ["697", "AccessRelationship", "create/ update", "", "564", "673"], ["708", "AccessRelationship", "crud", "", "580", "673"], ["695", "AccessRelationship", "read", "", "572", "674"]], "nR": 176, "props": [], "nP": 0, "views": [["16fe3cf9", "Goal and Principle View"], ["3641", "Archimate View"], ["3698", "Organisation Structure View"], ["3722", "Business Function View"], ["3761", "Business Process View"], ["3821", "Information Structure View"], ["3865", "Application Behaviour View"], ["3893", "Technical Infrastructure View"], ["3944", "Application Structure View"], ["3965", "Organisation Tree View"], ["3999", "Business Product View"], ["4025", "Service Realisation View"], ["4056", "Layered View"], ["4165", "Actor Cooperation view"], ["4224", "Business Cooperation View"], ["4279", "Application Cooperation View"], ["4318", "Implementation and Installation View"]], "purpose": "An example of a fictional Insurance company."}
+;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const S={mode:'export',state:'ready',theme:'light',plat:'desktop',fmt:'png',scope:'view',scale:200,margin:10,bg:'white',colours:'file',text:'text',fonts:false,pdfpage:'fit',delim:',',enc:'UTF-8',prefix:'',strip:false,excel:false,csvtab:'elements',org:true,lang:'en',validate:true,xsd:false,rtheme:'reader',hide:true,ftab:'elements',problems:true};
+try{Object.assign(S,JSON.parse(localStorage.getItem('e0')||'{}'),{state:'ready'})}catch(e){}
+const save=()=>{try{localStorage.setItem('e0',JSON.stringify(S))}catch(e){}};
+const FORMATS=[['Image',[['png','PNG','.png'],['svg','SVG','.svg'],['pdf','PDF','.pdf']]],['Data',[['csv','CSV','.csv'],['xlsx','Excel workbook','.xlsx'],['oef','Open Exchange','.xml']]],['Report',[['html','HTML report','.html']]]];
+const IMAGE=['png','svg','pdf'];
+const SCOPES=[['view','This view'],['sel','Selection (4)'],['views','All views (17)'],['model','Model']];
+const okScope=(f,s)=>IMAGE.includes(f)?s!=='model':(s==='model');
+const FILL={b:'#ffffb5',a:'#b5ffff',t:'#c9e7b7',g:'#d2d7d7'};
+const FILLD={b:'#3b3a1f',a:'#173b3e',t:'#24361f',g:'#1f2937'};
+const layer=t=>t==='Group'?'g':t.startsWith('Business')?'b':t.startsWith('Application')||t.startsWith('Data')?'a':'t';
+const SEL=new Set(['Handle Claim','Register','Accept','Valuate']);
+function wrap(name,w){const max=Math.max(6,Math.floor((w-10)/6.1));const out=[];let line='';for(const word of name.split(' ')){if((line+' '+word).trim().length>max&&line){out.push(line);line=word}else line=(line+' '+word).trim()}if(line)out.push(line);return out.slice(0,3)}
+function viewSvg(v,{margin=10,dark=false,only=null}={}){
+  const nodes=v.nodes.filter(n=>!only||only.has(n[5]));
+  const x0=Math.min(...nodes.map(n=>n[0]))-margin,y0=Math.min(...nodes.map(n=>n[1]))-margin;
+  const W=Math.max(...nodes.map(n=>n[0]+n[2]))+margin-x0,H=Math.max(...nodes.map(n=>n[1]+n[3]))+margin-y0;
+  const ink=dark?'#e2e8f0':'#111',line=dark?'#94a3b8':'#333',fill=dark?FILLD:FILL;
+  const keep=new Set(nodes.map(n=>n[0]+','+n[1]));
+  const conns=v.conns.filter(c=>keep.has(c[0]+','+c[1])&&keep.has(c[4]+','+c[5]));
+  const cx=(x,y,w,h)=>[x+w/2,y+h/2];
+  const clip=(a,b)=>{const[x,y,w,h]=a;const[cx1,cy1]=cx(...a);const dx=b[0]-cx1,dy=b[1]-cy1;const t=Math.min(Math.abs((w/2)/(dx||1e-6)),Math.abs((h/2)/(dy||1e-6)));return[cx1+dx*t,cy1+dy*t]};
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${W} ${H}" font-family="Inter, system-ui, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${line}"/></marker><marker id="ht" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="${dark?'#0b1120':'#fff'}" stroke="${line}"/></marker><marker id="dt" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="4" fill="${line}"/></marker></defs>`;
+  for(const n of nodes.filter(n=>n[4]==='Group'))s+=`<rect x="${n[0]}" y="${n[1]}" width="${n[2]}" height="${n[3]}" fill="${fill.g}" fill-opacity=".5" stroke="${line}" stroke-dasharray="4 3"/><text x="${n[0]+6}" y="${n[1]+14}" font-size="11" fill="${ink}">${esc(n[5])}</text>`;
+  for(const c of conns){const a=c.slice(0,4),b=c.slice(4,8),t=c[8];const p=clip(a,cx(...b)),q=clip(b,cx(...a));const dash=/Realization|Access|Influence/.test(t)?' stroke-dasharray="5 3"':'';const m=/Realization/.test(t)?' marker-end="url(#ht)"':/Triggering|Serving|Access|Flow/.test(t)?' marker-end="url(#ah)"':/Assignment/.test(t)?' marker-start="url(#dt)" marker-end="url(#ah)"':'';s+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${line}"${dash}${m}/>`}
+  for(const n of nodes.filter(n=>n[4]!=='Group')){const[x,y,w,h,t,name]=n;const r=/Process|Event|Service/.test(t)?10:0;s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill[layer(t)]}" stroke="${line}"/>`;const L=wrap(name,w);L.forEach((l,i)=>s+=`<text x="${x+w/2}" y="${y+h/2+(i-(L.length-1)/2)*13+4}" font-size="11" text-anchor="middle" fill="${ink}">${esc(l)}</text>`)}
+  return{svg:s+'</svg>',W,H};
+}
+$('canvasview').innerHTML=viewSvg(D.process,{margin:20}).svg;
+function seg(id,opts,key){const el=$(id);if(opts)el.innerHTML=opts.map(([v,l])=>`<button data-v="${v}" aria-pressed="${S[key]===v}">${l}</button>`).join('');el.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',S[key]===b.dataset.v);b.onclick=()=>{S[key]=b.dataset.v;if(key==='mode')S.state='ready';render()}})}
+const STATES={export:[['ready','Ready'],['busy','Exporting'],['error','Error'],['done','Done']],import:[['pick','Pick files'],['report','Report'],['busy','Importing'],['done','Done']]};
+const fmtName=f=>FORMATS.flatMap(g=>g[1]).find(x=>x[0]===f);
+function outName(){const base=S.scope==='view'?'Archisurance - Business Process View':S.scope==='sel'?'Archisurance - Business Process View (selection)':'Archisurance';
+  if(IMAGE.includes(S.fmt))return S.scope==='views'?[`Archisurance views (${S.fmt.toUpperCase()}).zip`]:[base+fmtName(S.fmt)[2]];
+  if(S.fmt==='csv')return['elements','relations','properties'].map(n=>S.prefix+n+'.csv').concat(S.plat==='browser'?[]:[]);
+  return[base+fmtName(S.fmt)[2]]}
+function settingsHtml(){const f=S.fmt;let h='';
+  const chk=(k,l,sub='')=>`<label class="chk"><input type="checkbox" data-k="${k}" ${S[k]?'checked':''}><div>${l}${sub?`<small>${sub}</small>`:''}</div></label>`;
+  const sel=(k,l,opts,hint='')=>`<label class="row"><span>${l}</span><select data-k="${k}">${opts.map(([v,t])=>`<option value="${v}" ${S[k]==v?'selected':''}>${t}</option>`).join('')}</select>${hint?`<span class="hint">${hint}</span>`:''}</label>`;
+  if(f==='png')h+=`<label class="row"><span>Scale</span><span class="rangeline"><input type="range" min="25" max="400" step="25" data-k="scale" value="${S.scale}"><output>${S.scale} %</output></span><span class="hint">200 % stays sharp on high-density screens and slides.</span></label>`;
+  if(IMAGE.includes(f)){h+=`<label class="row"><span>Margin</span><span class="rangeline"><input type="range" min="0" max="60" step="5" data-k="margin" value="${S.margin}"><output>${S.margin} px</output></span></label>`;
+    h+=sel('bg','Background',f==='pdf'?[['white','White']]:[['white','White'],['clear','Transparent']]);
+    h+=sel('colours','Colours',[['file','As in the model (Paper)'],['theme','The app’s theme']],'Paper draws the model’s own colours, as Archi does.');}
+  if(f==='svg'||f==='pdf'){h+=sel('text','Text',[['text','Text, selectable and searchable'],['shapes','Shapes, exact everywhere']]);h+=chk('fonts','Embed fonts','Only with text as text. Adds Inter, about 300 KB.');}
+  if(f==='pdf')h+=sel('pdfpage','Page',[['fit','Fit to the view'],['a4','A4 landscape'],['letter','Letter landscape']]);
+  if(f==='csv'){h+=sel('delim','Delimiter',[[',','Comma'],[';','Semicolon'],['\t','Tab']]);h+=sel('enc','Encoding',[['UTF-8','UTF-8'],['UTF-8 BOM','UTF-8 with BOM (Excel)'],['ANSI','The system’s (ANSI)']]);
+    h+=`<label class="row"><span>File name prefix</span><input type="text" data-k="prefix" value="${esc(S.prefix)}" placeholder="none"><span class="hint">Files: ${outName().map(esc).join(', ')}</span></label>`;
+    h+=chk('strip','Strip newlines','Line breaks in documentation become spaces.')+chk('excel','Excel compatible','Keeps leading zeros; guards cells starting with = + - @.');}
+  if(f==='xlsx')h+=`<div class="row"><span>Sheets</span><span class="hint">Elements, Relations and Properties, with Archi’s CSV columns. Text stays text, so no Excel escaping is needed.</span></div>`+chk('strip','Strip newlines','');
+  if(f==='oef'){h+=chk('org','Folders as organizations','Keeps the model tree’s folders.')+sel('lang','Language',[['en','English (en)'],['fr','French (fr)'],['de','German (de)'],['nl','Dutch (nl)']],'Tags every name and documentation with xml:lang.')+chk('validate','Check against the Open Group schema','Before writing; a failure names the object.')+chk('xsd','Copy the schema files next to it','');
+    h+=`<details class="meta"><summary>Metadata (Dublin Core)</summary><label class="row"><span>Title</span><input type="text" value="Archisurance"></label><label class="row"><span>Creator</span><input type="text" placeholder="Name or team"></label><label class="row"><span>Description</span><input type="text" value="${esc(D.purpose)}"></label><span class="hint">12 more fields: subject, publisher, date, rights…</span></details>`;}
+  if(f==='html'){h+=sel('rtheme','Report theme',[['reader','Follow the reader’s system'],['light','Light'],['dark','Dark']])+chk('hide','Leave out folders marked hide_from_export','Archi’s property for reports.');
+    h+=`<div class="row"><span>One file</span><span class="hint">Views as SVG with every element linked, documentation as Markdown, search by name. Opens from the disk or any web server.</span></div>`;}
+  return h}
+function previewHtml(){const f=S.fmt,dark=S.colours==='theme'&&S.theme==='dark';
+  if(IMAGE.includes(f)){
+    if(S.scope==='views')return{info:`<span><b>17 files</b> in one ZIP</span><span>${S.fmt.toUpperCase()} at ${S.scale} %</span>`,body:`<div class="code">${D.views.map(v=>esc(v[1])+'.'+S.fmt).join('\n')}</div>`};
+    const v=viewSvg(D.process,{margin:+S.margin,dark,only:S.scope==='sel'?SEL:null});
+    const k=f==='png'?S.scale/100:1;const px=f==='png'?`${Math.round(v.W*k)} × ${Math.round(v.H*k)} px`:f==='svg'?`${v.W} × ${v.H} viewBox`:S.pdfpage==='fit'?`${Math.round(v.W*.75)} × ${Math.round(v.H*.75)} pt page`:S.pdfpage==='a4'?'A4 landscape':'Letter landscape';
+    const kb=f==='png'?Math.round(v.W*v.H*k*k*0.00045):f==='svg'?(S.fonts?318:24):(S.fonts?190:38);
+    const cls='paper '+(S.bg==='clear'?'clear':dark?'night':'');
+    return{info:`<span><b>${px}</b></span><span>about ${kb} KB</span>`,body:`<div class="${cls}" style="width:min(100%,${Math.round(v.W)}px)">${v.svg}</div>`}}
+  if(f==='csv'){const d=S.delim,q=s=>{let x=String(s);if(S.strip)x=x.replace(/\r?\n/g,' ');if(S.excel&&/^[=+\-@]/.test(x))x=' '+x;if(S.excel&&/^(0| )/.test(x))return`"=""${x.replace(/"/g,'""')}"""`;return'"'+x.replace(/"/g,'""')+'"'};
+    const T={elements:[['ID','Type','Name','Documentation','Specialization'],['1734','ArchimateModel','Archisurance',D.purpose,''],...D.elements.map(r=>[...r,''])],relations:[['ID','Type','Name','Documentation','Source','Target','Specialization'],...D.relations.map(r=>[...r,''])],properties:[['ID','Key','Value']]};
+    const rows=T[S.csvtab].map(r=>r.map(q).join(d==='\t'?'\t':d)).join('\n');
+    const n={elements:D.nE+1,relations:D.nR,properties:0}[S.csvtab];
+    return{info:`<span><b>${S.prefix}${S.csvtab}.csv</b></span><span>${n} rows, ${S.enc}, CRLF</span>`,body:`<div class="colwrap"><div class="ftabs">${['elements','relations','properties'].map(t=>`<button data-tab="${t}" aria-pressed="${S.csvtab===t}">${S.prefix}${t}.csv</button>`).join('')}</div><div class="code">${esc(rows)}${S.csvtab==='properties'?'\n\n<span style="color:var(--t3)">Archisurance has no properties: the file has its header only, as Archi writes it.</span>':'\n…'}</div></div>`}}
+  if(f==='xlsx'){const T={elements:[['ID','Type','Name','Documentation','Specialization'],...D.elements.slice(0,12).map(r=>[...r,''])],relations:[['ID','Type','Name','Documentation','Source','Target','Specialization'],...D.relations.map(r=>[...r,''])],properties:[['ID','Key','Value']]};
+    const t=T[S.ftab];return{info:`<span><b>Archisurance.xlsx</b></span><span>3 sheets, ${D.nE+D.nR+1} rows</span>`,body:`<div class="colwrap"><div class="ftabs">${['elements','relations','properties'].map(x=>`<button data-xtab="${x}" aria-pressed="${S.ftab===x}">${x[0].toUpperCase()+x.slice(1)}</button>`).join('')}</div><div style="overflow:auto"><table class="sheet"><tr><th></th>${t[0].map((_,i)=>`<th>${String.fromCharCode(65+i)}</th>`).join('')}</tr>${t.map((r,i)=>`<tr><th>${i+1}</th>${r.map(c=>`<td title="${esc(c)}">${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div></div>`}}
+  if(f==='oef'){const id=x=>/^[0-9]/.test(x)?'id-'+x:x;const L=S.lang;
+    const els=D.elements.slice(0,4).map(e=>`    <element identifier="${id(e[0])}" xsi:type="${e[1]}">\n      <name xml:lang="${L}">${esc(e[2])}</name>\n    </element>`).join('\n');
+    const x=`<?xml version="1.0" encoding="UTF-8"?>\n<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/"\n    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"\n    xsi:schemaLocation="… archimate3_Diagram.xsd"\n    identifier="id-1734">\n  <name xml:lang="${L}">Archisurance</name>\n  <documentation xml:lang="${L}">${esc(D.purpose)}</documentation>\n  <elements>\n${esc(els)}\n    …\n  </elements>\n  <relationships>…</relationships>${S.org?'\n  <organizations>…</organizations>':''}\n  <views>…</views>\n</model>`;
+    return{info:`<span><b>Archisurance.xml</b></span><span>Exchange Format 3.1${S.validate?', checked':''}</span>`,body:`<div class="colwrap"><div class="code">${x.replace(/&lt;/g,'&lt;')}</div><p class="hint" style="color:var(--t3);font-size:12px">Ids that start with a digit get <code>id-</code>, as Archi writes them. Sketch and canvas views, images and gradients have no place in the format and are left out.</p></div>`}}
+  if(f==='html'){const v=viewSvg(D.process,{margin:10});return{info:`<span><b>Archisurance.html</b></span><span>one file, about 640 KB</span>`,body:`<div style="width:100%;display:grid;grid-template-columns:150px minmax(0,1fr);border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff;color:#0f172a;font-size:11px;align-self:start"><div style="background:#f8fafc;border-right:1px solid #e2e8f0;padding:8px;line-height:1.8"><b>Archisurance</b><br>▸ Business<br>▸ Application<br>▸ Technology<br>▾ Views<br>${D.views.slice(0,7).map(v=>'&nbsp;&nbsp;'+esc(v[1])).join('<br>')}<br>&nbsp;&nbsp;…</div><div style="padding:10px"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Business Process View</div><div style="border:1px solid #e2e8f0">${v.svg}</div><div style="margin-top:6px;color:#64748b">Elements 21 · Relationships 19 · Click an element for its page</div></div></div>`}}
+}
+function exportDlg(){const f=S.fmt;const p=previewHtml();const files=outName();
+  const where=S.plat==='desktop'?`Saves to <code>~/Documents/Exports/${esc(files.length>1?files.length+' files':files[0])}</code><button class="link">Change…</button>`:`Downloads <code>${esc(files.length>1?'Archisurance CSV.zip':files[0])}</code>`;
+  let foot;
+  if(S.state==='busy')foot=`<div class="progress"><span>Exporting view 10 of 17, Layered View…</span><i><b></b></i></div><div class="sp"><button class="btn" data-a="cancel">Cancel</button></div>`;
+  else if(S.state==='error')foot=`<div class="err"><span>⚠</span><span>Couldn’t write “${esc(files[0])}”: the disk is full. Nothing was saved.</span></div><div class="sp"><button class="btn" data-a="cancel">Cancel</button><button class="btn primary" data-a="go">Try again</button></div>`;
+  else foot=`<div class="dest">${where}</div><div class="sp"><span class="kbd" title="Export again">⇧⌘E repeats</span><button class="btn" data-a="cancel">Cancel</button><button class="btn primary" data-a="go">Export</button></div>`;
+  return`<div class="dlg" role="dialog" aria-modal="true" aria-label="Export"><div class="dh"><h3>Export</h3><span class="dsel what" role="group" aria-label="What to export">${SCOPES.map(([v,l])=>`<button data-scope="${v}" aria-pressed="${S.scope===v}" ${okScope(f,v)?'':'disabled'}>${l}</button>`).join('')}</span><button class="x" aria-label="Close" data-a="cancel">✕</button></div>
+  <div class="db"><div class="formats" role="listbox" aria-label="Format">${FORMATS.map(([g,fs])=>`<div class="grp">${g}</div>`+fs.map(([k,l,ext])=>`<button class="fmt" role="option" data-fmt="${k}" aria-selected="${f===k}">${l}<small>${ext}</small></button>`).join('')).join('')}</div>
+  <div class="settings">${settingsHtml()}</div>
+  <div class="preview"><div class="ph">${p.info}</div><div class="stage">${p.body}</div></div></div>
+  <div class="df">${foot}</div></div>`}
+function importDlg(){
+  if(S.state==='pick')return`<div class="dlg" role="dialog" aria-modal="true" aria-label="Import" style="grid-template-rows:auto auto auto"><div class="dh"><h3>Import</h3><button class="x" aria-label="Close" data-a="cancel">✕</button></div><div class="drop"><b>Drop files here</b><span>CSV files (any one of Archi’s three), an Excel workbook, an Exchange file (.xml) or an Archi model</span><div class="fileset"><span class="chip">elements.csv</span><span class="chip">Archisurance.xlsx</span><span class="chip">model.xml</span><span class="chip">other.archimate</span></div><button class="btn" data-a="report">Choose files…</button></div><div class="df"><div class="dest">CSV, workbooks and Archi models go into Archisurance as one undo step. An Exchange file opens as a new model.</div></div></div>`;
+  const bad=S.problems;
+  const probs=bad?`<div class="pgroup"><h4><span class="dot"></span>Relationship not allowed <span class="n">1</span></h4><div class="prob"><span class="loc">relations.csv:14</span><span>Triggering from <b>Customer</b> (Business Role) to <b>Insurant</b> (Business Role)</span><span class="fix">Import as Association · Skip</span><span class="why">ArchiMate allows Triggering only between behaviour elements. Archi refuses this row too.</span></div></div>
+  <div class="pgroup"><h4><span class="dot"></span>Unknown type <span class="n">1</span></h4><div class="prob"><span class="loc">elements.csv:9</span><span>“BusinessProces” on <b>Close Contract</b></span><span class="fix">Import as BusinessProcess · Skip</span><span class="why">Types are Archi’s class names.</span></div></div>
+  <div class="pgroup"><h4><span class="dot"></span>Missing concept <span class="n">1</span></h4><div class="prob"><span class="loc">properties.csv:3</span><span>No element or relationship has id <b>id-9001</b></span><span class="fix">Skip</span><span class="why">A property row names the concept it belongs to by id.</span></div></div>`:`<div class="note">All rows can be imported. One undo step reverts the whole import.</div>`;
+  const changes=`<div class="pgroup"><h4><span class="dot g"></span>Added <span class="n">2</span></h4><div class="chg"><span>Business Process</span><span>Close Contract</span></div><div class="chg"><span>Application Service</span><span>Contract Archive Service</span></div></div><div class="pgroup"><h4><span class="dot w"></span>Updated <span class="n">5</span></h4><div class="chg"><span>Name</span><span><s>Customer File Service</s> Customer Data Service</span></div><div class="chg"><span>Documentation</span><span>Handle Claim: 2 lines added</span></div><div class="chg"><span>Specialization</span><span>CRM System: SaaS</span></div><div class="chg"><span>…</span><span>2 more</span></div></div>`;
+  let foot=S.state==='busy'?`<div class="progress"><span>Applying 7 changes…</span><i><b></b></i></div>`:bad?`<div class="dest">Resolve each problem here, or fix the files and check again. Nothing has changed yet.</div><div class="sp"><button class="btn" data-a="cancel">Cancel</button><button class="btn" data-a="fixall">Check again</button><button class="btn primary" aria-disabled="true">Import</button></div>`:`<div class="dest">Into <b>Archisurance</b>, as one undo step</div><div class="sp"><button class="btn" data-a="cancel">Cancel</button><button class="btn primary" data-a="go">Import 7 changes</button></div>`;
+  return`<div class="dlg" role="dialog" aria-modal="true" aria-label="Import"><div class="dh"><h3>Import into Archisurance</h3><span class="fileset what"><span class="chip">elements.csv</span><span class="chip">relations.csv</span><span class="chip">properties.csv</span></span><button class="x" aria-label="Close" data-a="cancel">✕</button></div>
+  <div class="rep"><div class="counts"><div class="count add"><span>Added</span><b>2</b></div><div class="count"><span>Updated</span><b>5</b></div><div class="count ${bad?'bad':''}"><span>Problems</span><b>${bad?3:0}</b></div><span class="hint" style="color:var(--t3);font-size:12px">${bad?'Every problem is listed at once. Archi stops at the first one.':'Unchanged rows: 287'}</span></div><div class="items">${probs}${changes}</div></div><div class="df">${foot}</div></div>`}
+function render(){
+  seg('mode',null,'mode');seg('theme',null,'theme');seg('plat',null,'plat');
+  if(!STATES[S.mode].some(s=>s[0]===S.state))S.state=STATES[S.mode][0][0];
+  seg('state',STATES[S.mode],'state');
+  $('app').classList.toggle('dark',S.theme==='dark');
+  if(!okScope(S.fmt,S.scope))S.scope=IMAGE.includes(S.fmt)?'view':'model';
+  const L=$('layer');
+  if(S.state==='done'){const msg=S.mode==='export'?`Exported “${esc(outName()[0])}”`:'Imported 7 changes into Archisurance';L.innerHTML=`<div class="toast">${msg}<a>${S.mode==='export'?(S.plat==='desktop'?'Show in Finder':'Open'):'Undo'}</a></div>`}
+  else L.innerHTML=`<div class="scrim">${S.mode==='export'?exportDlg():importDlg()}</div>`;
+  L.querySelectorAll('[data-fmt]').forEach(b=>b.onclick=()=>{S.fmt=b.dataset.fmt;render()});
+  L.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{S.scope=b.dataset.scope;render()});
+  L.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{S.csvtab=b.dataset.tab;render()});
+  L.querySelectorAll('[data-xtab]').forEach(b=>b.onclick=()=>{S.ftab=b.dataset.xtab;render()});
+  L.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k;const ev=el.type==='range'||el.type==='text'?'input':'change';el.addEventListener(ev,()=>{S[k]=el.type==='checkbox'?el.checked:el.type==='range'?+el.value:el.value;if(el.type==='text'){const pos=el.selectionStart;render();const n=L.querySelector(`[data-k="${k}"]`);n.focus();n.setSelectionRange(pos,pos)}else{render();const n=L.querySelector(`[data-k="${k}"]`);n&&n.focus()}})});
+  L.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;S.state=a==='go'?'busy':a==='cancel'?(S.mode==='export'?'ready':'pick'):a==='report'?'report':a==='fixall'?(S.problems=false,'report'):S.state;render()});
+  const fk=L.querySelector('.fmt[aria-selected=true]');
+  const lb=L.querySelector('.formats');if(lb)lb.onkeydown=e=>{if(!/Arrow(Up|Down)/.test(e.key))return;e.preventDefault();const all=FORMATS.flatMap(g=>g[1].map(x=>x[0]));const i=all.indexOf(S.fmt)+(e.key==='ArrowDown'?1:-1);S.fmt=all[(i+all.length)%all.length];render();L.querySelector('.fmt[aria-selected=true]').focus()};
+  save();
+}
+const SET=[
+['PNG','Scale','100 %, 25–400','200 %','chg','Sharp on high-density screens and slides; still one slider.'],
+['PNG','Margin','10 px, fixed','10 px, 0–60','add','Tight crops for documents.'],
+['PNG, SVG','Background','White','White or transparent','add','Transparent for slides on coloured backgrounds.'],
+['Image','Colours','The model’s','The model’s (Paper) or the app theme','add','A dark-theme picture for dark slides.'],
+['Image','What','The open view','View, selection or all views (ZIP)','add','Archi exports one view at a time.'],
+['SVG, PDF','Text','As shapes','As text','chg','Selectable, searchable and smaller; shapes stay an option.'],
+['SVG, PDF','Embed fonts','Off','Off','same',''],
+['SVG','viewBox fields','Editable','Automatic','drop','The margin covers it; rarely used.'],
+['SVG, PDF','Text clipping workaround','Off','None','drop','Works around a Batik bug strata does not have.'],
+['PDF','Page','Fit to the view','Fit, A4 or Letter landscape','add','Printable pages for review packs.'],
+['CSV','Delimiter','Comma','Comma','same','Semicolon and tab offered, as in Archi.'],
+['CSV','Encoding','UTF-8','UTF-8','same','UTF-8 with BOM and the system encoding offered.'],
+['CSV','File name prefix','None','None','same',''],
+['CSV','Strip newlines','Off','Off','same',''],
+['CSV','Excel compatible','Off','Off','same','The XLSX export makes it unnecessary.'],
+['XLSX','Workbook','Paid plugin','Three sheets, Archi’s CSV columns','add','Free Excel export (section 6).'],
+['Exchange','Folders as organizations','On','On','same',''],
+['Exchange','Language','System locale','System locale','same',''],
+['Exchange','Validate','On','On','same','strata checks the schema rules it relies on; the XSD itself runs in tests.'],
+['Exchange','Copy schema files','Off','Off','same',''],
+['Exchange','Metadata','15 Dublin Core fields','Same, folded','same','Title and description prefilled from the model.'],
+['HTML','Form','A folder of pages','One self-contained file','chg','Mailable; opens from the disk.'],
+['HTML','Views','PNG with image maps','SVG, every element a link','chg','Sharp at any zoom, links on lines too.'],
+['HTML','Theme','Light','Follows the reader','add',''],
+['HTML','hide_from_export','Honoured','Honoured','same',''],
+['HTML','SQL query tab','Yes','No','drop','Rarely used; the matrix answers most of those questions.']];
+document.querySelector('#settable tbody').innerHTML=SET.map(r=>`<tr><td class="f">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td><span class="tag ${r[4]}">${{same:'same',chg:'changed',add:'added',drop:'dropped'}[r[4]]}</span></td><td>${esc(r[5])}</td></tr>`).join('');
+render();
+}
+</script>
