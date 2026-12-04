@@ -265,7 +265,7 @@ fn show_element(
 }
 
 /// The diagram objects and connections of `view` showing `concept`.
-fn occurrences(tx: &Tx, view: NodeId, concept: NodeId) -> Vec<NodeId> {
+pub(super) fn occurrences(tx: &Tx, view: NodeId, concept: NodeId) -> Vec<NodeId> {
     tx.m.referrers(concept)
         .iter()
         .filter(|r| matches!(r.kind, RefKind::Element | RefKind::Relationship))
@@ -296,17 +296,9 @@ pub(super) fn add_connection(
         attr("target", &target_id),
         attr("archimateRelationship", &rel_id)
     );
-    let doc = tx.doc();
-    let before = schema::class_of(doc, source)
-        .and_then(|c| schema::child_before(doc, source, c, "sourceConnection"));
+    let before = tx.source_connection_slot(source);
     let node = tx.insert_xml(source, before, &xml)?;
-    let listed = tx.doc().attr_raw(target, "targetConnections").unwrap_or("");
-    let list = if listed.trim().is_empty() {
-        id.clone()
-    } else {
-        format!("{listed} {id}")
-    };
-    tx.put_attr(target, "targetConnections", Some(&list))?;
+    tx.list_target(target, &id)?;
     tx.created().connections.push(id);
     Ok(node)
 }
@@ -438,26 +430,15 @@ fn connect_existing(
 /// The diagram object or connection a connection may end on, with the concept it shows.
 fn connectable(tx: &Tx, view: NodeId, id: &str) -> Result<(NodeId, NodeId), CommandError> {
     let node = node_of(tx.m, id)?;
-    if let Some(o) = tx.m.object(node).filter(|o| o.view == view) {
-        return match (o.kind, o.target) {
-            (ObjectKind::Element, Some(e)) => Ok((node, e)),
-            (ObjectKind::Element, None) => refuse("This object shows a missing element"),
-            (ObjectKind::Note, _) => {
-                refuse("Notes take plain connections, which strata cannot draw yet")
-            }
-            (ObjectKind::Group, _) => {
-                refuse("Groups take plain connections, which strata cannot draw yet")
-            }
-            _ => refuse("This object cannot be connected"),
-        };
+    let in_view = tx.m.object(node).map(|o| o.view) == Some(view)
+        || tx.m.connection(node).map(|c| c.view) == Some(view);
+    if !in_view {
+        return refuse(format!("{id} is not in this view"));
     }
-    if let Some(c) = tx.m.connection(node).filter(|c| c.view == view) {
-        return match c.relationship {
-            Some(r) => Ok((node, r)),
-            None => refuse("A plain connection cannot be connected"),
-        };
+    match tx.m.relationship_end(node) {
+        Ok(concept) => Ok((node, concept)),
+        Err(why) => refuse(why),
     }
-    refuse(format!("{id} is not in this view"))
 }
 
 /// Places the missing end of a new connection: an existing concept or a new element.
@@ -539,7 +520,7 @@ pub fn connect(
         }
         _ => return refuse("A connection needs a source and a target"),
     };
-    if tx.m.connection(sp).is_some() && tx.m.connection(tp).is_some() {
+    if tx.m.joins_two_relationships(sc, tc) {
         return refuse("A relationship cannot join two relationships");
     }
     if let Err(refusal) = tx.m.relationship_verdict(sc, tc, rt) {

@@ -8,13 +8,16 @@
 //   with (`OpenModel.connectOptions`): those with no relationship either way dim, the others
 //   get the accent ring. The drop opens the relationship popover, or on empty canvas the
 //   element picker (only types that can be related), then the popover; both ends in one step.
+// - Reconnecting (Archi's reconnect, from a selected connection's end handle) is the same gesture
+//   with one end fixed: the core lists what the moving end may go to (`reconnectOptions`), and
+//   a release there moves it (`reconnect`); anywhere else nothing changes.
 // - Classes and attributes on the DOM do the dimming and the line follows the pointer outside
 //   React, so a gesture never re-renders the canvas.
 import { useCallback, useEffect, useRef, useState, type DragEvent, type MutableRefObject, type ReactNode } from 'react';
 import type { ReactFlowInstance } from '@xyflow/react';
 import { ConnectPopover, type ConnectRequest } from './ConnectPopover';
 import { ElementPicker, type Picked, type PickerRequest } from './ElementPicker';
-import type { Command, ConnectOptions, ElementTypeName, Masks, Metamodel, NewEnd, Place, Point, RelationshipTypeName, ViewData } from './model';
+import type { Command, ConnectionEnd, ConnectOptions, ElementTypeName, Masks, Metamodel, NewEnd, Place, Point, RelationshipTypeName, ViewData } from './model';
 import { noteUsed } from './recentTypes';
 import type { Workspace } from './workspaceState';
 import { holders, topmostAt, type ConnectionEdge } from './viewGraph';
@@ -35,15 +38,20 @@ export function defaultSize(kind: ElementTypeName | 'Note' | 'Group'): { width: 
   }
 }
 
-interface Connecting {
+type Connecting = {
+  /** The object or connection the line starts from; when reconnecting, the connection. */
   source: string;
-  options: ConnectOptions;
-  /** The source's centre, in surface pixels. */
+  /** Where the line starts, in surface pixels. */
   from: Point;
   /** `drag`: from the knob, ends on release; `click`: from R, ends on the next click. */
   mode: 'drag' | 'click';
   start: Point;
-}
+} & (
+  /** Connecting: the relationship types allowed to each part. */
+  | { kind: 'connect'; options: ConnectOptions }
+  /** Reconnecting: the parts the moving `end` may go to, and the part it is on now. */
+  | { kind: 'reconnect'; parts: Set<string>; end: ConnectionEnd; current: string }
+);
 
 type Flow = ReactFlowInstance;
 
@@ -197,6 +205,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     const root = surface.current;
     root?.classList.remove('connecting');
     root?.querySelectorAll('[data-connect]').forEach((el) => el.removeAttribute('data-connect'));
+    root?.querySelector('.reconnecting')?.classList.remove('reconnecting');
     hovered.current?.classList.remove('connect-hover');
     hovered.current = null;
     if (line.current) line.current.style.display = 'none';
@@ -210,16 +219,20 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
   }, [unmark]);
 
   const reachable = (m: Masks | undefined) => !!m && (m.forward | m.reverse) !== 0;
+  const valid = (c: Connecting, id: string) =>
+    c.kind === 'reconnect' ? c.parts.has(id) : reachable(c.options.targets[id]);
 
   /** Marks every object and connection: the source, what it may reach, and what it may not. */
   const mark = useCallback((c: Connecting) => {
     const root = surface.current;
     if (!root) return;
     root.classList.add('connecting');
+    const fixed = c.kind === 'reconnect' ? c.current : null;
     root.querySelectorAll('.react-flow__node, .react-flow__edge').forEach((el) => {
       const id = el.getAttribute('data-id');
       if (!id || el.classList.contains('react-flow__node-anchor')) return;
-      el.setAttribute('data-connect', id === c.source ? 'source' : reachable(c.options.targets[id]) ? 'valid' : 'invalid');
+      el.setAttribute('data-connect', id === c.source || id === fixed ? 'source' : valid(c, id) ? 'valid' : 'invalid');
+      if (fixed !== null && id === c.source) el.classList.add('reconnecting');
     });
   }, [surface]);
 
@@ -238,6 +251,16 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surface, edges, flow]);
 
+  /** Starts a gesture: closes the picker and popover, marks the canvas, shows the hint. */
+  const enter = useCallback((c: Connecting, text: string) => {
+    setPicker(null);
+    setPopover(null);
+    connecting.current = c;
+    choosing.current = false;
+    mark(c);
+    setHint(text);
+  }, [mark]);
+
   const begin = useCallback((source: string, mode: 'drag' | 'click', start: Point) => {
     const options = model.connectOptions(viewRef.current.id, source);
     if (!options) {
@@ -246,14 +269,9 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     }
     const from = centreOf(source);
     if (!from) return;
-    setPicker(null);
-    setPopover(null);
-    const c: Connecting = { source, options, from, mode, start };
-    connecting.current = c;
-    choosing.current = false;
-    mark(c);
-    setHint(`Connecting from “${nameOf(source)}”: ${mode === 'drag' ? 'release on' : 'click'} a target, or empty canvas for a new element · Esc to cancel`);
-  }, [model, toast, centreOf, mark, nameOf]);
+    enter({ kind: 'connect', source, options, from, mode, start },
+      `Connecting from “${nameOf(source)}”: ${mode === 'drag' ? 'release on' : 'click'} a target, or empty canvas for a new element · Esc to cancel`);
+  }, [model, toast, centreOf, enter, nameOf]);
 
   /** A drop target's box on the surface: an object's, or a small one around the drop point on a
    *  connection. */
@@ -265,7 +283,8 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     return { x: r.left - o.left, y: r.top - o.top, width: r.width, height: r.height };
   }, [surface]);
 
-  /** Ends the gesture at a point: the popover on a target, the picker on empty canvas. */
+  /** Ends the gesture at a point: the popover on a target, the picker on empty canvas; when
+   *  reconnecting, the end moves to the object or connection there (the core says why not). */
   const finish = useCallback((client: Point) => {
     const c = connecting.current;
     if (!c) return;
@@ -275,8 +294,13 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     const v = viewRef.current;
     const at = local(client.x, client.y);
     const target = partAt(client, c.source);
+    if (c.kind === 'reconnect') {
+      if (target && target !== c.current) run({ type: 'reconnect', id: c.source, end: c.end, to: target });
+      return;
+    }
+    const { options } = c;
     if (target) {
-      const masks = c.options.targets[target];
+      const masks = options.targets[target];
       if (!reachable(masks)) {
         const isConcept = v.nodes.some((n) => n.id === target && n.kind === 'element') || v.connections.some((x) => x.id === target && x.relationship);
         toast(isConcept
@@ -307,12 +331,12 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
       request: {
         at,
         title: `New element related to “${nameOf(c.source)}”`,
-        types: (t) => reachable(c.options.newElement[t]),
+        types: (t) => reachable(options.newElement[t]),
         existing: (id) => !!sourceConcept && id !== sourceConcept && reachable(model.relationshipsBetween(sourceConcept, id) ?? undefined),
       },
       pick: (picked) => {
         setPicker(null);
-        const masks = picked.concept ? model.relationshipsBetween(sourceConcept!, picked.concept)! : c.options.newElement[picked.type];
+        const masks = picked.concept ? model.relationshipsBetween(sourceConcept!, picked.concept)! : options.newElement[picked.type];
         const label = picked.concept ? picked.name : mm.elements.find((e) => e.name === picked.type)!.label;
         const size = defaultSize(picked.type), z = flow.getZoom();
         setPopover({
@@ -370,8 +394,11 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     const up = (e: PointerEvent) => {
       const c = connecting.current;
       if (!c || c.mode !== 'drag') return;
+      const still = Math.hypot(e.clientX - c.start.x, e.clientY - c.start.y) < 4;
+      // A click on an end handle (no drag) changes nothing.
+      if (still && c.kind === 'reconnect') return cancel();
       // A click on the knob (no drag): carry on as with R, to the next click.
-      if (Math.hypot(e.clientX - c.start.x, e.clientY - c.start.y) < 4) {
+      if (still) {
         c.mode = 'click';
         setHint(`Connecting from “${nameOf(c.source)}”: click a target, or empty canvas for a new element · Esc to cancel`);
         return;
@@ -428,6 +455,24 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finish, begin, cancel, partAt, nameOf, surface]);
 
+  /** Drags one end of a selected connection (its end handle) onto another object or connection.
+   *  The line runs from the end that stays. */
+  const reconnectStart = useCallback((id: string, end: ConnectionEnd, e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const conn = viewRef.current.connections.find((x) => x.id === id);
+    const options = model.reconnectOptions(id, end);
+    if (!conn || !options || conn.points.length < 2) return;
+    const fixed = end === 'target' ? conn.points[0] : conn.points[conn.points.length - 1];
+    const s = flow.flowToScreenPosition(fixed);
+    enter({
+      kind: 'reconnect', source: id, parts: new Set(options), end, current: end === 'target' ? conn.target : conn.source,
+      from: local(s.x, s.y), mode: 'drag', start: { x: e.clientX, y: e.clientY },
+    }, `Moving the ${end} of “${nameOf(id)}”: release on ${options.length ? 'a highlighted object or connection' : 'another object or connection (none fits)'} · Esc to cancel`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, flow, enter, nameOf]);
+
   // A view change (an edit, undo) ends a gesture.
   useEffect(() => () => cancel(), [view.id, cancel]);
 
@@ -480,6 +525,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     addGroup: () => addBox('Group'),
     connect,
     connectStart,
+    reconnectStart,
     openPicker,
     onDragOver,
     onDrop,

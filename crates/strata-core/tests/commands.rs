@@ -695,7 +695,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(13) {
+            let command = match rand(14) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -821,6 +821,24 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                             y: rand(200) as i32,
                         }],
                         relationships: relationships.into_iter().collect(),
+                    }
+                }
+                12 => {
+                    // Move one end of a connection to something it may end on.
+                    let c = pick(&conns, rand(conns.len()));
+                    let end = if rand(2) == 0 {
+                        strata_core::commands::End::Source
+                    } else {
+                        strata_core::commands::End::Target
+                    };
+                    let options = m.reconnect_options(&id(c), end).unwrap();
+                    if options.is_empty() {
+                        continue;
+                    }
+                    Command::Reconnect {
+                        id: id(c),
+                        end,
+                        to: options[rand(options.len())].clone(),
                     }
                 }
                 _ => {

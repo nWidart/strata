@@ -389,6 +389,35 @@ impl Model {
         }
     }
 
+    /// The concept a diagram part shows if it can end a relationship, else why not.
+    pub fn relationship_end(&self, part: NodeId) -> Result<NodeId, String> {
+        use crate::model::ObjectKind;
+        if let Some(o) = self.object(part) {
+            return match (o.kind, o.target) {
+                (ObjectKind::Element, Some(e)) => Ok(e),
+                (ObjectKind::Element, None) => Err("This object shows a missing element".into()),
+                (ObjectKind::Note, _) => {
+                    Err("Notes take plain connections, which strata cannot draw yet".into())
+                }
+                (ObjectKind::Group, _) => {
+                    Err("Groups take plain connections, which strata cannot draw yet".into())
+                }
+                _ => Err("This object cannot be connected".into()),
+            };
+        }
+        match self.connection(part).map(|c| c.relationship) {
+            Some(Some(r)) => Ok(r),
+            Some(None) => Err("A plain connection cannot be connected".into()),
+            None => Err("This is not in a view".into()),
+        }
+    }
+
+    /// Archi's `isValidConnection` joins no two relationships (no connection to a connection).
+    /// Checked on the concepts, which every view's connections of them follow.
+    pub fn joins_two_relationships(&self, a: NodeId, b: NodeId) -> bool {
+        self.relationship(a).is_some() && self.relationship(b).is_some()
+    }
+
     /// The relationship types allowed between two concepts, each way.
     pub fn masks_between(&self, a: NodeId, b: NodeId) -> Masks {
         Masks {
@@ -403,28 +432,15 @@ impl Model {
         let view = self.by_id(view)?;
         let part = self.by_id(part)?;
         let source = self.connectable_concept(part)?;
-        let from_connection = self.connection(part).is_some();
         let mut targets = std::collections::BTreeMap::new();
-        let parts = self
-            .objects
-            .iter()
-            .filter(|o| o.view == view)
-            .map(|o| o.node)
-            .chain(
-                self.connections
-                    .iter()
-                    .filter(|c| c.view == view)
-                    .map(|c| c.node),
-            );
-        for p in parts {
+        for p in self.view_parts(view) {
             if p == part {
                 continue;
             }
             let Some(concept) = self.connectable_concept(p) else {
                 continue;
             };
-            // A relationship cannot join two relationships.
-            let masks = if from_connection && self.connection(p).is_some() {
+            let masks = if self.joins_two_relationships(source, concept) {
                 Masks::default()
             } else {
                 self.masks_between(source, concept)

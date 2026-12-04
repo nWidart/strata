@@ -1105,6 +1105,9 @@ dialog.confirm::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, t
 .canvas-surface .bend-handle.move { fill: var(--accent); }
 .canvas-surface .bend-handle.create { fill: var(--surface-elevated); cursor: copy; }
 .canvas-surface .bend-handle:hover { fill: var(--accent); }
+.canvas-surface .end-handle { pointer-events: all; cursor: crosshair; fill: var(--surface-elevated); stroke: var(--accent); }
+.canvas-surface .end-handle:hover { fill: var(--accent); }
+.canvas-surface.connecting .react-flow__edge.reconnecting { opacity: 0.35; }
 .canvas-surface.bending, .canvas-surface.bending * { cursor: move !important; }
 .canvas-surface.bending .bend-handle.create { opacity: 0; }
 

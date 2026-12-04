@@ -304,6 +304,17 @@ fn offsets_at(
 
 const BENDPOINT_ATTRS: [&str; 4] = ["startX", "startY", "endX", "endY"];
 
+/// `<bendpoint .../>` with these offsets; values of 0 are EMF's default and are not written.
+pub(super) fn bendpoint_xml((sx, sy, ex, ey): (i32, i32, i32, i32)) -> String {
+    let attrs: String = BENDPOINT_ATTRS
+        .iter()
+        .zip([sx, sy, ex, ey])
+        .filter(|&(_, v)| v != 0)
+        .map(|(name, v)| format!(" {name}=\"{v}\""))
+        .collect();
+    format!("<bendpoint{attrs}/>")
+}
+
 /// Adds a bendpoint at `index` (Archi's `CreateBendpointCommand`).
 pub fn create_bendpoint(
     tx: &mut Tx,
@@ -319,14 +330,7 @@ pub fn create_bendpoint(
             bendpoints.len()
         ));
     }
-    let (sx, sy, ex, ey) = offsets_at(tx, node, x, y)?;
-    // Values of 0 are EMF's default and are not written.
-    let attrs: String = BENDPOINT_ATTRS
-        .iter()
-        .zip([sx, sy, ex, ey])
-        .filter(|&(_, v)| v != 0)
-        .map(|(name, v)| format!(" {name}=\"{v}\""))
-        .collect();
+    let offsets = offsets_at(tx, node, x, y)?;
     let before = match bendpoints.get(index) {
         Some(&b) => Some(b),
         None => {
@@ -335,7 +339,7 @@ pub fn create_bendpoint(
                 .and_then(|c| schema::child_before(doc, node, c, "bendpoint"))
         }
     };
-    tx.insert_xml(node, before, &format!("<bendpoint{attrs}/>"))?;
+    tx.insert_xml(node, before, &bendpoint_xml(offsets))?;
     tx.label(format!(
         "Add a bendpoint to {}",
         label_name(tx.m, node, false)
@@ -466,14 +470,8 @@ pub fn remove_parts(tx: &mut Tx, removed: &BTreeSet<NodeId>) -> Result<(), Comma
         }
     }
     for (target, gone) in targets {
-        let list = tx.doc().attr_raw(target, "targetConnections").unwrap_or("");
-        let kept: Vec<&str> = list
-            .split_whitespace()
-            .filter(|id| !gone.iter().any(|g| g == id))
-            .collect();
-        let value = (!kept.is_empty()).then(|| kept.join(" "));
-        // Ids are written raw (they never need escaping), so compare and write them as is.
-        tx.put_attr(target, "targetConnections", value.as_deref())?;
+        let gone: Vec<&str> = gone.iter().map(String::as_str).collect();
+        tx.unlist_targets(target, &gone)?;
     }
     let doc = tx.doc();
     let outermost: Vec<NodeId> = removed

@@ -138,7 +138,7 @@ scripts/             build-wasm.sh, check-version.sh, gen-schema, fetch-archi.sh
 - **Nodes:** an HTML box with CSS for fill, border and corner style, an inline SVG glyph top-right, and a wrapped label. Sizes come from the file, so umlaut's text measurement in `geometry.ts` is not needed.
 - **Edges:** one custom edge type. The path is a polyline through bendpoints, clipped at node borders. Markers follow the `MarkerDefs` pattern in `edges.tsx`.
 - **Bendpoints:** stored as offsets from the source and target centres *(verified in M2: `DiagramConnectionEditPart.refreshBendpoints` makes Draw2d `RelativeBendpoint`s with weight `(i + 1) / (n + 1)`; ends use Archi's default `OrthogonalAnchor`; see `crates/strata-core/src/geometry.rs`)*.
-- **Connection-to-connection:** xyflow edges only join nodes, so each such endpoint gets an invisible zero-size anchor node at the target edge's midpoint. Render-only in the PoC.
+- **Connection-to-connection:** xyflow edges only join nodes, so each such endpoint gets an invisible zero-size anchor node at the target edge's midpoint. Render-only in the PoC *(connections onto connections are created since M4 and reconnected since Phase 1)*.
 - **Swap-out path:** view-to-xyflow mapping lives in one module (`viewGraph.ts`), so the renderer can be replaced if the performance gate fails.
 
 ### Undo/redo
@@ -418,6 +418,15 @@ Sizes are relative (S/M/L), not dates.
   move. Connections for relationships already joining the parent and a new child are added, as
   Archi adds them; strata draws one ending on a relationship the way the relationship goes,
   where Archi starts it at the parent. Junctions no longer take children, as in Archi.)*
+- *(Status: connection-to-connection editing done. Relationships to and from relationships were
+  already created by the connect gesture (M4); now either end of a selected connection drags onto
+  another object or connection, ported from Archi's `ArchimateDiagramConnectionPolicy` reconnect
+  and `ReconnectDiagramConnectionCommand`. The core lists what the end may go to
+  (`reconnectOptions`, Archi's `isValidConnection`); the relationship's end changes with it, its
+  other connections in the view follow, and in other views they move to the first object showing
+  the new end or are removed where none does, which a toast reports instead of Archi's dialog. A
+  loop on one object gets Archi's three bendpoints. Departures: only the end that moved changes
+  place in the file, and a connection may not end on one that ends on it.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.
