@@ -38,6 +38,8 @@ export interface ElementType {
   folder: FolderType;
   /** Has an alternate figure besides the box (a diagram object's `figure` 1): all but Junction. */
   alternateFigure: boolean;
+  /** Its box can hold other objects (every element but Junction). */
+  container: boolean;
 }
 
 export interface RelationshipType {
@@ -174,6 +176,8 @@ export interface ViewNode {
   /** The image it shows (`imagePath`: an entry of an archive model); not drawn yet. */
   image?: string;
   depth: number;
+  /** Other objects may be dropped in it: a group, or an element's box (not a junction's). */
+  holdsOthers: boolean;
 }
 
 /** An image in an archive model (`Session.images()`). */
@@ -329,6 +333,32 @@ export interface ConnectOptions {
 
 // ---- Editing (crates/strata-core/src/{commands,history,editor}.rs) ----
 
+/** Where an object goes, relative to its new parent. */
+export interface Placement {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** A nested relationship to create from the parent to a child put inside it (a
+ *  Specialization goes from the child to the parent). */
+export interface NestedRelationship {
+  child: string;
+  relationshipType: RelationshipTypeName;
+}
+
+/** A child put inside an element's box and the relationships Archi offers it, in its order. */
+export interface NestedChoice {
+  child: string;
+  types: NestedType[];
+}
+
+/** An offered relationship type; `childFirst`: it goes from the child to the parent. */
+export interface NestedType {
+  name: RelationshipTypeName;
+  childFirst: boolean;
+}
+
 /** New bounds for a diagram object, relative to its parent; a field left out is unchanged. A
  *  width or height of -1 is Archi's default size. */
 export interface BoundsChange {
@@ -366,6 +396,11 @@ export interface NewEnd {
 export type Command =
   /** `nudge`: an arrow-key move; nudges of the same objects within 500 ms merge in the history. */
   | { type: 'setBounds'; items: BoundsChange[]; nudge?: boolean }
+  /** Move objects into `parent` (an element's box or a group; the view when left out) at `x`,
+   *  `y` relative to it, as Archi's drop on a container. Objects already there only move.
+   *  `relationships`: the nested relationships chosen (from `nestedChoices`); connections for
+   *  relationships already joining the parent and a new child are added too, in one step. */
+  | { type: 'reparent'; view: string; parent?: string; items: Placement[]; relationships?: NestedRelationship[] }
   /** Box form (0) or Archi's alternate figure (1); objects showing an element other than a
    *  Junction only. */
   | { type: 'setFigure'; ids: string[]; figure: number }

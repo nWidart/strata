@@ -96,13 +96,7 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
-  useEffect(() => {
-    const outside = (e: PointerEvent) => {
-      if (e.target instanceof Node && !ref.current?.contains(e.target)) onClose();
-    };
-    addEventListener('pointerdown', outside, true);
-    return () => removeEventListener('pointerdown', outside, true);
-  }, [onClose]);
+  useDismissOutside(ref, onClose);
 
   const pick = (item: Item | undefined) => {
     if (!item) return;
@@ -172,6 +166,20 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
       </div>
     </div>
   );
+}
+
+/** Calls `onClose` when the pointer goes down outside `ref` (while `active`). */
+export function useDismissOutside(ref: React.RefObject<HTMLElement | null>, onClose: () => void, active = true) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const outside = (e: PointerEvent) => {
+      if (!(e.target instanceof Node) || !ref.current?.contains(e.target)) close.current();
+    };
+    addEventListener('pointerdown', outside, true);
+    return () => removeEventListener('pointerdown', outside, true);
+  }, [ref, active]);
 }
 
 /** A popover's top: at `y`, moved up as far as needed to keep its measured height inside. */

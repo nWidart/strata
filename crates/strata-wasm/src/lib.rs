@@ -120,6 +120,15 @@ impl Session {
         json(&self.model().connect_options(view, part))
     }
 
+    /// The nested relationships Archi offers when the diagram objects `children` (a JSON
+    /// `string[]`) are put inside the element box `parent` (`NestedChoice[]`): only the children
+    /// that are offered one.
+    #[wasm_bindgen(js_name = nestedChoices)]
+    pub fn nested_choices(&self, parent: &str, children: &str) -> String {
+        let children: Vec<String> = serde_json::from_str(children).unwrap_or_default();
+        json(&self.model().nested_choices(parent, &children))
+    }
+
     /// The relationship types allowed between two concepts (or the concepts two diagram parts
     /// show), each way (`Masks`); `null` when either is not a concept.
     #[wasm_bindgen(js_name = relationshipsBetween)]

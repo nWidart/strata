@@ -103,12 +103,24 @@ pub fn attribute_index(doc: &Document, node: NodeId, class: &Class, name: &str) 
     at
 }
 
-/// The existing child element a new `name` child goes before: the first one the schema writes
-/// after it (`None`: at the end).
+/// The existing child element a new `name` child goes before (`None`: at the end): the one
+/// after the last child of the same name, so it joins its kind even in a file whose order is
+/// not EMF's; with none, the first one the schema writes after it.
 pub fn child_before(doc: &Document, node: NodeId, class: &Class, name: &str) -> Option<NodeId> {
     let want = class.child(name)?;
-    doc.elements(node)
-        .find(|&c| class.child(doc.name(c)).is_some_and(|k| k > want))
+    let (mut same, mut after_same, mut later) = (false, None, None);
+    for c in doc.elements(node) {
+        let n = doc.name(c);
+        if n == name {
+            (same, after_same) = (true, None);
+        } else if same && after_same.is_none() {
+            after_same = Some(c);
+        }
+        if later.is_none() && class.child(n).is_some_and(|k| k > want) {
+            later = Some(c);
+        }
+    }
+    if same { after_same } else { later }
 }
 
 #[cfg(test)]
@@ -149,5 +161,24 @@ mod tests {
             attribute_index(&doc, root, class_of(&doc, root).unwrap(), "name"),
             1
         );
+    }
+
+    #[test]
+    fn a_new_child_joins_the_last_of_its_kind_in_any_order() {
+        // A group written with its documentation first, where EMF writes it after the children.
+        let doc = Document::parse(
+            "<archimate:model xmlns:archimate=\"a\" xmlns:xsi=\"x\" name=\"m\" id=\"1\" version=\"5.0.0\">\n  \
+             <child xsi:type=\"archimate:Group\" id=\"g\">\n    <documentation>d</documentation>\n    \
+             <bounds/>\n    <child xsi:type=\"archimate:Note\" id=\"n\"/>\n    \
+             <property key=\"k\"/>\n  </child>\n</archimate:model>",
+        )
+        .unwrap();
+        let group = doc.child_named(doc.root(), "child").unwrap();
+        let c = class_of(&doc, group).unwrap();
+        assert_eq!(c.name, "Group");
+        let property = doc.child_named(group, "property").unwrap();
+        assert_eq!(child_before(&doc, group, c, "child"), Some(property));
+        // The last of its kind: at the end.
+        assert_eq!(child_before(&doc, group, c, "property"), None);
     }
 }

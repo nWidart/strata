@@ -408,6 +408,16 @@ Sizes are relative (S/M/L), not dates.
   the connection's menu. A new bendpoint is stored as its offsets from the two ends' reference
   points, so it lands where it was dropped; a view with the Manhattan router offers no handles.
   The core routes the connection, and those ending on it, every frame of the drag.)*
+- *(Status: re-parenting done, ported from Archi's `ArchimateContainerLayoutPolicy` and
+  `CreateNestedArchimateConnectionsWithDialogCommand`. A drag dropped over an element's box or a
+  group (the topmost under the pointer, outlined while dragging) moves the objects into it, and
+  over empty canvas to the top of the view; the moved `child` goes last among its new siblings,
+  its lines re-indented, clamped to the container's corner as `createAddCommand` does. Dropped
+  inside an element, a popover (not Archi's modal dialog) offers the default
+  `NEW_RELATIONS_TYPES` that ArchiMate allows, a Specialization from the child; None keeps the
+  move. Connections for relationships already joining the parent and a new child are added, as
+  Archi adds them; strata draws one ending on a relationship the way the relationship goes,
+  where Archi starts it at the parent. Junctions no longer take children, as in Archi.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.

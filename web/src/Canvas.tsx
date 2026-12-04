@@ -12,6 +12,11 @@
 // - While an object moves, its connections follow: the core routes the ones that move
 //   (`OpenModel.routes`, Archi's geometry in Rust) once per animation frame. Nothing is written
 //   until the drop, which is one command; the core's delta then redraws the view.
+// - Containers (Archi's drop on an element's box or a group): a drag dropped over another
+//   container than the dragged objects' own puts them in it (or, over empty canvas, at the top
+//   of the view), outlined while dragging. Dropped inside an element's box, a popover offers the
+//   nested relationships Archi offers (NestedPopover); the move and the chosen relationships
+//   are one command.
 // - Bendpoints (Archi's ManualBendpointEditPolicy): a selected connection's handles drag a
 //   bendpoint, or drag out a new one from the middle of a segment. The point snaps to the grid
 //   (⌥ to place freely); a bendpoint dropped on the line through its neighbours, within 7 px on
@@ -28,11 +33,12 @@ import { CanvasDock, EmptyCanvas } from './CanvasDock';
 import { edgeTypes } from './diagramEdges';
 import { nodeTypes } from './diagramNodes';
 import { InlineEdit } from './InlineEdit';
-import type { BendpointsOverride, BoundsChange, BoundsOverride, Command, ElementTypeName, Point, ViewData, ViewNode } from './model';
+import type { BendpointsOverride, BoundsChange, BoundsOverride, Command, ElementTypeName, NestedRelationship, Placement, Point, ViewData, ViewNode } from './model';
+import { NestedPopover, type NestedRequest } from './NestedPopover';
 import { MarkerDefs } from './relationships';
 import { useStore } from './store';
 import { useTheme } from './theme';
-import { anchorId, midpoint, viewGraph, type CanvasNode, type ConnectionEdge, type DiagramNode } from './viewGraph';
+import { anchorId, holders, midpoint, topmostAt, viewGraph, type CanvasNode, type ConnectionEdge, type DiagramNode } from './viewGraph';
 import { ViewportPill } from './ViewportPill';
 import { useWorkspace } from './workspaceState';
 import { isMac, type ActionContext } from './actions';
@@ -115,8 +121,16 @@ interface Drag {
   primary: string;
   /** Positions (relative to the parent) when the drag started. */
   starts: Map<string, { x: number; y: number }>;
+  /** The dragged objects not inside another dragged one: those a drop puts in a container. */
+  tops: string[];
+  /** Their parents (null: the view). */
+  parents: Set<string | null>;
+  /** Where they may drop: the containers outside what is dragged (`holders`). */
+  holders: ViewNode[];
   dx: number;
   dy: number;
+  /** The container under the pointer (null: the view), outlined while dragging. */
+  over: string | null;
 }
 
 /** A bendpoint handle being dragged. */
@@ -320,6 +334,57 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
   }, [run, view, mm, store, putNodes, putEdges]);
   const commitBounds = useCallback((items: BoundsChange[]) => commit(items.length ? { type: 'setBounds', items } : null), [commit]);
 
+  const create = useCreate({ view, mm, ws, flow, surface, edges: edgesRef });
+
+  // ---- dropping into a container --------------------------------------------------------------
+
+  const [nested, setNested] = useState<{ request: NestedRequest; command(r: NestedRelationship[]): Command } | null>(null);
+  const outlined = useRef<{ id: string | null; el: Element | null }>({ id: null, el: null });
+  const outline = useCallback((id: string | null) => {
+    if (id === outlined.current.id) return;
+    outlined.current.el?.classList.remove('drop-target');
+    const el = id ? surface.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`) ?? null : null;
+    el?.classList.add('drop-target');
+    outlined.current = { id, el };
+  }, []);
+  /** The container a drag would drop into, with the pointer where `e` happened. */
+  const dropTarget = useCallback((d: Drag, e: MouseEvent | TouchEvent) => {
+    const at = 'touches' in e ? (e.touches[0] ?? e.changedTouches[0]) : e;
+    if (!at) return d.over;
+    return topmostAt(d.holders, flow.screenToFlowPosition({ x: at.clientX, y: at.clientY }))?.id ?? null;
+  }, [flow]);
+
+  /** Ends a drag: a move, or a drop into another container (asking for nested relationships
+   *  first when there is one to offer). */
+  const drop = useCallback((d: Drag) => {
+    const parent = d.over;
+    const into = d.tops.filter((id) => (viewNodes.get(id)?.parent ?? null) !== parent);
+    if (!into.length) {
+      if (d.dx || d.dy) commitBounds([...d.starts].map(([id, s]) => ({ id, x: s.x + d.dx, y: s.y + d.dy })));
+      else commit(null);
+      return;
+    }
+    const origin = parent ? viewNodes.get(parent)!.absolute : { x: 0, y: 0 };
+    const items: Placement[] = d.tops.map((id) => {
+      const a = viewNodes.get(id)!.absolute;
+      return { id, x: Math.round(a.x + d.dx - origin.x), y: Math.round(a.y + d.dy - origin.y) };
+    });
+    const command = (relationships: NestedRelationship[]): Command =>
+      ({ type: 'reparent', view: view.id, ...(parent ? { parent } : {}), items, relationships });
+    const choices = parent ? model.nestedChoices(parent, into) : [];
+    if (!choices.length) return commit(command([]));
+    const avoid = create.boxOf(parent!, { x: 16, y: 16 });
+    setNested({
+      request: {
+        at: { x: avoid.x + avoid.width, y: avoid.y },
+        avoid,
+        parent: create.nameOf(parent!),
+        children: choices.map((c) => ({ id: c.child, name: create.nameOf(c.child), types: c.types })),
+      },
+      command,
+    });
+  }, [view.id, viewNodes, model, commit, commitBounds, create]);
+
   // ---- bendpoints -----------------------------------------------------------------------------
 
   const bend = useRef<Bend | null>(null);
@@ -384,7 +449,6 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     addEventListener('keydown', cancel, true);
   }, [flow, scheduleRoutes, commit]);
 
-  const create = useCreate({ view, mm, ws, flow, surface, edges: edgesRef });
   const connectStart = useRef(create.connectStart);
   connectStart.current = create.connectStart;
 
@@ -564,18 +628,39 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
             free.current = e.altKey;
             const objects = dragged.filter((n) => n.type !== 'anchor');
             if (!objects.length) return;
+            // Everything that moves: the dragged objects and what they hold (parents come first).
+            const moving = new Set(objects.map((n) => n.id));
+            for (const n of view.nodes) if (n.parent && moving.has(n.parent)) moving.add(n.id);
+            const tops = objects.map((n) => n.id).filter((id) => !moving.has(viewNodes.get(id)?.parent ?? ''));
             drag.current = {
               primary: _node.id,
               starts: new Map(objects.map((n) => [n.id, { x: n.position.x, y: n.position.y }])),
+              tops,
+              parents: new Set(tops.map((id) => viewNodes.get(id)?.parent ?? null)),
+              holders: holders(view, moving),
               dx: 0,
               dy: 0,
+              over: viewNodes.get(_node.id)?.parent ?? null,
             };
+            // What is dragged goes over everything else, so the container it is dropped in does
+            // not hide it (Archi drags a ghost on top).
+            const lift = view.nodes.length + 1;
+            putNodes(nodesRef.current.map((n) => (moving.has(n.id) ? { ...n, zIndex: (n.zIndex ?? 0) + lift } : n)));
           }}
-          onNodeDragStop={() => {
+          onNodeDrag={(e) => {
+            const d = drag.current;
+            if (!d) return;
+            d.over = dropTarget(d, e);
+            // Only a drop into another container than the objects' own is outlined.
+            outline(d.parents.size === 1 && d.parents.has(d.over) ? null : d.over);
+          }}
+          onNodeDragStop={(e) => {
             const d = drag.current;
             drag.current = null;
-            if (!d || (d.dx === 0 && d.dy === 0)) return;
-            commitBounds([...d.starts].map(([id, s]) => ({ id, x: s.x + d.dx, y: s.y + d.dy })));
+            outline(null);
+            if (!d) return;
+            d.over = dropTarget(d, e);
+            drop(d);
           }}
           onNodeDoubleClick={(_, n) => {
             const ref = n.type === 'reference' ? (n as DiagramNode).data.node.viewRef : undefined;
@@ -629,6 +714,16 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
         </ReactFlow>
       </CanvasEditContext>
       {renamed && <RenameOverlay node={renamed} surface={surface} />}
+      {nested && (
+        <NestedPopover
+          request={nested.request}
+          bounds={{ width: surface.current?.clientWidth ?? 800, height: surface.current?.clientHeight ?? 600 }}
+          onDone={(relationships) => {
+            setNested(null);
+            commit(nested.command(relationships));
+          }}
+        />
+      )}
       {empty && <EmptyCanvas context={context} mm={mm} name={view.name} />}
       <div className="canvas-chrome">
         <ViewportPill context={context} />

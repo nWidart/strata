@@ -70,9 +70,19 @@ pub fn assert_index_current(e: &Editor) {
 /// under its source, every listed id is a connection ending there, the relationship a
 /// connection shows joins the concepts its ends show, and nothing refers to a missing id.
 pub fn assert_archi_invariants(e: &Editor, context: &str) {
+    assert_archi_invariants_with(e, context, &[]);
+}
+
+/// [`assert_archi_invariants`] for a fixture whose relationships `dangling` (by id) refer to
+/// something missing on purpose.
+pub fn assert_archi_invariants_with(e: &Editor, context: &str, dangling: &[&str]) {
     let m = e.model();
     let doc = m.doc();
-    assert_eq!(m.stats().dangling, 0, "{context}: dangling references");
+    assert_eq!(
+        m.stats().dangling,
+        dangling.len(),
+        "{context}: dangling references"
+    );
     let shown = |n: strata_core::NodeId| {
         let attr = if doc.name(n) == "child" {
             "archimateElement"
@@ -129,6 +139,9 @@ pub fn assert_archi_invariants(e: &Editor, context: &str) {
         }
     }
     for r in &m.relationships {
+        if dangling.contains(&doc.attr_raw(r.node, "id").unwrap_or_default()) {
+            continue;
+        }
         assert!(
             r.source.is_some() && r.target.is_some(),
             "{context}: relationship end missing"

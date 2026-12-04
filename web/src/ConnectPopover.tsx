@@ -7,12 +7,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftIcon, ArrowRightIcon, Chevron } from './icons';
 import { allTypes, typesIn } from './masks';
 import type { Masks, RelationshipTypeName } from './model';
-import { useFit } from './ElementPicker';
+import { useDismissOutside, useFit } from './ElementPicker';
 import { RelationshipGlyph } from './RelationshipGlyph';
 import { useWorkspace } from './workspaceState';
 
 const LAST = 'strata.lastRelationship';
-const WIDTH = 300;
+export const WIDTH = 300;
 
 export function lastRelationship(): RelationshipTypeName | null {
   try {
@@ -42,7 +42,7 @@ export interface ConnectRequest {
 
 /** Where the popover goes: beside what it must not cover (right of it, else left, else below or
  *  above), else next to the drop point; always inside the canvas. */
-function place({ at, avoid }: ConnectRequest, bounds: { width: number; height: number }): { left: number; top: number } {
+export function place({ at, avoid }: Pick<ConnectRequest, 'at' | 'avoid'>, bounds: { width: number; height: number }): { left: number; top: number } {
   const clampX = (x: number) => Math.max(8, Math.min(x, bounds.width - WIDTH - 8));
   if (!avoid) return { left: clampX(at.x + 8), top: at.y + 8 };
   const GAP = 12;
@@ -80,13 +80,7 @@ export function ConnectPopover({ request, bounds, onPick, onClose }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setActive(fallback()), [reverse]);
   useEffect(() => ref.current?.focus(), []);
-  useEffect(() => {
-    const outside = (e: PointerEvent) => {
-      if (e.target instanceof Node && !ref.current?.contains(e.target)) onClose();
-    };
-    addEventListener('pointerdown', outside, true);
-    return () => removeEventListener('pointerdown', outside, true);
-  }, [onClose]);
+  useDismissOutside(ref, onClose);
 
   const pick = (i: number) => {
     const t = valid[i];
