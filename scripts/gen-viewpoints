@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Regenerates crates/strata-core/src/viewpoints/generated.rs from fixtures/archi/viewpoints.xml.
+# The generator is the test in crates/strata-core/tests/viewpoints.rs, which also fails when the
+# generated file is stale.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+STRATA_UPDATE_VIEWPOINTS=1 cargo test -p strata-core --test viewpoints generated_viewpoints_are_up_to_date
+cargo test -p strata-core --test viewpoints

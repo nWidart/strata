@@ -955,7 +955,16 @@ fn connect_options_list_what_each_part_may_reach() {
         options.new_element["BusinessRole"].reverse,
         rules::allowed("BusinessRole", "BusinessActor")
     );
-    assert_eq!(options.new_element.len(), 61);
+    // The view's Business Process Cooperation viewpoint limits the new elements offered.
+    let vp = strata_core::viewpoints::viewpoint("business_process_cooperation").unwrap();
+    assert_eq!(
+        options.new_element.len(),
+        strata_core::metamodel::ELEMENT_TYPES
+            .iter()
+            .filter(|t| vp.allows(t.name))
+            .count()
+    );
+    assert!(!options.new_element.contains_key("Goal"));
     // From a connection, other connections are out of reach.
     let from_conn = m.connect_options(VIEW, "3745").unwrap();
     assert_eq!(from_conn.targets["3750"], rules::Masks::default());

@@ -13,12 +13,11 @@ import { RelationshipGlyph } from './RelationshipGlyph';
 import { FigurePreview } from './shapes';
 import { useStore } from './store';
 import { TextArea, TextInput } from './TextInput';
+import { viewpointName } from './viewpoints';
 import { useWorkspace } from './workspaceState';
 
 const ACCESS = ['Write', 'Read', 'Access', 'Read/write'];
 
-/** "business_process_cooperation" → "Business Process Cooperation". */
-export const viewpointLabel = (id: string) => id.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
 function Section({ title, count, children, empty }: { title: string; count?: number; children?: ReactNode; empty?: string }) {
   const [open, setOpen] = useState(true);
@@ -80,6 +79,31 @@ function FigureSection({ nodes }: { nodes: ViewNode[] }) {
           ))}
         </div>
       </div>
+    </section>
+  );
+}
+
+/** A view's viewpoint, as Archi's Viewpoint section offers it: None, then every viewpoint by
+ *  name. The palette, dock and element picker then offer only what it allows, and objects it
+ *  does not allow are ghosted. */
+function ViewpointSection({ view }: { view: ViewData }) {
+  const { run, mm } = useWorkspace();
+  const current = view.viewpoint ?? '';
+  const known = !current || mm.viewpoints.some((v) => v.id === current);
+  return (
+    <section className="insp-section">
+      <label className="insp-figure">
+        <span className="insp-label">Viewpoint</span>
+        <select
+          className="insp-select"
+          value={current}
+          onChange={(e) => run({ type: 'setViewpoint', view: view.id, viewpoint: e.target.value })}
+        >
+          <option value="">None</option>
+          {!known && <option value={current}>{current} (unknown)</option>}
+          {mm.viewpoints.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+        </select>
+      </label>
     </section>
   );
 }
@@ -443,6 +467,7 @@ export function ImageSection({ path }: { path: string }) {
 const formatBytes = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
+  const { mm } = useWorkspace();
   const counts = useMemo(() => {
     const k = (kind: string) => view.nodes.filter((n) => n.kind === kind).length;
     return [
@@ -458,12 +483,13 @@ function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
     <>
       <Header
         icon={<span className="insp-glyph neutral">{unsupported ? <PaperIcon /> : <DiagramIcon />}</span>}
-        kicker={unsupported ? `${view.kind === 'sketch' ? 'Sketch' : 'Canvas'} view` : `View${view.viewpoint ? ` · ${viewpointLabel(view.viewpoint)} viewpoint` : ''}`}
+        kicker={unsupported ? `${view.kind === 'sketch' ? 'Sketch' : 'Canvas'} view` : `View${view.viewpoint ? ` · ${viewpointName(mm, view.viewpoint)} viewpoint` : ''}`}
         name={view.name}
         edit={view.id}
       >
         <IdRow id={view.id} app={app} />
       </Header>
+      {!unsupported && <ViewpointSection view={view} />}
       <Documentation id={view.id} text={view.documentation} />
       <Properties id={view.id} props={view.properties} />
       {!unsupported && (

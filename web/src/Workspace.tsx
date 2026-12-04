@@ -13,7 +13,8 @@ import { GoTo } from './GoTo';
 import type { OpenedFile } from './host';
 import { ElementPicker } from './ElementPicker';
 import { BackIcon, CheckCircleIcon, DiagramIcon, ErrorIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
-import { Inspector, viewpointLabel } from './Inspector';
+import { Inspector } from './Inspector';
+import { viewpointName } from './viewpoints';
 import type { Command, DeleteImpact, HistoryState, Metamodel, Outcome, Problem, SearchHit, TreeItem, ViewData } from './model';
 import { ModelTree, subjectOf } from './ModelTree';
 import { ProblemsPanel } from './Problems';
@@ -447,7 +448,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
               ) : view ? (
                 <Unsupported view={view} />
               ) : (
-                <PickAView model={model} onOpen={openView} />
+                <PickAView model={model} mm={mm} onOpen={openView} />
               )}
               {modelPicker !== null && (
                 <ElementPicker
@@ -558,7 +559,7 @@ function Unsupported({ view }: { view: ViewData }) {
   );
 }
 
-function PickAView({ model, onOpen }: { model: OpenModel; onOpen(id: string): void }) {
+function PickAView({ model, mm, onOpen }: { model: OpenModel; mm: Metamodel; onOpen(id: string): void }) {
   const rev = useModelRev(model);
   const views = useMemo(() => {
     const out: TreeItem[] = [];
@@ -585,7 +586,7 @@ function PickAView({ model, onOpen }: { model: OpenModel; onOpen(id: string): vo
                 <button onClick={() => onOpen(v.id)}>
                   <DiagramIcon />
                   <span className="pick-name">{v.name || 'Unnamed view'}</span>
-                  {data?.viewpoint && <span className="pick-meta">{viewpointLabel(data.viewpoint)}</span>}
+                  {data?.viewpoint && <span className="pick-meta">{viewpointName(mm, data.viewpoint)}</span>}
                 </button>
               </li>
             );

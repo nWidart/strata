@@ -51,6 +51,18 @@ export interface Metamodel {
   layers: { id: Layer; label: string }[];
   elements: ElementType[];
   relationships: RelationshipType[];
+  /** Archi's viewpoints sorted by name ("None" is not listed), each with the types it allows
+   *  (`ViewpointInfo` in crates/strata-core/src/viewpoints.rs). */
+  viewpoints: Viewpoint[];
+}
+
+/** A viewpoint: the concept types a view with it may show and the app offers to create. */
+export interface Viewpoint {
+  /** The view's `viewpoint` attribute (`layered`). */
+  id: string;
+  name: string;
+  elements: ElementTypeName[];
+  relationships: RelationshipTypeName[];
 }
 
 /** Counts from the model index (`Stats` in crates/strata-core/src/model.rs). */
@@ -202,6 +214,8 @@ export interface ViewNode {
   depth: number;
   /** Other objects may be dropped in it: a group, or an element's box (not a junction's). */
   holdsOthers: boolean;
+  /** The view's viewpoint does not allow the element shown: drawn ghosted, as Archi does. */
+  ghost?: boolean;
 }
 
 /** An image in an archive model (`Session.images()`). */
@@ -241,6 +255,8 @@ export interface ViewConnection {
   directed?: boolean;
   /** Nested directly in its other end: Archi hides it by default. */
   hidden: boolean;
+  /** The view's viewpoint does not allow the relationship or either end: drawn ghosted. */
+  ghost?: boolean;
 }
 
 /** A view ready to draw (`Session.view`). */
@@ -433,6 +449,8 @@ export type Command =
   /** One appearance setting of objects and connections, in one undo step (Archi's Fill, Line,
    *  Font and Text sections). Refused when one of them does not have it. */
   | { type: 'setStyle'; ids: string[]; style: StyleEdit }
+  /** A view's viewpoint (a `Viewpoint` id; empty for none). */
+  | { type: 'setViewpoint'; view: string; viewpoint: string }
   /** A bendpoint at `index` (0 nearest the source), at `x`, `y` in absolute view coordinates.
    *  Refused in a view with the Manhattan router (`router` 2), as in Archi. */
   | { type: 'createBendpoint'; id: string; index: number; x: number; y: number }

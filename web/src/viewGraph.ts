@@ -96,6 +96,7 @@ export function viewGraph(view: ViewData, mm: Metamodel): { nodes: CanvasNode[];
       ...(n.parent ? { parentId: n.parent } : {}),
       data: { node: n, elementType: t },
       zIndex: i + 1,
+      ...(n.ghost ? { className: 'ghost' } : {}),
       // Sketch and canvas objects inside an ArchiMate view are kept, not edited.
       draggable: n.kind !== 'other',
       connectable: false,
@@ -132,6 +133,7 @@ export function viewGraph(view: ViewData, mm: Metamodel): { nodes: CanvasNode[];
       target,
       data: { conn: c, notation: notationOfConnection(c), label: connectionLabel(c) },
       zIndex: EDGE_Z,
+      ...(c.ghost ? { className: 'ghost' } : {}),
       ariaLabel: `${c.type === 'Connection' ? 'Connection' : c.type.replace('Relationship', '')}${c.name ? `: ${c.name}` : ''}`,
     });
   }

@@ -3,7 +3,7 @@
 //! be undone to the exact previous bytes.
 //!
 //! - [`views`]: move and resize diagram objects, choose their figure and appearance, add, move
-//!   and remove bendpoints, remove from view.
+//!   and remove bendpoints, remove from view, set a view's viewpoint.
 //! - [`concepts`]: rename, documentation, delete from the model with its cascade.
 //! - [`properties`]: add, edit, remove and reorder properties.
 //! - [`reconnect`]: move one end of a connection to another object or connection, with the
@@ -76,6 +76,12 @@ pub enum Command {
     SetStyle {
         ids: Vec<String>,
         style: StyleEdit,
+    },
+    /// Set an ArchiMate view's viewpoint (an id from [`crate::viewpoints`]; empty for none), as
+    /// Archi's Viewpoint section does. It limits what the app offers to create in the view.
+    SetViewpoint {
+        view: String,
+        viewpoint: String,
     },
     /// Add a bendpoint at `index` (0 is nearest the source) to a connection, at `x`, `y` in
     /// absolute view coordinates. Refused in a view drawn with the Manhattan router, as in Archi.
@@ -297,6 +303,7 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
         } => views::reparent(&mut tx, view, parent.as_deref(), items, relationships),
         Command::SetFigure { ids, figure } => views::set_figure(&mut tx, ids, *figure),
         Command::SetStyle { ids, style } => views::set_style(&mut tx, ids, style),
+        Command::SetViewpoint { view, viewpoint } => views::set_viewpoint(&mut tx, view, viewpoint),
         Command::CreateBendpoint { id, index, x, y } => {
             views::create_bendpoint(&mut tx, id, *index, *x, *y)
         }

@@ -19,6 +19,7 @@ import { ConnectPopover, type ConnectRequest } from './ConnectPopover';
 import { ElementPicker, type Picked, type PickerRequest } from './ElementPicker';
 import type { Command, ConnectionEnd, ConnectOptions, ElementTypeName, Masks, Metamodel, NewEnd, Place, Point, RelationshipTypeName, ViewData } from './model';
 import { noteUsed } from './recentTypes';
+import { allowsElement } from './viewpoints';
 import type { Workspace } from './workspaceState';
 import { holders, topmostAt, type ConnectionEdge } from './viewGraph';
 
@@ -155,7 +156,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
       return local(s.x, s.y);
     })();
     setPicker({
-      request: { at, name: opts.name, existing: !opts.name },
+      request: { at, name: opts.name, existing: !opts.name, types: (t) => allowsElement(mm, viewRef.current, t) },
       pick: (picked) => {
         setPicker(null);
         if (picked.concept) addExisting(picked.concept, p, picked.type);
