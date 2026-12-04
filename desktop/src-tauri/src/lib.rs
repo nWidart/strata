@@ -368,11 +368,11 @@ fn rebuild_recent_menu<R: Runtime>(app: &AppHandle<R>, recent: &Recent) {
         for old in menu.items()? {
             menu.remove(&old)?;
         }
-        for (i, path) in recent.paths().iter().enumerate() {
+        for (i, label) in recent.labels().into_iter().enumerate() {
             menu.append(&MenuItem::with_id(
                 app,
                 format!("recent:{i}"),
-                path.display().to_string(),
+                label,
                 true,
                 None::<&str>,
             )?)?;
