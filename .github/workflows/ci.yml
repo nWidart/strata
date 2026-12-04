@@ -13,8 +13,48 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Decides which jobs below run. Markdown and docs/ never count, so a docs-only change runs no
+  # tests. Rust core skips changes only in web/ or desktop/, web skips those only in desktop/: any
+  # other file runs them, so a new build input cannot silently skip tests. The desktop app is its
+  # own Cargo workspace and runs only for desktop/ or this workflow. Jobs skipped by `if` report as
+  # skipped, which passes, so they can still be required checks.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+      web: ${{ steps.filter.outputs.web }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      # Pull requests list their files through the API; pushes need the history.
+      - uses: actions/checkout@v7
+        if: github.event_name != 'pull_request'
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          # A file counts only when it matches every pattern of a filter.
+          predicate-quantifier: every
+          filters: |
+            core:
+              - '**'
+              - '!**/*.md'
+              - '!{docs,web,desktop}/**'
+            web:
+              - '**'
+              - '!**/*.md'
+              - '!{docs,desktop}/**'
+            desktop:
+              - '{desktop/**,.github/workflows/ci.yml}'
+              - '!**/*.md'
+
   core:
     name: Rust core
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -29,6 +69,8 @@ jobs:
 
   web:
     name: Web (typecheck, e2e)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -95,6 +137,8 @@ jobs:
 
   desktop:
     name: Desktop (Tauri)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
