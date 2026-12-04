@@ -15,6 +15,7 @@ pub mod ids;
 pub mod metamodel;
 pub mod model;
 pub mod nesting;
+pub mod overview;
 pub mod profiles;
 pub mod query;
 pub mod rules;

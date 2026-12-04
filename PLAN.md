@@ -1,7 +1,8 @@
 # Plan: strata, an ArchiMate modelling app that reads and writes Archi's `.archimate`
 
 Sections 1 to 5 are the proof-of-concept plan. The PoC is complete (M5) and those sections stay as
-the record of how strata is built. Section 6 is the roadmap, section 7 the plan for Phase 2 and section 8 the plan for Phase 3.
+the record of how strata is built. Section 6 is the roadmap, section 7 the plan for Phase 2, section 8 the plan for Phase 3 and
+section 9 the plan for the library.
 From Phase 2 on strata is a product, not a PoC: new work is planned and described as such.
 
 Archi facts marked *(verified)* were checked against `archimatetool/archi` master; *(unverified)*
@@ -292,7 +293,7 @@ All existing umlaut tokens carry over. The additions follow umlaut's `--kind-*-f
 
 | State | What is shown |
 |---|---|
-| No model open | Start screen: "Open a model" (primary), "Open the Archisurance sample", a drop zone, recents |
+| No model open | The library (section 9); before it, a start screen with "Open a model", "Open the Archisurance sample", a drop zone and recents |
 | Model open, no tab | "Pick a view" with the view count and recently opened views |
 | Empty view | The `EmptyCanvas.tsx` pattern: "This view is empty", quick-create buttons, key hints |
 | No search match | "No match. Create element 'X'…" |
@@ -525,6 +526,10 @@ Sizes are relative (S/M/L), not dates.
   automatic merges, and share links, in the web app and the desktop app alike. No Git in the
   product. Planned in section 8. coArchi is dropped for now (decision 7 of 2026-12-04).
 
+**Library (alongside Phase 2)**
+- A library of models in place of the start screen: folders, model cards with thumbnails,
+  stars, status and owner, and search across every model. Planned in section 9.
+
 **Phase 4 — Archi parity for data exchange**
 - Open Exchange Format import and export, CSV import and export, image export (PNG, SVG, PDF), an HTML report, Sketch and Canvas views, older model versions via a port of `ModelCompatibility`.
 
@@ -703,8 +708,9 @@ the label expressions strata knows (`${name}`, `${specialization}`, `${if:…}`,
 - Specializations manager (⌘K "Manage specializations", and from the inspector): a sheet listing
   them by layer and type, with image, name, use count; rename inline, change image, delete (with the
   list of affected concepts), "Select uses". Not modal, like the problems panel.
-- Start screen: "New model" and a "Start from" row of starter cards (name, one-line description,
-  thumbnail), above recents. The bundled Archisurance sample becomes one of these cards.
+- Library (section 9): "New model" opens a dialog with "Blank" and the starter cards (name,
+  one-line description, thumbnail); the model is created in the folder the library shows. The
+  bundled Archisurance sample stays under Examples in the library's sidebar.
 - Import: ⌘K "Import specializations…" offers the bundled packs and "From a model file…", then a
   checklist grouped by category; nothing is added unasked. A summary toast says "Added 23, skipped
   2 already present". Creating a pack's kind from the dock or picker adds that one specialization
@@ -970,7 +976,133 @@ asynchronous saves with merges cover most architecture work.
 | Pricing and free seats | Research later; decide before C1 ships |
 | Archi users in the team | They download the file and upload a new version; strata merges it like any other save |
 
-## 9. Open questions and risks
+## 9. The library
+
+The start screen offers Open and the sample, and nothing to keep many models in order. The library
+replaces it: every model in one place, by folder, with what an architect checks before opening
+one (what it covers, its state, who owns it, when it changed), and search across all of them. It
+follows umlaut's library page (`LibraryPage.tsx`, `library.ts`, `library.rs`); the unit is a
+model, not a diagram, because one `.archimate` file holds a whole model and its views.
+
+**Demo script:** the desktop app opens on the library in `~/Documents/strata`; import two models
+from Finder by dropping them; make a folder "Payments" and drag a model into it; star it; switch
+to the list; open a model from its card, which opens in its own window; edit and save it; back in
+the library its card shows the new time; rename it and move it to the Trash. The same in the
+browser, where the library lives in the browser and saving a library model writes it back there.
+
+### What architects need (research, 2026-12-04)
+
+- Models are organised by domain and portfolio first (capabilities, applications, technology,
+  transformation), not by the org chart, which reorganisations break. Folders do this.
+- Each model carries a few facts: owner, lifecycle status, and whether it is the current or a
+  target state. Lifecycle changes ask "what does this affect?" across models.
+- Elements are reused across models, so "where is CRM used?" is asked of the whole library,
+  not of one model.
+- Approved patterns and reference models are kept apart from project work (TOGAF's reference
+  library and landscape).
+- Models go stale: recency, ownership and problems must show without opening the model.
+
+Sources: [TOGAF Architecture Repository](https://pubs.opengroup.org/architecture/togaf91-doc/m/chap41.html),
+[TOGAF Architecture Partitioning](https://pubs.opengroup.org/architecture/togaf91-doc/arch/chap40.html),
+[structuring a 500-application landscape](https://niluswebsite.pages.dev/blog/how_we_structured_archimate_models_for_a_500-application_enterprise_landscape/),
+[Bizzdesign on model repositories](https://bizzdesign.com/blog/archimate-modeling-in-practice-using-a-model-repository),
+[Sparx EA packages](https://sparxsystems.com/enterprise_architect_user_guide/16.0/packagetasks.htm).
+The design mock: <https://claude.ai/artifact/1Wgm6RhuLCnVBfYM9W8vku>.
+
+### Where the library lives
+
+- **Desktop:** one folder on disk, `~/Documents/strata` by default, changed with "Change…"
+  (decision 15). Its subfolders are the library's folders and its `.archimate` files the models,
+  so the library stays plain files that Git, a sync folder or Archi read as they are. Hidden
+  entries, symbolic links and an `images` folder beside a model (decision 12) are not listed.
+  Which folder it is and which models are starred is kept in `library.json` in the app's config
+  folder. Files outside the library still open with Open…, a drop on the window or recents.
+- **Browser:** IndexedDB, as umlaut's `browserLibrary.ts`: folders and models (their bytes),
+  private to the browser. Saving a library model writes it back there; Download gives the file.
+  A model opened with Open… outside the library saves by download, as today.
+- **Phase 3:** a hosted workspace is another place in the sidebar, with the same page.
+
+Every path is relative to the library and checked (`library.rs`, as umlaut's), so the web app
+cannot reach outside it. A model open in a window cannot be renamed, moved or trashed from the
+library ("Close it first"); Rust knows which files windows show (`windows.rs`).
+
+### Design
+
+- **Sidebar:** Home, All models, Starred, the folder tree (drop targets for moves, "+" for a new
+  folder), Examples (the Archisurance sample, opened as an unsaved copy), and at the foot the
+  library's location ("Change…" on the desktop, "Saved in this browser") and the theme switch.
+- **Header:** the scope's title or folder breadcrumbs, a count, Import…, New folder and New model
+  (S4 adds New model; until then the library has none).
+- **Bar:** search ("/" or ⌘F), sort (last edited, name, date created), grid or list.
+- **Home:** "Pick up where you left off" (recent models, newest first: the recents list on the
+  desktop, library models by last edit in the browser), the folders, then recently edited models.
+- **Card:** a thumbnail of the model's cover view, the model's name (from the file, the file name
+  when it has none), the counts of views and elements, when it was edited, its folder outside a
+  folder scope, a star, and a ⋯ menu. A card whose file does not open says why, as the start
+  screen's error panel does, and still offers Rename and Move to Trash.
+- **List:** name with a small thumbnail, views, elements, edited, folder.
+- **Detail panel** (selecting a card; opening is a double click, ↵ or Open): a larger thumbnail,
+  the model's purpose, file path and format (plain XML or archive), the counts of elements by
+  layer, and its views, each opening the model at that view.
+- **Menu:** Open, Star, Rename…, Move to…, Duplicate, Reveal in Finder (desktop), Download
+  (browser), Move to Trash (desktop; deleting for good asks first in the browser).
+- **Import:** files dropped on the page, or Import…, are copied into the shown folder; a single
+  one then opens. Only `.archimate` files are taken; a name in use gets " 2".
+- **Thumbnails:** the cover view is the first view of the Views folder in tree order (decision
+  17), drawn as boxes in their layer tint and lines, no text, in both themes. A model with no
+  view shows its layer counts instead.
+- **Summaries:** what a card shows comes from a core query, `overview` (name, purpose, counts,
+  elements by layer, views, the cover's boxes and lines), run in a Web Worker so a large model
+  does not stall the page, visible cards first, and cached in IndexedDB by path, size and
+  modification time (decision 16). The desktop reads files by path for it; nothing is parsed
+  twice while a file is unchanged.
+
+### Model metadata (L2)
+
+Status, owner and tags are model properties in the file (decision 14): `Status` (Draft, In
+review, Approved, Retired), `Owner` and `Tags` (comma-separated). Archi shows and keeps them, Git
+diffs them, and they travel with the file. They are edited in the detail panel and in the model's
+properties in the inspector, through the core's property commands, so the save is the usual
+minimal edit. A value the library does not know (a status in another language) is shown as it is
+and not offered as a filter.
+
+### Search across the library (L2)
+
+One box finds models (name, purpose, tags), views and elements across every model. An element hit
+lists the models it appears in, by name and type ("Customer Relationship Management · Application
+Component · in 4 models"); a view hit opens the model at that view. Names come from the same
+cached `overview`, extended with element and view names and types, so search never opens files.
+
+### Milestones
+
+**L1 — The library (M)**
+- Desktop library folder (`desktop/src-tauri/src/library.rs`) and browser library
+  (`web/src/browserLibrary.ts`); the library page in place of the start screen; folders, cards
+  with thumbnails, list, sort, search by name, star, rename, move (drag and Move to…), duplicate,
+  import, Trash, reveal, download; the detail panel; `overview` in the core and its worker cache.
+- *Accepted when:* the library lists only models and folders and never reaches outside its folder
+  (Rust tests for paths, names, stars following renames, as umlaut's); a library model saved in
+  the browser reopens with the edit; a 20 MB model's card fills in without blocking the page;
+  thumbnails are checked in both themes; the demo script above runs in Playwright (browser) and
+  by hand on the desktop build.
+
+**L2 — Metadata and search (M)**
+- Status, owner and tags; status filter and list columns; search across models, views and
+  elements; New model from the library once S4 lands.
+- *Accepted when:* editing status changes one `property` element in `git diff`; Archi opens the
+  file and shows the properties; search over 50 models answers within 50 ms from the cache.
+
+### Risks and questions
+
+| Risk or question | Plan |
+|---|---|
+| A large library is slow to summarise the first time | Worker, visible cards first, cache by size and time; cards show the file name until ready |
+| Another program changes the folder | Reload on window focus and after each library action, as umlaut does |
+| A model is open while the library renames or trashes it | Refused with "Close it first" |
+| Property names clash with a team's own (`Status` already used) | Shown as they are; a team setting for the keys comes later if asked |
+| Browser storage is cleared by the user or the browser | Said in the sidebar ("Saved in this browser"); Download on every model |
+
+## 10. Open questions and risks
 
 Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3 have their own in sections 7 and 8.
 
@@ -1050,3 +1182,13 @@ Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3
     strata-drawn icons; the Kubernetes pack uses the Kubernetes Icons Set under CC BY 4.0, with
     attribution. These icons are not covered by strata's MIT licence. Every pack accepts icons the
     user brings (a folder or the vendor's ZIP). Replaces decision 2 for Azure and AWS.
+14. Library models keep their status, owner and tags as model properties in the file (`Status`,
+    `Owner`, `Tags`), not in an app-side file, so they travel with the file and Archi shows them.
+15. The desktop library is one folder on disk (default `~/Documents/strata`); files elsewhere
+    still open with Open…, a drop or recents.
+16. What a library card shows comes from a core query run once per file and cached by path, size
+    and modification time.
+17. A model's thumbnail is its first view in the Views folder; choosing another cover comes later.
+18. The library comes in two steps: L1 (folders, cards, list, star, rename, move, Trash, import)
+    and L2 (status and owner, search across models). New model with starters (S4) lands in the
+    library's header.

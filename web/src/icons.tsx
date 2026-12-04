@@ -56,3 +56,13 @@ export const ConnectIcon = ({ size = 16 }: { size?: number }) => <Svg size={size
 export const ErrorIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><circle cx="8" cy="8" r="6" /><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" /></Svg>;
 export const InfoIcon = ({ size = 14 }: { size?: number }) => <Svg size={size}><circle cx="8" cy="8" r="6" /><path d="M8 7.3v3.7M8 5v.01" /></Svg>;
 export const ImageIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><circle cx="5.8" cy="6.2" r="1.2" /><path d="m2.5 12 3.8-3.8 2.7 2.7 1.8-1.8 2.7 2.7" /></Svg>;
+
+// The library (umlaut's library icons).
+export const LibraryIcon = () => <Svg><path d="M2.5 3h4v10h-4zM6.5 3h4v10h-4zM11 3.6l2.6-.6 1.9 9.5-2.6.6z" /></Svg>;
+export const GridIcon = () => <Svg><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></Svg>;
+export const ListIcon = () => <Svg><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01" /></Svg>;
+export const ImportIcon = () => <Svg><path d="M8 2.5v7.5m-3-3 3 3 3-3M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></Svg>;
+export const HomeIcon = () => <Svg><path d="M2.5 7 8 2.5 13.5 7v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" /><path d="M6.5 13.5V10h3v3.5" /></Svg>;
+export const StarIcon = ({ filled }: { filled: boolean }) => (
+  <Svg><path d="m8 1.8 1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill={filled ? 'currentColor' : 'none'} /></Svg>
+);

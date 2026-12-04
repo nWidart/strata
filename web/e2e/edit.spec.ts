@@ -306,7 +306,7 @@ test('unsaved changes show a dot, ask before closing and are saved with ⌘S as 
   await expect(page.locator('.dirty-dot')).toBeVisible();
   await expect(page).toHaveTitle(/^• /);
   // Leaving asks first; Cancel stays.
-  await page.getByRole('button', { name: 'Close model and go back to the start screen' }).click();
+  await page.getByRole('button', { name: 'Close model and go back to the library' }).click();
   const ask = page.locator('dialog.confirm');
   await expect(ask.locator('h2')).toHaveText('Save changes to “Viewer cases”?');
   await ask.getByRole('button', { name: 'Cancel' }).click();
@@ -322,9 +322,9 @@ test('unsaved changes show a dot, ask before closing and are saved with ⌘S as 
   // Undo past the save point is unsaved again; Don't Save leaves without asking twice.
   await page.keyboard.press(`${mod}+z`);
   await expect(page.locator('.dirty-dot')).toBeVisible();
-  await page.getByRole('button', { name: 'Close model and go back to the start screen' }).click();
+  await page.getByRole('button', { name: 'Close model and go back to the library' }).click();
   await page.locator('dialog.confirm').getByRole('button', { name: 'Don’t Save' }).click();
-  await expect(page.getByRole('heading', { name: 'Open an ArchiMate model' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
 });
 
 test('editing actions are in the palette and the context menus', async ({ page }) => {

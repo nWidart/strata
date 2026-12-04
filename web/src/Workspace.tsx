@@ -47,12 +47,13 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   base: Base;
   history: HistoryState;
   handle: MutableRefObject<WorkspaceHandle | null>;
-  restore?: ReturnType<WorkspaceHandle['snapshot']>;
+  /** Tabs and selection to start with: a reload's snapshot, or a view to open. */
+  restore?: Partial<ReturnType<WorkspaceHandle['snapshot']>>;
   onTitle(title: string): void;
 }) {
   const store = useMemo(() => {
     const s = createWorkspaceStore();
-    if (restore) s.set({ ...restore, tabs: restore.tabs.filter((t) => model.view(t)), active: restore.active && model.view(restore.active) ? restore.active : null });
+    if (restore) s.set({ ...restore, tabs: (restore.tabs ?? []).filter((t) => model.view(t)), active: restore.active && model.view(restore.active) ? restore.active : null });
     return s;
   }, [model, restore]);
   const seq = useRef(0);
@@ -540,7 +541,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     <WorkspaceContext value={ws}>
       <div className="app workspace">
         <header className="toolbar ws-toolbar">
-          <button className="icon-btn back" onClick={base.closeModel} aria-label="Close model and go back to the start screen" title="Back to the start screen">
+          <button className="icon-btn back" onClick={base.closeModel} aria-label="Close model and go back to the library" title="Back to the library">
             <BackIcon />
           </button>
           <div className="doc-title">

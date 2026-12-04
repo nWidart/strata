@@ -101,6 +101,34 @@ export interface ModelSummary {
   stats: ModelStats;
 }
 
+/** What the library shows of a model's file (`overview(bytes)`, crates/strata-core/src/overview.rs). */
+export interface Overview {
+  name: string;
+  /** The model's purpose. */
+  purpose: string;
+  elements: number;
+  relationships: number;
+  /** Elements per layer, layers without elements left out. */
+  layers: { layer: Layer; count: number }[];
+  /** Every view, in the model tree's order. */
+  views: { id: string; name: string }[];
+  /** The first of those views that draws something. */
+  cover: Cover | null;
+  /** The file is Archi's archive format (a ZIP with images), not plain XML. */
+  archive: boolean;
+}
+
+/** A view reduced to boxes and lines, in view coordinates. */
+export interface Cover {
+  view: string;
+  /** `[x, y, width, height]` of everything drawn. */
+  extent: [number, number, number, number];
+  /** `r`: `[x, y, width, height]`; `k`: the element's layer, or `group`, `note`, `other`. */
+  boxes: { r: [number, number, number, number]; k: Layer | 'group' | 'note' }[];
+  /** Each line's points, flattened: `[x0, y0, x1, y1, …]`. */
+  lines: number[][];
+}
+
 // ---- Queries (crates/strata-core/src/{query,view,geometry}.rs) ----
 
 export type ItemKind = 'folder' | 'element' | 'relationship' | 'view' | 'other';

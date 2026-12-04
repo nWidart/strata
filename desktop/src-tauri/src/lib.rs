@@ -7,10 +7,12 @@
 //! recent files list, the menus and the window title (with a dot for unsaved changes), and holds
 //! back closing the window or quitting while there are unsaved changes, letting the web app ask.
 //! Several models open in several windows; see [`windows`] for which window a model opens in.
+//! A window that shows no model shows the library, a folder of models on disk ([`library`]).
 
 mod document;
 mod images;
 mod json_file;
+mod library;
 mod recent;
 mod save;
 mod watch;
@@ -27,6 +29,7 @@ use tauri::{
 };
 
 use document::Document;
+use library::{Library, Listing};
 use recent::Recent;
 use watch::FileWatch;
 use windows::{Route, Windows};
@@ -40,6 +43,7 @@ struct Shared {
     windows: Windows,
     recent: Recent,
     recent_file: PathBuf,
+    library: Library,
 }
 
 type AppState = Mutex<Shared>;
@@ -73,9 +77,10 @@ async fn request_open(app: AppHandle, window: WebviewWindow, path: PathBuf) -> b
     route(&app, &path, Some(window.label())) == Route::Here
 }
 
-/// The file's bytes, as a raw response (not JSON): a 20 MB model crosses as 20 MB.
+/// The file's bytes, as a raw response (not JSON): a 20 MB model crosses as 20 MB. Async, so
+/// reading a large file runs off the main thread.
 #[tauri::command]
-fn read_file(app: AppHandle, path: PathBuf) -> Result<Response, String> {
+async fn read_file(app: AppHandle, path: PathBuf) -> Result<Response, String> {
     match std::fs::read(&path) {
         Ok(bytes) => Ok(Response::new(bytes)),
         Err(e) => {
@@ -96,7 +101,7 @@ fn recent_files(app: AppHandle) -> Vec<PathBuf> {
 }
 
 /// The window's web app now shows a model (`open`), from this file (`None`: one without a file,
-/// such as the sample), or the start screen: watch the file, list it in the recent files and name
+/// such as the sample), or the library: watch the file, list it in the recent files and name
 /// the window after it.
 #[tauri::command]
 fn show_file(app: AppHandle, window: WebviewWindow, path: Option<PathBuf>, open: bool) {
@@ -129,11 +134,7 @@ async fn save_file(
     window: WebviewWindow,
     request: Request<'_>,
 ) -> Result<(), String> {
-    let path = request
-        .headers()
-        .get("path")
-        .and_then(|v| v.to_str().ok())
-        .and_then(percent_decode)
+    let path = header(&request, "path")
         .map(PathBuf::from)
         .ok_or("Could not save: no file name was given.")?;
     let InvokeBody::Raw(bytes) = request.body() else {
@@ -172,14 +173,7 @@ fn beside_git(path: PathBuf) -> bool {
 /// model's path and the image's (`images/_….png`) in the `path` and `image` headers.
 #[tauri::command]
 async fn write_image(request: Request<'_>) -> Result<(), String> {
-    let header = |name: &str| {
-        request
-            .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .and_then(percent_decode)
-    };
-    let (Some(path), Some(image)) = (header("path"), header("image")) else {
+    let (Some(path), Some(image)) = (header(&request, "path"), header(&request, "image")) else {
         return Err("Could not save an image: no file name was given.".into());
     };
     let InvokeBody::Raw(bytes) = request.body() else {
@@ -195,6 +189,15 @@ async fn write_image(request: Request<'_>) -> Result<(), String> {
 #[tauri::command]
 fn read_image(path: PathBuf, image: String) -> Response {
     Response::new(images::read(&path, &image).unwrap_or_default())
+}
+
+/// A request header sent URI-encoded (`encodeURIComponent`), decoded.
+fn header(request: &Request<'_>, name: &str) -> Option<String> {
+    request
+        .headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .and_then(percent_decode)
 }
 
 /// Decodes `encodeURIComponent` output: `%XX` escapes are bytes of UTF-8. `None` for a malformed
@@ -215,6 +218,82 @@ fn percent_decode(s: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+fn with_library<T>(
+    app: &AppHandle,
+    f: impl FnOnce(&mut Library) -> std::io::Result<T>,
+) -> Result<T, String> {
+    f(&mut lock(app).library).map_err(|e| e.to_string())
+}
+
+/// Runs `f` on the library unless a window shows `rel` (or, for a folder, a model inside it).
+fn with_closed(
+    app: &AppHandle,
+    rel: &str,
+    f: impl FnOnce(&mut Library) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let mut s = lock(app);
+    let path = s.library.resolve(rel).map_err(|e| e.to_string())?;
+    if s.windows.shows_within(&path) {
+        return Err("It is open in a window. Close it first.".into());
+    }
+    f(&mut s.library).map_err(|e| e.to_string())
+}
+
+/// Every folder and model in the library. Async, so walking the folder runs off the main
+/// thread, and without the state lock.
+#[tauri::command]
+async fn library_list(app: AppHandle) -> Result<Listing, String> {
+    let root = with_library(&app, |l| l.prepare_root())?;
+    let entries = library::scan(&root).map_err(|e| e.to_string())?;
+    with_library(&app, |l| l.listing(&root, entries))
+}
+
+/// Uses another folder (chosen by the user in the web app's folder dialog) as the library.
+#[tauri::command]
+fn library_set_root(app: AppHandle, path: PathBuf) -> Result<(), String> {
+    with_library(&app, |l| l.set_root(&path))
+}
+
+#[tauri::command]
+fn library_create_folder(app: AppHandle, path: String) -> Result<(), String> {
+    with_library(&app, |l| l.create_folder(&path))
+}
+
+/// Creates a model in a library folder: the bytes raw in the body, the folder and the name
+/// (without `.archimate`) URI-encoded in the `folder` and `name` headers. Returns its path.
+#[tauri::command]
+async fn library_create_model(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+    let (Some(folder), Some(name)) = (header(&request, "folder"), header(&request, "name")) else {
+        return Err("Could not add the model: no name was given.".into());
+    };
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(format!("Could not add {name}: it did not arrive as bytes."));
+    };
+    with_library(&app, |l| l.create_model(&folder, &name, bytes))
+}
+
+#[tauri::command]
+fn library_rename(app: AppHandle, from: String, to: String) -> Result<(), String> {
+    with_closed(&app, &from, |l| l.rename(&from, &to))
+}
+
+#[tauri::command]
+fn library_trash(app: AppHandle, path: String) -> Result<(), String> {
+    with_closed(&app, &path, |l| l.trash(&path))
+}
+
+#[tauri::command]
+fn library_set_starred(app: AppHandle, path: String, starred: bool) -> Result<(), String> {
+    with_library(&app, |l| l.set_starred(&path, starred))
+}
+
+/// Shows a library model or folder in Finder (Explorer, the file manager).
+#[tauri::command]
+fn library_reveal(app: AppHandle, path: String) -> Result<(), String> {
+    let file = with_library(&app, |l| l.resolve(&path))?;
+    library::reveal(&file).map_err(|e| e.to_string())
+}
+
 /// The window's model has (or no longer has) unsaved changes.
 #[tauri::command]
 fn set_dirty(app: AppHandle, window: WebviewWindow, dirty: bool) {
@@ -224,7 +303,7 @@ fn set_dirty(app: AppHandle, window: WebviewWindow, dirty: bool) {
     }
 }
 
-/// What the window's web app shows, for its title (`None`: the start screen).
+/// What the window's web app shows, for its title (`None`: the library).
 #[tauri::command]
 fn set_title(app: AppHandle, window: WebviewWindow, title: Option<String>) {
     if let Some(w) = lock(&app).windows.get(window.label()) {
@@ -324,7 +403,7 @@ fn focused<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
         .find(|w| w.is_focused().unwrap_or(false))
 }
 
-/// Opens a new window like the first one (`tauri.conf.json`), on the start screen or opening
+/// Opens a new window like the first one (`tauri.conf.json`), in the library or opening
 /// `pending` once its web app has started, a little below and right of the focused window.
 fn open_window<R: Runtime>(app: &AppHandle<R>, pending: Option<PathBuf>) {
     let label = lock(app).windows.add(pending);
@@ -641,6 +720,14 @@ pub fn run() {
             beside_git,
             write_image,
             read_image,
+            library_list,
+            library_set_root,
+            library_create_folder,
+            library_create_model,
+            library_rename,
+            library_trash,
+            library_set_starred,
+            library_reveal,
             set_dirty,
             set_title,
             close_window,
@@ -652,7 +739,12 @@ pub fn run() {
             let recent_file = app.path().app_config_dir()?.join("recent.json");
             let mut recent = Recent::load(&recent_file);
             recent.prune();
+            let library = Library::load(
+                app.path().app_config_dir()?.join("library.json"),
+                app.path().document_dir()?.join("strata"),
+            );
             let mut s = lock(handle);
+            s.library = library;
             s.recent_file = recent_file;
             s.recent = recent;
             save_recent(handle, &s);

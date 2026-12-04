@@ -119,10 +119,10 @@ export interface ActionContext {
   theme: Theme;
   paper: boolean;
   panes: { sidebar: boolean; inspector: boolean; problems: boolean; specializations: boolean };
-  /** The model's specializations (none on the start screen). */
+  /** The model's specializations (none in the library). */
   profiles: ProfileData[];
   sidebarMode: 'views' | 'model';
-  /** The undo history (all null on the start screen). */
+  /** The undo history (all null in the library). */
   history: HistoryState;
   /** Something copied can be pasted. */
   canPaste: boolean;

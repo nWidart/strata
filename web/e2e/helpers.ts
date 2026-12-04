@@ -27,7 +27,7 @@ export async function open(page: Page, path = '/') {
 /** A fixture's bytes: `archi/Archisurance` or `viewer-cases`. */
 export const fixture = (name: string) => [...readFileSync(new URL(`../../fixtures/${name}.archimate`, import.meta.url))];
 
-/** Opens the app on the bundled Archisurance sample, through the start screen. */
+/** Opens the app on the bundled Archisurance sample, from the library. */
 export async function openSample(page: Page) {
   await open(page);
   await page.getByRole('button', { name: 'Open the Archisurance sample' }).click();

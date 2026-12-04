@@ -14,8 +14,19 @@ for (const theme of ['light', 'dark'] as const) {
   test(`screenshots, ${theme}`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem('strata.theme', t), theme);
     await open(page);
-    await expect(page.getByRole('heading', { name: 'Open an ArchiMate model' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
     await page.screenshot({ path: `../docs/viewer-start-${theme}.png` });
+    // The library with models in it, one selected.
+    await page.getByLabel('Import files').setInputFiles([
+      { name: 'Archisurance.archimate', mimeType: 'application/xml', buffer: Buffer.from(fixture('archi/Archisurance')) },
+      { name: 'Cases.archimate', mimeType: 'application/xml', buffer: Buffer.from(fixture('viewer-cases')) },
+      { name: 'Azure web app.archimate', mimeType: 'application/xml', buffer: Buffer.from(fixture('azure-aks')) },
+    ]);
+    await expect(page.locator('.card .th-box').first()).toBeVisible();
+    await page.locator('.card-open').first().click();
+    await page.mouse.move(2, 600);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `../docs/library-${theme}.png` });
     await openSample(page);
     for (const [name, file] of VIEWS) {
       await openView(page, name);
@@ -216,7 +227,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.mouse.move(2, 600);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `../docs/polish-archive-${theme}.png` });
-    // Refusals on the start screen: malformed XML with its line and column, an Archi 1.x model.
+    // Refusals in the library: malformed XML with its line and column, an Archi 1.x model.
     await open(page);
     await page.evaluate((b) => window.__strata.openBytes!('Broken.archimate', b), [...new TextEncoder().encode('<?xml version="1.0"?>\n<archimate:model name="x" version="5.0.0">\n  <folder name="Business">\n</archimate:model>\n')]);
     await expect(page.locator('.start-error')).toBeVisible();

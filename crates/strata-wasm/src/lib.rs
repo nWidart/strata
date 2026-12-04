@@ -23,6 +23,13 @@ pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// What the library shows of a model's file (`Overview`), read without keeping it open. Throws as `Session.load` does when the bytes
+/// are not a model strata opens.
+#[wasm_bindgen]
+pub fn overview(bytes: Vec<u8>) -> Result<String, JsError> {
+    Ok(json(&Editor::load(bytes).map_err(error)?.overview()))
+}
+
 /// An open model. The core keeps the document, its index and the undo history between calls;
 /// queries return JSON, `null` when an id is not what the query needs. Commands, undo and redo
 /// return an `Outcome` (what changed, the history's state).

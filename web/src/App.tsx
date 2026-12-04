@@ -1,4 +1,4 @@
-// The app shell: the start screen, an open model (Workspace) or the notation sheet (#/notation).
+// The app shell: the library, an open model (Workspace) or the notation sheet (#/notation).
 // It owns the open model and its file, saving, the unsaved-changes prompts, the command palette
 // and the global keyboard shortcuts, which dispatch through the action registry to whichever
 // screen is showing.
@@ -13,7 +13,8 @@ import type { HistoryState } from './model';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { NotationSheet } from './NotationSheet';
 import sampleUrl from '../../fixtures/archi/Archisurance.archimate?url';
-import { StartScreen, type OpenError } from './StartScreen';
+import { LibraryPage } from './LibraryPage';
+import type { OpenError } from './openError';
 import { setThemeSetting, useTheme } from './theme';
 import { useToast } from './toast';
 import { Workspace, type WorkspaceHandle } from './Workspace';
@@ -22,7 +23,7 @@ interface Doc {
   id: number;
   file: OpenedFile;
   model: OpenModel;
-  restore?: ReturnType<WorkspaceHandle['snapshot']>;
+  restore?: Partial<ReturnType<WorkspaceHandle['snapshot']>>;
 }
 
 const NO_HISTORY: HistoryState = { undo: null, redo: null, dirty: false };
@@ -82,8 +83,9 @@ export function App({ host }: { host: Host }) {
     return () => removeEventListener('beforeunload', warn);
   }, [undoState.dirty, host]);
 
-  /** Opens a file's bytes as the model; `keep` restores the tabs (a reload of the same file). */
-  const open = useCallback(async (file: Promise<OpenedFile | null>, keep = false) => {
+  /** Opens a file's bytes as the model; `keep` restores the tabs (a reload of the same file),
+   *  `view` opens that view. */
+  const open = useCallback(async (file: Promise<OpenedFile | null>, keep = false, view?: string) => {
     setBusy(true);
     let name: string | null = null;
     try {
@@ -98,7 +100,7 @@ export function App({ host }: { host: Host }) {
           if (bytes) model.loadImage(path, bytes);
         }
       }
-      const restore = keep ? handle.current?.snapshot() : undefined;
+      const restore = keep ? handle.current?.snapshot() : view ? { tabs: [view], active: view } : undefined;
       docRef.current?.model.close();
       handle.current = null;
       setDoc({ id: ++docIds, file: f, model, restore });
@@ -140,7 +142,7 @@ export function App({ host }: { host: Host }) {
         : null;
       if (format) formatNoticed.current.add(d.id);
       if (format) showToast(format);
-      else if (host.kind === 'browser') showToast(`Downloaded ${where.name}`);
+      else if (where.downloaded) showToast(`Downloaded ${where.name}`);
       return true;
     } catch (e) {
       showToast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
@@ -169,10 +171,13 @@ export function App({ host }: { host: Host }) {
   /** Opens another file in place of this one, after asking about unsaved changes. Nothing to
    *  open (cancelled, or opening in another window): nothing to ask. A failure opens nothing, so
    *  it is reported without asking. */
-  const replace = useCallback(async (file: Promise<OpenedFile | null>) => {
+  const replace = useCallback(async (file: Promise<OpenedFile | null>, view?: string) => {
     if (!(await file.then(Boolean, () => true))) return;
-    if (await confirmLeave()) await open(file);
+    if (await confirmLeave()) await open(file, false, view);
   }, [confirmLeave, open]);
+
+  /** Where files dropped on the desktop window go while the library shows (it imports them). */
+  const libraryDrop = useRef<((paths: string[]) => void) | null>(null);
 
   /** Undo and redo from the native menu: in a text field they are the field's own. */
   const textOrModel = useCallback((what: 'undo' | 'redo') => {
@@ -191,6 +196,10 @@ export function App({ host }: { host: Host }) {
   useEffect(() => {
     const e: HostEvents = {
       open: (f) => void replace(Promise.resolve(f)),
+      dropped: (paths) => {
+        if (!docRef.current && libraryDrop.current) libraryDrop.current(paths);
+        else void replace(host.request(paths[0]));
+      },
       changedOnDisk: (path) => { if (docRef.current?.file.path === path) setChangedOnDisk(path); },
       command: (id) => {
         if (id === 'close-model') void closeModel();
@@ -235,7 +244,7 @@ export function App({ host }: { host: Host }) {
     toast: showToast,
   }), [replace, host, closeModel, save, showToast]);
 
-  /** The context on the start screen and the notation sheet: no model. */
+  /** The context in the library and the notation sheet: no model. */
   const startContext = useCallback((): ActionContext => {
     const none = () => {};
     const app: AppCommands = {
@@ -312,14 +321,16 @@ export function App({ host }: { host: Host }) {
           onTitle={setTitle}
         />
       ) : (
-        <StartScreen
+        <LibraryPage
           host={host}
           busy={busy}
           error={error}
-          onOpen={base.openFile}
+          onOpen={(f, view) => void open(f, false, view)}
+          onOpenFile={base.openFile}
           onSample={base.openSample}
-          onFile={(f) => void open(f)}
           onNotation={base.showNotationSheet}
+          toast={showToast}
+          dropped={libraryDrop}
         />
       )}
       {palette && <CommandPalette context={context()} mm={mm} onClose={() => setPalette(false)} />}

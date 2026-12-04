@@ -1,13 +1,18 @@
-// Where models come from. The browser opens files the user picks or drops (it cannot reopen them
-// or watch them); the desktop app (Tauri) reads files by path, keeps the recent files list and
+// Where models come from. Both keep a library of models (library.ts): the browser in IndexedDB,
+// where saving a library model writes it back; the desktop app (Tauri) in a folder on disk. The
+// browser also opens files the user picks or drops (it cannot reopen them or watch them, and
+// saves them as downloads); the desktop app reads files by path, keeps the recent files list and
 // watches the open file for changes by other programs. The Tauri host is loaded only inside the
 // desktop app, so the browser build never runs Tauri code.
+import { BrowserLibrary } from './browserLibrary';
+import type { Library } from './library';
 
 /** A file's bytes, as read: line endings and encoding untouched. */
 export interface OpenedFile {
   /** File name, for the toolbar and window title. */
   name: string;
-  /** Full path on disk (desktop only). */
+  /** Full path on disk (desktop), or the path in the library (browser); null for a file the
+   *  browser was handed, or the sample. */
   path: string | null;
   bytes: Uint8Array;
 }
@@ -26,6 +31,8 @@ export interface Saved {
   path: string | null;
   /** The images went to an `images` folder beside the file (a `.git` folder is there). */
   imagesFolder?: boolean;
+  /** The browser downloaded the file, having nowhere to keep it. */
+  downloaded?: boolean;
 }
 
 /** What the host tells the app. */
@@ -41,12 +48,15 @@ export interface HostEvents {
   /** The window is closing (`close`) or the app quitting (`quit`) with unsaved changes: ask,
    *  then call `Host.close` (or do nothing to cancel). Desktop only. */
   closeRequested(kind: 'close' | 'quit'): void;
+  /** Files dropped on the window, by path (desktop: the window takes drops, not the page). */
+  dropped(paths: string[]): void;
   /** Something failed; already worded for the user. */
   error(message: string): void;
 }
 
 export interface Host {
   kind: 'browser' | 'desktop';
+  library: Library;
   /** Asks the user for a model file; null when cancelled (desktop: or when it opens in another
    *  window, as `request`). */
   pickFile(): Promise<OpenedFile | null>;
@@ -57,15 +67,16 @@ export interface Host {
   request(path: string): Promise<OpenedFile | null>;
   /** Recently opened files, newest first (desktop only). */
   recents(): Promise<string[]>;
-  /** The app now shows `file` (null: the start screen). The desktop watches it, lists it in its
+  /** The app now shows `file` (null: the library). The desktop watches it, lists it in its
    *  recent files and names the window after it. */
   showing(file: OpenedFile | null): void;
   /** Starts delivering events; returns the unsubscribe. */
   connect(events: HostEvents): () => void;
   /** Saves the model. Desktop: atomically to the file's path, or, for Save As or a file
    *  without one, to a path the user picks; beside a `.git` folder, `source.folder()` when it
-   *  has one. Browser: downloads `source.bytes()` under the file's name. Returns where it went
-   *  (the file to show from now on), or null when the user cancelled. */
+   *  has one. Browser: a library model back into the library; Save As or any other file
+   *  downloads `source.bytes()` under the file's name. Returns where it went (the file to show
+   *  from now on), or null when the user cancelled. */
   save(file: Pick<OpenedFile, 'name' | 'path'>, source: SaveSource, saveAs: boolean): Promise<Saved | null>;
   /** Desktop: an image a plain model refers to, from the `images` folder beside it; null when
    *  it is not there. */
@@ -73,14 +84,14 @@ export interface Host {
   /** The model has (or no longer has) unsaved changes: a dot in the window title. */
   setDirty(dirty: boolean): void;
   /** What the window shows ("Business Process View — Archisurance", the view and the file), for its title; null on
-   *  the start screen. The desktop titles its window with it (the browser sets
+   *  the library. The desktop titles its window with it (the browser sets
    *  `document.title`). */
   setTitle(title: string | null): void;
   /** Close the window or quit after the user answered a close request (desktop). */
   close(kind: 'close' | 'quit'): void;
 }
 
-export const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+export { baseName } from './library';
 
 export const EXTENSIONS = ['archimate', 'xml'];
 
@@ -89,9 +100,10 @@ export async function readFile(file: File): Promise<OpenedFile> {
   return { name: file.name, path: null, bytes: new Uint8Array(await file.arrayBuffer()) };
 }
 
-function createBrowserHost(): Host {
+function createBrowserHost(library: BrowserLibrary): Host {
   return {
     kind: 'browser',
+    library,
     pickFile: () =>
       new Promise((resolve, reject) => {
         const input = document.createElement('input');
@@ -110,20 +122,15 @@ function createBrowserHost(): Host {
     recents: async () => [],
     showing: () => {},
     connect: () => () => {},
-    save: async (file, source) => {
+    save: async (file, source, saveAs) => {
+      if (file.path && !saveAs) {
+        await library.write(file.path, source.bytes());
+        return { name: file.name, path: file.path };
+      }
       // The browser cannot write files in place: hand the bytes over as a download.
       // An archive model (a ZIP with images) stays one; see core.ts.
-      const bytes = source.bytes();
-      const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
-      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: zip ? 'application/zip' : 'application/xml' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = file.name;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      return { name: file.name, path: null };
+      download(file.name, source.bytes());
+      return { name: file.name, path: null, downloaded: true };
     },
     setDirty: () => {},
     setTitle: () => {},
@@ -136,5 +143,18 @@ export async function createHost(): Promise<Host> {
     const { createTauriHost } = await import('./tauriHost');
     return createTauriHost();
   }
-  return createBrowserHost();
+  return createBrowserHost(await BrowserLibrary.open());
+}
+
+/** Hands `bytes` to the user as a download named `name` (browser). */
+export function download(name: string, bytes: Uint8Array) {
+  const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: zip ? 'application/zip' : 'application/xml' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
