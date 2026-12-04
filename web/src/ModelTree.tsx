@@ -233,7 +233,12 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
                 e.dataTransfer.setData(TREE_DRAG, JSON.stringify({ id: item.id, type: item.type }));
                 e.dataTransfer.effectAllowed = 'copy';
               }}
-              onClick={(e) => { if (!(e.target instanceof HTMLInputElement)) activate(row); }}
+              onClick={(e) => {
+                if (e.target instanceof HTMLInputElement) return;
+                activate(row);
+                // Focus follows the clicked pane: keys (F2, ⌫) now act on the tree's item.
+                scroller.current?.focus({ preventScroll: true });
+              }}
               onContextMenu={(e: MouseEvent) => {
                 e.preventDefault();
                 setCursor(item.id);

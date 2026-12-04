@@ -146,9 +146,9 @@ export function deleteTargets(c: ActionContext): string[] {
 /** Whether there is something to rename: one selected object or connection, or a subject. */
 const renamable = (c: ActionContext) =>
   (inTree() && !!c.subject) ||
-  c.selection.length === 1
+  (c.selection.length === 1
     ? !!c.view && (c.view.nodes.some((n) => n.id === c.selection[0] && n.kind !== 'other') || c.view.connections.some((e) => e.id === c.selection[0]))
-    : c.selection.length === 0 && !!c.subject && c.subject.kind !== 'other';
+    : c.selection.length === 0 && !!c.subject && c.subject.kind !== 'other');
 
 const nudge = (id: string, dir: string, dx: number, dy: number, keys: string[]): Action => ({
   id, group: 'Selection', label: `Nudge ${dir}${Math.abs(dx + dy) === 1 ? ' by 1 px' : ''}`, keys,

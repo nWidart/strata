@@ -117,9 +117,12 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   const problemCount = report.errors + report.warnings;
   const summary = model.summary;
 
+  // The window is named after the file, as document windows are (so Save As renames it), with
+  // the open view before it; the toolbar shows the model's own name.
   useEffect(() => {
-    onTitle(view ? `${view.name || 'Unnamed view'} — ${summary.name || file.name}` : summary.name || file.name);
-  }, [view, summary.name, file.name, onTitle]);
+    const doc = fileTitle(file.name);
+    onTitle(view ? `${view.name || 'Unnamed view'} — ${doc}` : doc);
+  }, [view, file.name, onTitle]);
 
   const conceptViews = useCallback((id: string) => (model.concept(id)?.views ?? []).map((v) => ({ id: v.id, name: v.name })), [model]);
 
@@ -415,7 +418,17 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
                 </div>
                 <span className="pane-meta">{mode === 'views' ? `${summary.stats.views + summary.stats.sketchViews + summary.stats.canvasViews}` : `${summary.stats.elements + summary.stats.relationships}`}</span>
               </div>
-              <ModelTree onOpenView={openView} onSelect={(item) => focus(subjectOf(item), false)} onMenu={onTreeMenu} />
+              <ModelTree
+                onOpenView={(id) => {
+                  // The clicked view becomes the subject, with nothing selected on its canvas:
+                  // F2 then renames the view, not what was selected in it.
+                  openView(id);
+                  const v = model.view(id);
+                  if (v) store.set({ subject: { id, kind: 'view', name: v.name }, selection: [] });
+                }}
+                onSelect={(item) => focus(subjectOf(item), false)}
+                onMenu={onTreeMenu}
+              />
             </aside>
           )}
           <Splitter side="left" pane={sidebar.pane} setPane={sidebar.setPane} toggle={sidebar.toggle} min={220} max={480} label="sidebar" />
@@ -579,4 +592,10 @@ function PickAView({ model, onOpen }: { model: OpenModel; onOpen(id: string): vo
       {views.length > 8 && <p className="pick-more">and {views.length - 8} more in the sidebar</p>}
     </div>
   );
+}
+
+/** A file's name for the window title: without its model extension (`Archisurance.archimate`
+ *  is `Archisurance`). */
+export function fileTitle(name: string): string {
+  return name.replace(/\.(archimate|xml)$/i, '') || name;
 }
