@@ -49,6 +49,8 @@ POC-PLAN.md covers scope and milestones. Read both first.
 
 ## Before committing
 
+Run `/simplify` on your changes and apply its fixes before the checks below.
+
 Run the checks CI runs, for the parts you touched:
 
 ```sh
