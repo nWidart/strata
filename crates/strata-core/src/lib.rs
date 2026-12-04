@@ -8,6 +8,7 @@
 pub mod archive;
 pub mod commands;
 pub mod editor;
+pub mod find;
 pub mod geometry;
 pub mod history;
 pub mod ids;

@@ -36,6 +36,7 @@ pub use paste::{Point, Snapshot};
 pub use reconnect::End;
 pub use views::StyleEdit;
 
+use crate::find::FindQuery;
 use crate::ids::IdGen;
 use crate::model::{Model, RefKind};
 use crate::schema;
@@ -132,6 +133,14 @@ pub enum Command {
     Rename {
         id: String,
         name: String,
+    },
+    /// Replace `with` for the text `query` finds in the names it matches (Archi's Replace All),
+    /// or only in those of the hits `ids` (Archi's Replace), in one step. See [`crate::find`].
+    Replace {
+        query: FindQuery,
+        with: String,
+        #[serde(default)]
+        ids: Option<Vec<String>>,
     },
     SetDocumentation {
         id: String,
@@ -343,6 +352,9 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
         Command::DeleteBendpoints { ids } => views::delete_bendpoints(&mut tx, ids),
         Command::Reconnect { id, end, to } => reconnect::reconnect(&mut tx, id, *end, to),
         Command::Rename { id, name } => concepts::rename(&mut tx, id, name),
+        Command::Replace { query, with, ids } => {
+            concepts::replace(&mut tx, query, with, ids.as_deref())
+        }
         Command::SetDocumentation { id, text } => concepts::set_documentation(&mut tx, id, text),
         Command::AddProperty {
             id,

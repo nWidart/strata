@@ -1,7 +1,7 @@
 // The only caller of the wasm core. Call `initCore` once before anything else here.
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
-  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
+  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, FindHit, FindQuery, HistoryState, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
   Report, RouteUpdate, SearchHit, Snapshot, TreeItem, ViewData,
 } from './model';
 
@@ -39,6 +39,7 @@ export interface OpenModel {
   /** An element or relationship; null otherwise. */
   concept(id: string): ConceptData | null;
   search(query: string, limit: number): SearchHit[];
+  find(query: FindQuery): FindHit[];
   /** Folder ids from the top level down to the one holding `id`; null when unknown. */
   locate(id: string): string[] | null;
   /** The validator's report on the model as it is now (computed here if an edit may have
@@ -148,6 +149,7 @@ export function openModel(bytes: Uint8Array): OpenModel {
     },
     concept: (id) => JSON.parse(session.concept(id)),
     search: (query, limit) => JSON.parse(session.search(query, limit)),
+    find: (query) => JSON.parse(session.find(JSON.stringify(query))),
     locate: (id) => JSON.parse(session.locate(id)),
     problems: () => {
       if (!problems || stale) refreshProblems();

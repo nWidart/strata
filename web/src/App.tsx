@@ -215,7 +215,7 @@ export function App({ host }: { host: Host }) {
   const startContext = useCallback((): ActionContext => {
     const none = () => {};
     const app: AppCommands = {
-      ...base, openGoTo: none, toggleSidebar: none, toggleInspector: none, toggleProblems: none, setSidebarMode: none,
+      ...base, openGoTo: none, openFind: none, toggleSidebar: none, toggleInspector: none, toggleProblems: none, setSidebarMode: none,
       openView: none, closeTab: none, closeOtherTabs: none, cycleTab: none, togglePaper: none, fit: none, zoomTo: none, zoomBy: none,
       selectAll: none, clearSelection: none, revealInView: none, revealInTree: none, viewsShowing: () => [],
       undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteBendpoints: none, deleteFromModel: none,

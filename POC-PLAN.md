@@ -480,6 +480,21 @@ Sizes are relative (S/M/L), not dates.
   written out where the file had Archi's -1, as Archi writes it. The core works each tool out
   (`Align`) and applies it as one `SetBounds`, so one undo step. Departure: an image-filled
   object's default size is not its image's size.)*
+- *(Status: find and replace done, ported from Archi's `FindReplaceDialog`,
+  `TreeModelViewerFindReplaceProvider` and `DiagramEditorFindReplaceProvider`. ⌘F opens a panel
+  over the canvas. It searches names, as Archi does (not documentation): in the open view its
+  objects (an element's name, a group's, a note's text, a view reference's view name) and, with
+  Relations, its connections; in the model elements and views, relationships with Relations and
+  the user's folders with Folders (the top-level folders cannot be renamed). Match case and Whole
+  word follow `AbstractFindReplaceProvider` (Unicode case, `\b` boundaries). ↵ and ⇧↵ select the
+  next and previous match on the canvas or in the model tree, Select all selects every match in
+  the view, Replace renames the current match and moves on, Replace all renames every match. The
+  core finds (`find`) and replaces (`Replace`, one undo step; a concept shown twice in a view is
+  renamed once). ⌘P's `search` ranks fuzzy matches, which does not fit Archi's substring match, so
+  `find` is a query of its own beside it. Departures: with Whole word only whole
+  words are replaced (Archi replaces every occurrence), the replacement is literal (Archi's
+  `replaceAll` reads `$` and `\`), hits come in file order rather than the tree's sorted order,
+  the model's own name is not searched, and there is no "All Models" scope.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.

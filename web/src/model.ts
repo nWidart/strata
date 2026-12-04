@@ -293,6 +293,32 @@ export interface Relation {
   other: ItemRef | null;
 }
 
+/** What Find and Replace looks for (`Session.find`, Archi's Find/Replace dialog): names in the
+ *  model, or in one view (its objects, and its connections with `relations`). */
+export interface FindQuery {
+  text: string;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
+  view?: string;
+  /** Relationships too (in a view: connections). */
+  relations?: boolean;
+  /** The folders the user made too (the model only). */
+  folders?: boolean;
+}
+
+/** A name that matches: `id` is what was found (in a view, the object or connection),
+ *  `subject` what a replace renames. */
+export interface FindHit {
+  id: string;
+  subject: string;
+  kind?: ItemKind;
+  /** The subject's type (`BusinessActor`, `ArchimateDiagramModel`). */
+  type?: string;
+  text: string;
+  /** Where the text occurs in it: `[start, end)` string indices. */
+  marks: [number, number][];
+}
+
 /** An element or relationship for the inspector (`Session.concept`). */
 export interface ConceptData {
   id: string;
@@ -469,6 +495,8 @@ export type Command =
    *  (moved, or removed where the new end is not shown; the outcome's diagnostics say so). */
   | { type: 'reconnect'; id: string; end: ConnectionEnd; to: string }
   | { type: 'rename'; id: string; name: string }
+  /** Replace `with` for the text the query finds, in every hit or only the hits `ids`: one step. */
+  | { type: 'replace'; query: FindQuery; with: string; ids?: string[] }
   | { type: 'setDocumentation'; id: string; text: string }
   | { type: 'addProperty'; id: string; index?: number; key: string; value: string }
   | { type: 'setProperty'; id: string; index: number; key: string; value: string }

@@ -22,6 +22,8 @@ export interface AppCommands {
   closeModel(): void;
   openPalette(): void;
   openGoTo(): void;
+  /** Opens Find and replace, on the open view when there is one, else on the model. */
+  openFind(): void;
   showNotationSheet(): void;
   /** The keyboard shortcuts panel (⌘/), listing what this registry binds. */
   openShortcuts(): void;
@@ -213,6 +215,10 @@ export const ACTIONS: Action[] = [
   {
     id: 'goto.open', group: 'General', label: 'Go to element or view…', keys: ['Mod+P'], whileTyping: true,
     enabled: (c) => c.hasModel, run: (c) => c.app.openGoTo(),
+  },
+  {
+    id: 'find.open', group: 'General', label: 'Find and replace…', keys: ['Mod+F'],
+    enabled: (c) => c.hasModel, run: (c) => c.app.openFind(),
   },
   { id: 'file.open', group: 'File', label: 'Open model…', keys: ['Mod+O'], run: (c) => c.app.openFile() },
   { id: 'file.sample', group: 'File', label: 'Open the Archisurance sample', run: (c) => c.app.openSample() },

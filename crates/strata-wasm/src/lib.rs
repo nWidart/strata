@@ -100,6 +100,13 @@ impl Session {
         json(&self.model().search(query, limit))
     }
 
+    /// The names a find matches (`query`: a JSON `FindQuery`), in tree or view order
+    /// (`FindHit[]`).
+    pub fn find(&self, query: &str) -> Result<String, JsError> {
+        let query: strata_core::find::FindQuery = serde_json::from_str(query).map_err(error)?;
+        Ok(json(&self.model().find(&query)))
+    }
+
     /// The folder ids from the top level down to the one holding `id` (`string[]`).
     pub fn locate(&self, id: &str) -> String {
         json(&self.model().locate(id))
