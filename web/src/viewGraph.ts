@@ -1,5 +1,5 @@
 // The one place a view (ViewData from the core) becomes xyflow nodes and edges, so the renderer
-// can be swapped without touching the rest of the app (POC-PLAN.md, "Swap-out path").
+// can be swapped without touching the rest of the app (PLAN.md, "Swap-out path").
 //
 // - Objects become nodes. Nesting maps to `parentId` with the file's relative bounds; the core
 //   lists parents first, as xyflow requires. They stack in file order (the core's pre-order), as

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, expectInspectorTitle, fileText, fixture, mod, node, openSample, openView, test } from './helpers';
 
-// The PoC's demo script (POC-PLAN.md §2), end to end in the browser: open Archisurance, browse
+// The PoC's demo script (PLAN.md §2), end to end in the browser: open Archisurance, browse
 // the tree, open views, move and resize, rename, edit documentation and properties, add an
 // element, draw a relationship offered only the valid types, undo, save, then check the saved
 // file: only the lines the demo touched changed, it reopens, and `strata check` finds nothing.

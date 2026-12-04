@@ -1,7 +1,7 @@
 # Agent rules
 
 Rules for coding agents working in this repo. The README covers setup, architecture and tests;
-POC-PLAN.md covers scope and milestones. Read both first.
+PLAN.md covers scope, milestones and the roadmap. Read both first.
 
 ## Worktrees
 

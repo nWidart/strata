@@ -1,8 +1,11 @@
-# PoC plan: an ArchiMate modelling app that reads and writes Archi's `.archimate`
+# Plan: strata, an ArchiMate modelling app that reads and writes Archi's `.archimate`
 
-Working name in this plan: **strata** (placeholder, see open questions). Target location: `/Users/nicolaswidart/Sites/projects/strata`, a new repo.
+Sections 1 to 5 are the proof-of-concept plan. The PoC is complete (M5) and those sections stay as
+the record of how strata is built. Section 6 is the roadmap and section 7 the plan for Phase 2.
+From Phase 2 on strata is a product, not a PoC: new work is planned and described as such.
 
-Archi facts marked *(verified)* were checked against `archimatetool/archi` master today; *(unverified)* ones must be checked before code depends on them. Nothing was built or run for this plan.
+Archi facts marked *(verified)* were checked against `archimatetool/archi` master; *(unverified)*
+ones must be checked before code depends on them.
 
 ## 1. umlaut's architecture and what is reused
 
@@ -392,9 +395,9 @@ Sizes are relative (S/M/L), not dates.
   - `tests/com.archimatetool.reports.tests/testdata/test.archimate`
 - **More corpus, to confirm:** I believe ArchiMetal and other samples live in a separate `archimatetool/ArchiModels` repo but did not check. Add one or two of your own real models (kept out of the repo) as the true large-model test.
 
-## 6. Post-PoC roadmap
+## 6. Roadmap
 
-**Phase 1 — Complete the editor**
+**Phase 1 — Complete the editor (in progress)**
 - *(Status: alternative figures done. Every element except Junction draws its alternate figure,
   ported from Archi's `diagram/figures/elements`, and the inspector switches between box and
   alternate figure (`SetFigure`). Anchors follow `OrthogonalAnchor.getCornerDimension`, so a
@@ -496,17 +499,29 @@ Sizes are relative (S/M/L), not dates.
   `replaceAll` reads `$` and `\`), hits come in file order rather than the tree's sorted order,
   the model's own name is not searched, and there is no "All Models" scope.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
-- Appearance editing, images and archive format, specializations and profile icons.
-- Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.
+- Appearance editing, viewpoints (filter the palette), copy/paste, alignment tools, find and
+  replace.
+- Multi-window.
+- Images and specializations move to Phase 2.
 
-**Phase 2 — Archi parity for data exchange**
+**Phase 2 — Specializations and presets**
+- Archi's specializations in full, with images (on specializations and on objects), a new model,
+  and bundled presets: specialization packs and starter models. Planned in section 7. It starts
+  while the last Phase 1 items finish; both touch the inspector and the creation dock, so branches
+  rebase on each other's merges.
+
+**Phase 3 — Collaboration**
+- coArchi repository format and a Git panel (decision 5 moved coArchi up; decision 1 of
+  2026-12-04 puts specializations first).
+
+**Phase 4 — Archi parity for data exchange**
 - Open Exchange Format import and export, CSV import and export, image export (PNG, SVG, PDF), an HTML report, Sketch and Canvas views, older model versions via a port of `ModelCompatibility`.
 
-**Phase 3 — Analysis parity**
+**Phase 5 — Analysis parity**
 - Validator (Archi's "hammer" rules), Navigator, Visualiser (the graph around a concept), derived relationships, "model relations" analysis.
 
-**Phase 4 — Collaboration and automation**
-- coArchi repository format, a Git panel, a scripting API to replace jArchi.
+**Phase 6 — Automation**
+- A scripting API to replace jArchi.
 
 **Differentiators, placed against the complaints**
 
@@ -514,15 +529,274 @@ Sizes are relative (S/M/L), not dates.
 |---|---|---|
 | Slow on large models | Span arena, lazy tree, performance gates in CI | PoC |
 | Dated Eclipse UI | This design system; keyboard-first | PoC |
-| Imports accept invalid relationships silently | Problems panel and `strata check` in the PoC; every importer produces a validation report that must be acknowledged | PoC, then Phase 2 |
-| Painful Git collaboration | Minimal-diff saves in the PoC; semantic diff, a merge driver and a three-way merge UI | PoC, then Phase 4 |
+| Imports accept invalid relationships silently | Problems panel and `strata check` in the PoC; every importer produces a validation report that must be acknowledged | PoC, then Phase 4 |
+| Painful Git collaboration | Minimal-diff saves in the PoC; semantic diff, a merge driver and a three-way merge UI | PoC, then Phase 3 |
 | No matrix view | Relationship matrix (elements × elements, filtered by type or folder), editable | After Phase 1 |
-| No gap analysis | Compare two plateaus, two files or two Git revisions; added, removed and changed, on canvas and as a table | After Phase 3 |
-| Paid Excel export | Free XLSX export and import | Phase 2 |
+| No gap analysis | Compare two plateaus, two files or two Git revisions; added, removed and changed, on canvas and as a table | After Phase 5 |
+| Paid Excel export | Free XLSX export and import | Phase 4 |
+| Blank-page start; vendor services must be modelled by hand | Specialization packs (Azure, AWS, Google Cloud, Kubernetes) and starter models, stored as Archi specializations so Archi still opens the file | Phase 2 |
 
 Auto-layout with elkjs, which umlaut already integrates, is a further differentiator.
 
-## 7. Open questions and risks
+## 7. Phase 2: specializations and presets
+
+ArchiMate types are generic on purpose: Azure Functions, an AKS cluster and an on-premises server
+are all a Node. A specialization (ArchiMate 3.1 and later; a *profile* in Archi's file) names a
+narrower kind of one concept type, such as "Azure Function" on Node, and may carry an image. Archi
+draws that image on the object and offers it in the tree and properties. Phase 2 supports
+specializations completely and uses them to ship presets, so a user starts with Azure, AWS,
+Google Cloud or Kubernetes building blocks instead of a blank palette. `fixtures/azure-aks.archimate`
+shows the problem today: 14 Azure services, all plain Nodes told apart only by name and an
+`azure.resourceType` property.
+
+**Demo script:** on the start screen, create a model from the "Web app on Azure" starter; add an
+Azure Function from the dock and see the Function icon on its Node; drag an AKS cluster from the
+picker; connect them with only valid relationships offered; import the AWS pack; rename a
+specialization in the specializations manager and see every object follow; save; open the file in
+Archi and see the same specializations and images; `git diff` shows only the touched lines.
+
+### Scope
+
+In scope:
+- Read, draw, assign, create, rename, re-image and delete specializations, on elements and on
+  relationships, with undo and minimal diffs.
+- Images: draw a specialization's image on objects, in the tree, picker, dock and inspector, and
+  draw and choose an object's own image (`imagePath` on a diagram object, Archi's image figure and
+  "Image" property). Both read the same archive entries, so they ship together.
+- Specializations in creation: the dock, the E picker and ⌘K list them as creatable kinds.
+- Defaults on create: a pack may give a specialization default properties (such as
+  `azure.resourceType`), a fill colour and a label expression. They live in the pack manifest, not
+  in `<profile>`, and are written onto the new object as ordinary properties, `fillColor` and
+  label expression, so Archi reads plain data. Archi users ask for this and Archi cannot do it
+  ([#877](https://github.com/archimatetool/archi/issues/877),
+  [#900](https://github.com/archimatetool/archi/issues/900),
+  [#1026](https://github.com/archimatetool/archi/issues/1026)).
+- A one-click «specialization» label: writes the label expression users type by hand today,
+  `${name}${if:${specialization}: «${specialization}»}`, so Archi draws the same label.
+- Problems for specializations, with repair actions. Archi cannot save a model with a dangling
+  specialization reference and gives no hint
+  ([#1272](https://github.com/archimatetool/archi/issues/1272)); coArchi merges leave concepts with
+  two and Archi then fails ([#1265](https://github.com/archimatetool/archi/issues/1265)).
+- Copy and paste between models brings the specializations and images the copied concepts use,
+  merged by name and type (today such references are dropped).
+- New empty model.
+- Presets: specialization packs (bundled and from any model) and starter models.
+- CLI: `strata profiles <file>` lists specializations and their use.
+
+Out of Phase 2:
+- More than one specialization per concept. The file allows a list, Archi's UI sets one; strata
+  shows and keeps a list but edits only the first, as Archi does *(unverified)*.
+- Online pack gallery or updates; packs ship with the app or come from a file.
+- Defining viewpoints from a "toolbox" view of allowed elements and specializations (an idea from
+  Archi's maintainers, [#900](https://github.com/archimatetool/archi/issues/900)); it fits "any
+  model is a pack" and belongs with custom viewpoints.
+
+### File format
+
+Facts from the vendored `archimate.ecore` *(verified)*:
+- `Profile` has `name`, `id`, `specialization` (boolean, default `true`, so not written),
+  `conceptType` (a type name such as `Node` or `FlowRelationship`) and `imagePath`.
+- The model holds them as `<profile>` children, an element feature, so EMF writes them after
+  folders, `purpose` and properties; `schema.rs` already knows the place.
+- Every concept (elements and relationships) has `profiles`, a non-containment reference written
+  as a space-separated id list attribute, like `targetConnections`.
+- A diagram object has `imagePath` and `imagePosition` (default 2).
+
+To check against Archi's source before code depends on them *(unverified)*:
+- How a diagram object chooses its specialization's image over its own (`imageSource`, probably a
+  `<feature>` child) and the numbering of `imagePosition`. Archi's `IconicDelegate` and
+  `ImageSourceSection`.
+- Names: unique per `(name, conceptType)`, case-insensitive or not. Archi's
+  `SpecializationsManagerDialog`.
+- Deleting a used specialization: does Archi clear it from concepts, refuse, or ask?
+- The tree icon: Archi 5.8 can show the specialization image as the concept's icon, as a
+  preference ([#1080](https://github.com/archimatetool/archi/issues/1080)). Check its default.
+- Image size: Archi draws images at their pixel size
+  ([#705](https://github.com/archimatetool/archi/issues/705), an old comment); check whether 5.x
+  scales them.
+- How Archi names an added image in `images/` (`ArchiveManager.addImageFromFile`: a hash?), so a
+  pack image imported twice is stored once.
+- Whether a model with images but no archive is saved as an archive. M5 found Archi keeps plain
+  XML with an `images` folder next to a `.git` folder; strata keeps an archive an archive and must
+  choose what a plain model becomes when its first image arrives.
+
+Core today: `model.rs` indexes `<profile>` and `RefKind::Profile`, `validate.rs` reports dangling
+specialization references, `archive.rs` copies images byte for byte, and `view.rs` reports
+`imagePath`. None of it is shown or edited yet.
+
+### Design
+
+**Data contract (`web/src/model.ts`):**
+- `metamodel()` stays the type table. The model's specializations come from `profiles()`:
+  id, name, conceptType, image key, use count. They change by delta like other entities.
+- `concept(id)` gains `specializations: string[]`; view nodes and connections gain the image key to
+  draw (resolved in the core from the object's image source and the specialization).
+- `image(key)` returns bytes and a media type once per image; the web keeps blob URLs per model and
+  revokes them on close.
+
+**Commands (`commands/profiles.rs`), each one journal entry with an inverse:**
+- `CreateProfile { name, conceptType, image? }`, `RenameProfile`, `SetProfileImage`,
+  `DeleteProfile` (follows Archi's rule for concepts using it).
+- `SetConceptProfile { concept, profile | none }`; refused when `conceptType` does not match.
+- `CreateElement` and `CreateConnection` take an optional profile, so creating an Azure Function is
+  one undo step.
+- `ImportProfiles { source bytes, names }`: merges the chosen ones by `(name, conceptType)`, as
+  Archi's model importer and the jArchi CSV scripts match them. Existing ones are kept
+  untouched; new ones are appended with new ids; their images are copied, de-duplicated by content.
+  Returns what was added and what was skipped.
+- `AddImage` stores bytes under Archi's naming in the session's image set; the save writes it.
+
+**UI:**
+- Inspector: a "Specialization" row under the type, a select of the specializations for this type
+  plus "None" and "New specialization…". Shown on elements and relationships.
+- Canvas: the image drawn at its `imagePosition`, at Archi's size, over the type glyph's place;
+  the glyph stays when there is no image, so the type is never hidden. Alternate figures draw the
+  image the way Archi does.
+- Tree, dock, picker, ⌘K: a specialization appears as "Azure Function" with its image and the base
+  type as a muted suffix ("Node"). Fuzzy search matches both ("func" and "node" find it).
+  Specializations group under their pack name in the dock's layer popover.
+- Specializations manager (⌘K "Manage specializations", and from the inspector): a sheet listing
+  them by layer and type, with image, name, use count; rename inline, change image, delete (with the
+  list of affected concepts), "Select uses". Not modal, like the problems panel.
+- Start screen: "New model" and a "Start from" row of starter cards (name, one-line description,
+  thumbnail), above recents. The bundled Archisurance sample becomes one of these cards.
+- Import: ⌘K "Import specializations…" offers the bundled packs and "From a model file…", then a
+  checklist grouped by category; nothing is added unasked. A summary toast says "Added 23, skipped
+  2 already present". Creating a pack's kind from the dock or picker adds that one specialization
+  on first use, so a model holds only what it uses. One Archi user with 200+ specializations saw
+  imports take over a minute ([forum 1389](https://forum.archimatetool.com/index.php?topic=1389.0)).
+
+**Problems, each with a repair:**
+- a dangling specialization reference: "Remove reference";
+- more than one specialization on a concept: "Keep first";
+- a concept whose specialization has another `conceptType`: "Remove specialization";
+- two specializations with the same name and type: "Merge into one" (re-point uses, delete the
+  other);
+- a specialization image missing from the archive: "Choose image";
+- an unused specialization (info, not a warning): "Delete".
+
+Repairs open models Archi itself refuses to save, which matters most to Git and coArchi users.
+
+### Presets
+
+**Packs** are `.archimate` files that hold only specializations and their images. A pack is a
+normal Archi model, so Archi users can open it too, and any model can serve as a pack.
+
+| Pack | Content (first cut, reviewed before S3) |
+|---|---|
+| Azure | compute, containers, serverless, data, messaging, networking, identity, monitoring |
+| AWS | the same groups |
+| Google Cloud | the same groups |
+| Kubernetes | cluster, node pool, namespace, workload kinds, ingress, service, config, secret, volume |
+| Generic | web app, API, worker, database, cache, queue, topic, file store, identity provider, gateway, CDN |
+
+- Source: `presets/packs/<pack>/manifest.json` (name, conceptType, icon file, category, defaults)
+  and icons;
+  `scripts/build-packs` writes `presets/packs/<pack>.archimate`; a test fails when a built pack is
+  stale, as with `gen-schema`.
+- Icons: vendor icon sets have their own terms. Microsoft, AWS and Google publish architecture
+  icons for diagrams; whether a desktop app may redistribute them inside packs is checked per
+  vendor before S3. Microsoft allows its icons "in architectural diagrams, training materials, or
+  documentation"; bundling them in an app is a different use. Fallback (decision 2 of 2026-12-04):
+  packs ship names and types with strata-drawn monoline icons in the layer colour, and a pack's
+  images can come from an icon folder the user chooses, matched by file name, so users bring the
+  official set themselves.
+- Icon size: PNGs at 24–32 px, so they look right in Archi, which draws images at pixel size;
+  strata draws them smoothed at the glyph's size.
+- Names: human-readable ("Lambda Function"), with the vendor type id as a default property
+  (`AWS::Lambda::Function`, `Microsoft.Web/sites`), so models made with community sync scripts
+  ([archi-aws](https://github.com/MaksimAniskov/archi-aws),
+  [archi-azure-sync](https://github.com/swidz/archi-azure-sync)) can be lined up with strata's.
+
+**Mapping rule.** Every pack maps services to types with one rule, the convention
+`fixtures/azure-aks.archimate` already uses. A specialization names a thing you provision, so it
+sits on a structure type; what that thing offers (a Technology Service) belongs to the user's model,
+not to the pack.
+
+| What it is | Type | Azure | AWS | Google Cloud | Kubernetes |
+|---|---|---|---|---|---|
+| A resource you provision that runs or holds something: compute, a managed platform, a managed database, a queue, a gateway, a monitor | Node | Virtual Machine, AKS, App Service, Functions, Container Apps, Azure SQL, Cosmos DB, Service Bus, Event Hubs, Front Door, Application Gateway, Key Vault, Storage account, Monitor | EC2, EKS, Lambda, ECS, RDS, DynamoDB, SQS, SNS, API Gateway, CloudFront, ALB, S3 bucket, CloudWatch | Compute Engine, GKE, Cloud Run, Cloud Functions, Cloud SQL, Firestore, Pub/Sub, Cloud Load Balancing, Cloud Storage bucket | Cluster, Node pool, Pod, Deployment, StatefulSet, DaemonSet, Job |
+| Software that runs on a resource | System Software | SQL Server engine, Linux image | — | — | Kubernetes version, ingress controller, operator |
+| A network or network segment | Communication Network | Virtual Network, Subnet | VPC, Subnet | VPC network, Subnet | Cluster network |
+| A link between two networks | Path | VNet peering, VPN Gateway connection, ExpressRoute circuit | VPC peering, Transit Gateway attachment, Direct Connect | VPC peering, Cloud VPN tunnel, Interconnect | — |
+| An endpoint others call | Technology Interface | Private Endpoint, public endpoint | VPC endpoint | Private Service Connect endpoint | Service, Ingress |
+| What gets deployed or stored | Artifact | Container image, function package, ARM/Bicep template | Container image, Lambda package, CloudFormation template | Container image, Terraform module | Helm chart, manifest, ConfigMap, Secret |
+| A grouping with no behaviour of its own | Grouping | Subscription, Resource group, Region | Account, Region | Project, Region | Namespace |
+
+`archi-azure-sync` also maps Azure resources to Node by default, but Functions to Technology
+Function; strata keeps Functions a Node, by the rule above.
+
+Why Node for managed services rather than Technology Service: a Node can be assigned the artifacts
+it runs and the system software it contains, realizes the services the model needs, and carries
+the properties of one provisioned resource (SKU, region, `azure.resourceType`). A Technology
+Service has no place to put those, and one service per vendor offering duplicates the catalogue.
+A model that wants the service view adds a Technology Service realized by the Node.
+
+The tables list examples, not the full catalogue; each pack's manifest is reviewed before S3.
+
+**Starter models** are bundled `.archimate` files with folders, elements, specializations and a few
+views: "Web app on Azure" (from `azure-aks.archimate`, rewritten with the Azure pack), "Serverless
+on AWS", "Microservices on Kubernetes", "Capability map", "Application landscape", "EA repository
+skeleton" (TOGAF-style folders and one sample per type), "Archisurance" (the existing sample).
+Each holds only the specializations it uses. Opening a starter creates an unsaved copy with a new
+model id; the first ⌘S asks where to save.
+
+**Archi templates:** strata also opens `.architemplate` files (Archi's File › New › Model from
+Template) the same way, so community templates work as starters, such as
+[ea-repository-foundation](https://github.com/knowhawk/ea-repository-foundation) (TOGAF 10) and
+[architecture-landscape](https://github.com/knowhawk/architecture-landscape) (NAF v4.1). The
+format, a ZIP with the model, a manifest and thumbnails, is *(unverified)*: check Archi's
+`templates` plugin before S4.
+
+**New model** writes what Archi writes for File › New › Empty Model: the root with name, id and
+version, and its default folders *(unverified: check `ArchimateModel.addDefaultFolders` and the
+version string at the vendored commit)*.
+
+### Milestones
+
+**S1 — Images and specializations shown (M)**
+- `profiles()`, `image()`, image keys on view objects; drawing on canvas, tree, inspector.
+- A fixture `fixtures/specializations.archimate` (archive: element and relationship
+  specializations, with and without images, at several image positions, plus an object image),
+  made in Archi.
+- *Accepted when:* the fixture round-trips byte-identical; its views match Archi side by side in
+  both themes; every unverified fact above that S1 relies on is checked.
+
+**S2 — Assign and manage (M)**
+- Commands, inspector row, specializations manager, specializations in the dock, picker and ⌘K,
+  the «specialization» label, problems with repairs, `strata profiles`.
+- *Accepted when:* each command, then undo, gives the original bytes; each changes only its own
+  lines in `git diff`; a model edited this way opens in Archi (oracle run) with the same
+  specializations; a problems fixture reports each planted case.
+
+**S3 — Packs (M)**
+- Pack format, `build-packs`, the five packs, selective import from a pack or a model, add on
+  first use, defaults on create.
+- *Accepted when:* importing a pack twice adds nothing the second time and stores each image once;
+  an object created from a pack kind carries its defaults as plain properties, fill and label, and
+  Archi shows them; every pack passes `strata check` and opens in Archi; you approve the mapping table and icons, and
+  the icon licences are recorded in `presets/packs/README.md`.
+
+**S4 — New model and starters (S)**
+- New model, starter cards, the starters, opening `.architemplate` files.
+- *Accepted when:* a new empty model has Archi's form line for line; every starter passes
+  `strata check`, opens in Archi, and has no unused specialization from its pack unless intended;
+  the demo script above runs end to end in the browser (Playwright) and on the desktop build.
+
+### Risks and questions
+
+| Risk or question | Plan |
+|---|---|
+| Vendor icon licences forbid bundling | Checked before S3; fallback icons keep packs useful |
+| Users disagree with the mapping (is App Service a Node or a Technology Service?) | One rule, written down above; packs are data, and users rename or replace their copies |
+| Images grow files and slow large models | Images decoded lazily, once per model; the 500-node gate includes images |
+| A plain-XML model gains its first image | Decide in S1, after checking Archi's rule; never silently switch format without telling the user |
+| Pack updates change ids | Packs merge by name and type, never by id, so a newer pack does not duplicate |
+| Archi's UI allows one specialization per concept | Show a list, edit the first; confirm in S1 |
+
+## 8. Open questions and risks
+
+Questions and risks for the PoC, answered by the decisions below. Phase 2 has its own in section 7.
 
 **Questions for you**
 
@@ -563,3 +837,16 @@ Auto-layout with elkjs, which umlaut already integrates, is a further differenti
 5. coArchi: yes, architects rely on it. Move the coArchi repository format up the roadmap (right after Phase 1).
 6. Pre-4.0 (ArchiMate 2.x) files: refused in the PoC, until the work version of Archi is known.
 7. Dark canvas and explicit fill colours: option (c). Default fills use strata tints; explicit `fillColor` is darkened in dark theme; a per-view "Paper" toggle renders the view light with exact colours. The file is never changed.
+
+## Decisions (2026-12-04)
+
+1. Phase order: Phase 1 finishes the editor, Phase 2 is specializations and presets, then coArchi.
+2. Vendor icons: bundle only where the licence allows; otherwise strata-drawn icons, and users add
+   vendor icons themselves.
+3. Pack mapping: the rule in section 7 (provisioned resources are Nodes), reviewed per pack before
+   S3.
+4. The PoC is complete; from Phase 2 on the plan and the app are not called a PoC. `POC-PLAN.md`
+   becomes `PLAN.md`.
+5. Community research (Archi issues, forum, cloud sync scripts, community templates) added to
+   Phase 2: defaults on create, the «specialization» label, selective import, repair actions,
+   `.architemplate` starters, enterprise starters.

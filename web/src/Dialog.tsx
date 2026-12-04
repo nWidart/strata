@@ -1,4 +1,4 @@
-// Modal confirmations: the only modal UI besides the palettes (POC-PLAN.md §4, "nothing modal
+// Modal confirmations: the only modal UI besides the palettes (PLAN.md §4, "nothing modal
 // except destructive confirmations"). A native <dialog>, so focus is trapped and Esc cancels;
 // the global shortcuts stay quiet while one is open.
 import { useEffect, useRef, type ReactNode } from 'react';
