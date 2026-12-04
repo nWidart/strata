@@ -27,6 +27,23 @@ export async function open(page: Page, path = '/') {
 /** A fixture's bytes: `archi/Archisurance` or `viewer-cases`. */
 export const fixture = (name: string) => [...readFileSync(new URL(`../../fixtures/${name}.archimate`, import.meta.url))];
 
+/** The repository's root folder. */
+export const REPO = new URL('../../', import.meta.url).pathname;
+/** The bundled starters, as `presets/starters/starters.json` lists them. */
+export const STARTERS: { id: string; name: string }[] = JSON.parse(readFileSync(`${REPO}presets/starters/starters.json`, 'utf8'));
+
+/** Imports files into the library through Import…, as if picked in the file dialog. */
+export async function importFiles(page: Page, files: { name: string; buffer: Buffer }[]) {
+  await page.getByLabel('Import files').setInputFiles(files.map((f) => ({ ...f, mimeType: 'application/xml' })));
+}
+
+/** A library card, by its model's name. */
+export const card = (page: Page, name: string) =>
+  page.locator('.card', { has: page.locator('.card-name', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+
+/** Back to the library from an open model. */
+export const closeModel = (page: Page) => page.evaluate(() => window.__strata.hostEvent!('command', 'close-model'));
+
 /** Opens the app on the bundled Archisurance sample, from the library. */
 export async function openSample(page: Page) {
   await open(page);

@@ -1,21 +1,11 @@
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
-import { changed, expect, expectInspectorTitle, fileText, fixture, mod, node, open, openView, test } from './helpers';
+import { REPO, STARTERS, card, changed, closeModel, expect, expectInspectorTitle, fileText, fixture, importFiles, mod, node, open, openView, test } from './helpers';
 
 // The library (PLAN.md §9, L1): in the browser it lives in IndexedDB, and each test starts with
 // an empty one (a fresh browser context).
 
 const archisurance = () => readFileSync(new URL('../../fixtures/archi/Archisurance.archimate', import.meta.url));
 
-/** Imports files through Import…, as if picked in the file dialog. */
-async function importFiles(page: Page, files: { name: string; buffer: Buffer }[]) {
-  await page.getByLabel('Import files').setInputFiles(files.map((f) => ({ ...f, mimeType: 'application/xml' })));
-}
-
-const card = (page: Page, name: string) => page.locator('.card', { has: page.locator('.card-name', { hasText: new RegExp(`^${name}$`) }) });
-
-/** Back to the library from an open model. */
-const closeModel = (page: Page) => page.evaluate(() => window.__strata.hostEvent!('command', 'close-model'));
 
 test('an empty library offers to import models and the sample', async ({ page }) => {
   await open(page);
@@ -275,4 +265,52 @@ test('search finds views and elements inside every model and opens them there', 
   await expect(views).toHaveCount(2);
   await views.first().click();
   await expect(page.locator('.tab.active')).toContainText('Business Process View');
+});
+
+test('search across 50 models answers within 50 ms from the cache', async ({ page }) => {
+  test.setTimeout(120_000);
+  // The sample and the six starters, in turn, as 50 models.
+  const sources = [archisurance(), ...STARTERS.map((s) => readFileSync(`${REPO}presets/starters/${s.id}.archimate`))];
+  const files = Array.from({ length: 50 }, (_, i) => ({ name: `Model ${String(i + 1).padStart(2, '0')}.archimate`, buffer: sources[i % sources.length] }));
+  const counted = page.locator('.card .card-meta', { hasText: / elements?$/ });
+
+  await open(page);
+  await importFiles(page, files);
+  await page.getByRole('button', { name: /^All models/ }).click();
+  await expect(counted).toHaveCount(50, { timeout: 60_000 });
+
+  // Reloaded, the overviews come from the cache.
+  await page.reload();
+  await page.getByRole('button', { name: /^All models/ }).click();
+  await expect(counted).toHaveCount(50);
+
+  // From the keystroke to the frame showing the hits for it: every hit names the query.
+  const times = await page.evaluate(async (queries) => {
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Search"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+    const answered = (q: string) => {
+      const names = [...document.querySelectorAll('.hit-name')].map((n) => n.textContent!.toLowerCase());
+      return names.length > 0 && names.every((n) => n.includes(q));
+    };
+    const type = (text: string) => {
+      setValue.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const out: number[] = [];
+    // Each query twice, from an empty box.
+    for (const q of [...queries, ...queries]) {
+      type('');
+      await frame();
+      await frame();
+      const t = performance.now();
+      type(q);
+      while (!answered(q)) await frame();
+      out.push(performance.now() - t);
+    }
+    return out;
+  }, ['customer', 'service', 'claim', 'data', 'app']);
+  const median = [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)];
+  console.log(`search over 50 models: median ${median.toFixed(1)} ms, worst ${Math.max(...times).toFixed(1)} ms`);
+  expect(median).toBeLessThan(50);
 });

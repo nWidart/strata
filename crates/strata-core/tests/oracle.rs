@@ -397,6 +397,26 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                 },
             ],
         ),
+        (
+            // The library's status, owner and tags (PLAN.md §9, L2): the model's own properties,
+            // added, changed and one removed again.
+            "library status, owner and tags",
+            ARCHISURANCE,
+            [
+                ("Status", "Draft"),
+                ("Owner", "Ana & Bo <EA>"),
+                ("Tags", "payments, \"core\""),
+                ("Status", "Approved"),
+                ("Owner", ""),
+            ]
+            .into_iter()
+            .map(|(key, value)| Command::SetPropertyValue {
+                id: s("11f5304f"),
+                key: s(key),
+                value: s(value),
+            })
+            .collect(),
+        ),
         ("notes and another model", TESTMODEL1, vec![]),
     ]
 }
