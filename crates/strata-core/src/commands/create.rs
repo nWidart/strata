@@ -9,6 +9,17 @@
 //! [`crate::ids::IdGen`], attributes and children in EMF's order (see [`crate::schema`]),
 //! defaults left out. A connection goes under its source and is listed in its target's
 //! `targetConnections`.
+//!
+//! Two departures from Archi's create command, both producing files Archi reads and re-saves
+//! unchanged:
+//!
+//! - A new object never gets a negative `x` or `y`. Archi puts the top-left corner at the click,
+//!   which is inside the visible diagram; strata places some objects around the pointer, so it
+//!   clamps at the parent's origin, as Archi's `AddObjectCommand` does for nested objects.
+//! - A new group or grouping goes behind the siblings it overlaps (before the first of them in
+//!   the file) instead of last. Archi appends it (`CreateDiagramObjectCommand.redo`) and paints
+//!   children in file order with groups filled, so a group drawn over elements hides them until
+//!   the user sends it backward; strata does that step for them.
 
 use serde::Deserialize;
 
@@ -71,12 +82,13 @@ fn one_line(name: &str) -> String {
         .collect()
 }
 
-/// `<bounds .../>` with EMF's defaults (0, -1) left out.
+/// `<bounds .../>` of a new object with EMF's defaults (0, -1) left out, at the parent's origin
+/// or right and below it (see the module notes).
 fn bounds_xml(x: i32, y: i32, width: i32, height: i32) -> String {
     let mut xml = String::from("<bounds");
     for (name, v, default) in [
-        ("x", x, 0),
-        ("y", y, 0),
+        ("x", x.max(0), 0),
+        ("y", y.max(0), 0),
         ("width", width.max(-1), -1),
         ("height", height.max(-1), -1),
     ] {
@@ -117,11 +129,44 @@ fn container(tx: &Tx, view: NodeId, parent: Option<&str>) -> Result<NodeId, Comm
     }
 }
 
-/// Inserts a new `<child>` where EMF writes children: after the others (it is drawn on top).
-fn insert_object(tx: &mut Tx, container: NodeId, xml: &str) -> Result<NodeId, CommandError> {
+/// A rectangle in its parent's coordinates: `(x, y, width, height)`.
+type Rect = (i32, i32, i32, i32);
+
+/// The first child of `container` that a new frame at `frame` overlaps: the frame goes before
+/// it, behind everything it covers (see the module notes). An object of default size counts as
+/// Archi's default element size.
+fn first_overlapped(tx: &Tx, container: NodeId, frame: Rect) -> Option<NodeId> {
+    let (x, y, w, h) = (frame.0.max(0), frame.1.max(0), frame.2, frame.3);
     let doc = tx.doc();
-    let before = schema::class_of(doc, container)
-        .and_then(|c| schema::child_before(doc, container, c, "child"));
+    doc.elements(container)
+        .filter(|&c| doc.name(c) == "child")
+        .find(|&c| {
+            let Some(b) = tx.m.bounds(c) else {
+                return false;
+            };
+            let (bw, bh) = (
+                if b.width < 0 { 120 } else { b.width },
+                if b.height < 0 { 55 } else { b.height },
+            );
+            b.x < x + w && x < b.x + bw && b.y < y + h && y < b.y + bh
+        })
+}
+
+/// Inserts a new `<child>` where EMF writes children: after the others (it is drawn on top),
+/// or, for a frame (a group or grouping at the given bounds), behind the children it overlaps.
+fn insert_object(
+    tx: &mut Tx,
+    container: NodeId,
+    xml: &str,
+    frame: Option<Rect>,
+) -> Result<NodeId, CommandError> {
+    let doc = tx.doc();
+    let before = frame
+        .and_then(|f| first_overlapped(tx, container, f))
+        .or_else(|| {
+            schema::class_of(doc, container)
+                .and_then(|c| schema::child_before(doc, container, c, "child"))
+        });
     let node = tx.insert_xml(container, before, xml)?;
     let id = tx
         .doc()
@@ -185,6 +230,7 @@ fn show_element(
         return refuse(format!("{} is not an element", display_name(tx.m, element)));
     };
     let (w, h) = default_size(e.ty);
+    let (w, h) = (size.0.unwrap_or(w), size.1.unwrap_or(h));
     let element_id = tx
         .doc()
         .attr_raw(element, "id")
@@ -199,11 +245,9 @@ fn show_element(
         xml.push_str(" textAlignment=\"1\"");
     }
     xml.push_str(&attr("archimateElement", &element_id));
-    xml.push_str(&format!(
-        ">\n  {}\n</child>",
-        bounds_xml(x, y, size.0.unwrap_or(w), size.1.unwrap_or(h))
-    ));
-    insert_object(tx, container, &xml)
+    xml.push_str(&format!(">\n  {}\n</child>", bounds_xml(x, y, w, h)));
+    let frame = (e.ty.name == "Grouping").then_some((x, y, w, h));
+    insert_object(tx, container, &xml, frame)
 }
 
 /// The diagram objects and connections of `view` showing `concept`.
@@ -337,7 +381,7 @@ pub fn add_to_view(
                     place.height.unwrap_or(55)
                 )
             );
-            insert_object(tx, c, &xml)?;
+            insert_object(tx, c, &xml, None)?;
         }
         _ => return refuse(format!("{what} cannot be shown in a view")),
     }
@@ -500,7 +544,7 @@ pub fn add_note(tx: &mut Tx, place: &Place, text: Option<&str>) -> Result<(), Co
             place.height.unwrap_or(NOTE_SIZE.1)
         )
     );
-    let note = insert_object(tx, c, &xml)?;
+    let note = insert_object(tx, c, &xml, None)?;
     if let Some(text) = text.filter(|t| !t.is_empty()) {
         tx.put_text_child(note, "content", text)?;
     }
@@ -517,16 +561,17 @@ pub fn add_group(tx: &mut Tx, place: &Place, name: Option<&str>) -> Result<(), C
     if !name.is_empty() {
         xml.push_str(&attr("name", &name));
     }
+    let frame = (
+        place.x,
+        place.y,
+        place.width.unwrap_or(GROUP_SIZE.0),
+        place.height.unwrap_or(GROUP_SIZE.1),
+    );
     xml.push_str(&format!(
         " textAlignment=\"1\">\n  {}\n</child>",
-        bounds_xml(
-            place.x,
-            place.y,
-            place.width.unwrap_or(GROUP_SIZE.0),
-            place.height.unwrap_or(GROUP_SIZE.1)
-        )
+        bounds_xml(frame.0, frame.1, frame.2, frame.3)
     ));
-    insert_object(tx, c, &xml)?;
+    insert_object(tx, c, &xml, Some(frame))?;
     tx.label(if name.is_empty() || name == "Group" {
         "Add group".to_string()
     } else {

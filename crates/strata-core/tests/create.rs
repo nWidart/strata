@@ -1032,3 +1032,109 @@ fn undo_labels_read_naturally_for_unnamed_items() {
         "Delete Assignment relationship"
     );
 }
+
+/// Where `id`'s line is in the saved text.
+fn line_of(t: &str, id: &str) -> usize {
+    let at = t
+        .find(&format!(" id=\"{id}\""))
+        .unwrap_or_else(|| panic!("{id} not saved"));
+    t[..at].matches('\n').count()
+}
+
+#[test]
+fn a_new_group_goes_behind_the_objects_it_overlaps() {
+    // Archi paints children in file order and fills groups, so a group written after the
+    // objects it covers hides them in Archi. Top level of the Business Function View, in file
+    // order: 3732 (610,360 150x120), 3733 (200,120 360x360, holding 3735, 3737, 3740, ...),
+    // 3741 (20,30 120x450), 3731 (610,30 150x300).
+    let mut e = seeded(ARCHISURANCE);
+    let group = |x, y, parent: Option<&str>| Command::AddGroup {
+        place: place(VIEW, parent, x, y),
+        name: None,
+    };
+    // Overlaps 3731 only: before it, after 3741.
+    let g = run(&mut e, group(590, 10, None)).created.objects[0].clone();
+    let t = text(&e);
+    assert!(line_of(&t, "3741") < line_of(&t, &g) && line_of(&t, &g) < line_of(&t, "3731"));
+    assert!(
+        t.contains(&format!(
+            "    </child>\n      <child xsi:type=\"archimate:Group\" id=\"{g}\" name=\"Group\" textAlignment=\"1\">\n        <bounds x=\"590\" y=\"10\" width=\"400\" height=\"140\"/>\n      </child>\n      <child xsi:type=\"archimate:DiagramObject\" id=\"3731\""
+        )),
+        "{t}"
+    );
+    // A grouping too: overlapping 3741 and 3733, it goes before the first of them in the file.
+    let grouping = run(
+        &mut e,
+        create("Grouping", None, Some(place(VIEW, None, 100, 100))),
+    );
+    let gg = &grouping.created.objects[0];
+    let t = text(&e);
+    assert!(line_of(&t, "3732") < line_of(&t, gg) && line_of(&t, gg) < line_of(&t, "3733"));
+    // Nested: in 3733 at its origin it overlaps 3740 (20,20) but not 3735 or 3737 below it.
+    let n = run(&mut e, group(0, 0, Some("3733"))).created.objects[0].clone();
+    let t = text(&e);
+    assert!(line_of(&t, "3737") < line_of(&t, &n) && line_of(&t, &n) < line_of(&t, "3740"));
+    // Overlapping nothing, it goes last, as Archi appends it.
+    let last = run(&mut e, group(900, 700, None)).created.objects[0].clone();
+    let t = text(&e);
+    assert!(line_of(&t, "3731") < line_of(&t, &last));
+    let view = t.find("id=\"3722\"").unwrap();
+    let end = view + t[view..].find("\n    </element>").unwrap();
+    assert!(t[view..end].trim_end().ends_with(&format!(
+        "<child xsi:type=\"archimate:Group\" id=\"{last}\" name=\"Group\" textAlignment=\"1\">\n        <bounds x=\"900\" y=\"700\" width=\"400\" height=\"140\"/>\n      </child>"
+    )));
+    // An ordinary element still goes on top, last.
+    let el = run(
+        &mut e,
+        create("BusinessActor", None, Some(place(VIEW, None, 600, 20))),
+    );
+    let t = text(&e);
+    assert!(line_of(&t, &last) < line_of(&t, &el.created.objects[0]));
+    assert_index_current(&e);
+    assert_archi_invariants(&e, "groups behind");
+    assert_undo_redo(&mut e, ARCHISURANCE);
+}
+
+#[test]
+fn new_objects_never_get_negative_coordinates() {
+    // Pressing N near the view's left edge centres the note on the pointer; Archi puts new
+    // objects at the click (never left of or above the parent's origin).
+    let mut e = seeded(ARCHISURANCE);
+    let note = run(
+        &mut e,
+        Command::AddNote {
+            place: place(VIEW, None, -12, 40),
+            text: None,
+        },
+    );
+    let group = run(
+        &mut e,
+        Command::AddGroup {
+            place: place(VIEW, Some("3733"), 30, -7),
+            name: None,
+        },
+    );
+    let element = run(
+        &mut e,
+        create("BusinessActor", None, Some(place(VIEW, None, -60, -27))),
+    );
+    let t = text(&e);
+    let bounds_of = |id: &str| {
+        let at = t.find(&format!(" id=\"{id}\"")).unwrap();
+        let b = at + t[at..].find("<bounds").unwrap();
+        t[b..b + t[b..].find("/>").unwrap() + 2].to_string()
+    };
+    assert_eq!(
+        bounds_of(&note.created.objects[0]),
+        "<bounds y=\"40\" width=\"185\" height=\"80\"/>"
+    );
+    assert_eq!(
+        bounds_of(&group.created.objects[0]),
+        "<bounds x=\"30\" width=\"400\" height=\"140\"/>"
+    );
+    assert_eq!(
+        bounds_of(&element.created.objects[0]),
+        "<bounds width=\"120\" height=\"55\"/>"
+    );
+    assert_undo_redo(&mut e, ARCHISURANCE);
+}
