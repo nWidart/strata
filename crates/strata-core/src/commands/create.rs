@@ -71,7 +71,7 @@ const GROUP_SIZE: (i32, i32) = (400, 140);
 const NOTE_SIZE: (i32, i32) = (185, 80);
 
 /// ` name="value"`, escaped as EMF escapes attributes.
-fn attr(name: &str, value: &str) -> String {
+pub(super) fn attr(name: &str, value: &str) -> String {
     format!(" {name}=\"{}\"", escape_attr(&xml_safe(value), b'"'))
 }
 
@@ -192,7 +192,7 @@ fn insert_object(
 }
 
 /// A top-level folder of the model by its `type` (`business`, `relations`, ...).
-fn folder(tx: &Tx, ty: FolderType) -> Result<NodeId, CommandError> {
+pub(super) fn folder(tx: &Tx, ty: FolderType) -> Result<NodeId, CommandError> {
     let doc = tx.doc();
     let want = ty.as_str();
     doc.elements(doc.root())
@@ -204,7 +204,11 @@ fn folder(tx: &Tx, ty: FolderType) -> Result<NodeId, CommandError> {
 }
 
 /// Inserts a concept (`<element>`) at the end of a folder, where EMF appends it.
-fn insert_concept(tx: &mut Tx, folder: NodeId, xml: &str) -> Result<NodeId, CommandError> {
+pub(super) fn insert_concept(
+    tx: &mut Tx,
+    folder: NodeId,
+    xml: &str,
+) -> Result<NodeId, CommandError> {
     let doc = tx.doc();
     let before =
         schema::class_of(doc, folder).and_then(|c| schema::child_before(doc, folder, c, "element"));

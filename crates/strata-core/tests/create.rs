@@ -890,6 +890,7 @@ fn random_create_and_delete_sequences_keep_the_invariants() {
                     connections: rand(2) == 0,
                 },
                 5 if !objects.is_empty() => Command::RemoveFromView {
+                    cut: false,
                     ids: vec![id(objects[rand(objects.len())])],
                 },
                 6 => Command::DeleteFromModel {

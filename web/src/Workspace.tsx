@@ -4,8 +4,9 @@
 // command to the core and applies its outcome here: the core says what changed (its delta), the
 // caches drop what it names, and the selection, tabs and focus follow.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react';
-import { MENUS, buildMenu, hintOf, type ActionContext, type AppCommands, type MenuSpec, type Subject } from './actions';
+import { MENUS, action, buildMenu, hintOf, isEnabled, isTyping, type ActionContext, type AppCommands, type MenuSpec, type Subject } from './actions';
 import { Canvas, type CanvasApi, type CanvasTarget } from './Canvas';
+import { clipboard, SNAPSHOT_MIME } from './clipboard';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { Dialog } from './Dialog';
 import type { OpenModel } from './core';
@@ -109,6 +110,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   /** "Create element “X”" from ⌘P with no view open: the picker, then the element in the model. */
   const [modelPicker, setModelPicker] = useState<string | null>(null);
   const canvas = useRef<CanvasApi | null>(null);
+  const [canPaste, setCanPaste] = useState(() => clipboard.get() !== null);
 
   const active = useStore(store, (s) => s.active);
   const mode = useStore(store, (s) => s.sidebarMode);
@@ -239,6 +241,37 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     removeFromView: (ids) => {
       if (ids.length) run({ type: 'removeFromView', ids });
     },
+    copyObjects: (cut) => {
+      const s = store.get();
+      const v = s.active ? model.view(s.active) : null;
+      const snapshot = v && model.copySnapshot(s.selection);
+      if (!v || !snapshot) return null;
+      clipboard.set(snapshot);
+      setCanPaste(true);
+      // Cut removes what was copied from the view, as Archi's Cut does.
+      const objects = s.selection.filter((id) => v.nodes.some((n) => n.id === id) || v.connections.some((c) => c.id === id));
+      if (cut && objects.length) run({ type: 'removeFromView', ids: objects, cut: true });
+      return snapshot;
+    },
+    paste: () => {
+      const snapshot = clipboard.get();
+      const view = store.get().active;
+      const offset = view && clipboard.nextOffset(view);
+      if (!snapshot || !view || !offset) return;
+      const o = run({ type: 'paste', view, snapshot, offset });
+      const ids = o?.created?.objects ?? [];
+      if (ids.length) store.set({ selection: ids, canvasReveal: { ids, seq: ++seq.current } });
+    },
+    duplicate: (ids) => {
+      const o = run({ type: 'duplicate', ids });
+      if (!o?.created) return;
+      // A duplicated view opens, as in Archi; a duplicated element is focused in the tree.
+      const [view] = o.created.views;
+      if (view) return openView(view);
+      const [id] = o.created.concepts;
+      const c = id ? model.concept(id) : null;
+      if (c) store.set({ selection: [], subject: { id, kind: c.kind, name: c.name }, sidebarMode: 'model', treeReveal: { id, seq: ++seq.current } });
+    },
     addElement: (type) => canvas.current ? canvas.current.addElement(type) : base.toast('Open a view to add elements to it'),
     addNote: () => canvas.current ? canvas.current.addNote() : base.toast('Open a view to add a note to it'),
     addGroup: () => canvas.current ? canvas.current.addGroup() : base.toast('Open a view to add a group to it'),
@@ -269,6 +302,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
       panes: { sidebar: sidebar.pane.open, inspector: inspector.pane.open, problems: problemsOpen },
       sidebarMode: s.sidebarMode,
       history,
+      canPaste,
       app: commands,
       ...over,
     };
@@ -280,6 +314,52 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
       return { tabs: s.tabs, active: s.active, sidebarMode: s.sidebarMode, expanded: s.expanded, paper: s.paper };
     },
   };
+
+  // The desktop app's Edit menu sends native copy, cut and paste events (⌘C, ⌘X and ⌘V are
+  // handled as keys first, and those never reach here). Outside a text field they copy and
+  // paste diagram objects, and carry the snapshot on the system clipboard so another window
+  // can paste it. WebKit enables the menu items only when `before*` is cancelled.
+  useEffect(() => {
+    const mine = () => !isTyping(document.activeElement) && !document.querySelector('dialog[open]');
+    const enable = (e: Event) => { if (mine()) e.preventDefault(); };
+    const copy = (cut: boolean) => (e: ClipboardEvent) => {
+      if (!mine()) return;
+      const c = handle.current?.context();
+      const a = action(cut ? 'edit.cut' : 'edit.copy');
+      if (!c || !isEnabled(a, c)) return;
+      const snapshot = c.app.copyObjects(cut);
+      if (!snapshot) return;
+      e.preventDefault();
+      e.clipboardData?.setData(SNAPSHOT_MIME, JSON.stringify(snapshot));
+      const names = c.view?.nodes.filter((n) => c.selection.includes(n.id)).map((n) => n.name).filter(Boolean) ?? [];
+      e.clipboardData?.setData('text/plain', names.join('\n'));
+    };
+    const paste = (e: ClipboardEvent) => {
+      if (!mine()) return;
+      const data = e.clipboardData?.getData(SNAPSHOT_MIME);
+      if (data) {
+        try {
+          clipboard.adopt(JSON.parse(data));
+          setCanPaste(true);
+        } catch {
+          // Not a snapshot of ours: paste what is held.
+        }
+      }
+      const c = handle.current?.context();
+      if (!c || !clipboard.get()) return;
+      e.preventDefault();
+      const a = action('edit.paste');
+      if (isEnabled(a, { ...c, canPaste: true })) c.app.paste();
+    };
+    const onCopy = copy(false);
+    const onCut = copy(true);
+    const events: [string, EventListener][] = [
+      ['beforecopy', enable], ['beforecut', enable], ['beforepaste', enable],
+      ['copy', onCopy as EventListener], ['cut', onCut as EventListener], ['paste', paste as EventListener],
+    ];
+    for (const [name, fn] of events) document.addEventListener(name, fn);
+    return () => { for (const [name, fn] of events) document.removeEventListener(name, fn); };
+  }, [handle]);
 
   // Canvas selection → the inspector's subject and the tree.
   useEffect(() => {

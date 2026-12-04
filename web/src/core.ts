@@ -2,7 +2,7 @@
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
   ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, HistoryState, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
-  Report, RouteUpdate, SearchHit, TreeItem, ViewData,
+  Report, RouteUpdate, SearchHit, Snapshot, TreeItem, ViewData,
 } from './model';
 
 let cachedMetamodel: Metamodel | null = null;
@@ -60,6 +60,8 @@ export interface OpenModel {
   /** The nested relationships Archi offers when diagram objects are put inside the element box
    *  `parent`: only the children offered one. */
   nestedChoices(parent: string, children: string[]): NestedChoice[];
+  /** Archi's copy of diagram objects of one view (`null`: nothing to copy). */
+  copySnapshot(ids: string[]): Snapshot | null;
   /** Runs a command. Throws an `Error` worded for the user when it is refused (nothing changed). */
   execute(command: Command): Outcome;
   /** Null when there is nothing to undo or redo. */
@@ -163,6 +165,7 @@ export function openModel(bytes: Uint8Array): OpenModel {
     reconnectOptions: (connection, end) => JSON.parse(session.reconnectOptions(connection, end)),
     relationshipsBetween: (a, b) => JSON.parse(session.relationshipsBetween(a, b)),
     nestedChoices: (parent, children) => JSON.parse(session.nestedChoices(parent, JSON.stringify(children))),
+    copySnapshot: (ids) => JSON.parse(session.copySnapshot(JSON.stringify(ids))),
     execute: (command) => applied(JSON.parse(session.execute(JSON.stringify(command), Date.now())))!,
     undo: () => applied(JSON.parse(session.undo())),
     redo: () => applied(JSON.parse(session.redo())),

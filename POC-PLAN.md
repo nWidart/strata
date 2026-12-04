@@ -454,6 +454,21 @@ Sizes are relative (S/M/L), not dates.
   added from the tree or the picker, as Archi allows a drop. Not ported: Archi's preferences to
   show the full palette or hide disallowed objects, greying the model tree
   (`TreeViewpointFilterProvider`) and the hammer's viewpoint check.)*
+- *(Status: copy and paste done, ported from Archi's `CopySnapshot`, `PasteAction` and
+  `DuplicateCommandHandler`. The core's `copySnapshot` takes the selected objects (the topmost
+  ones with their children) and the connections between them, as Archi's automatic connections,
+  and keeps them as XML, so a paste works after the originals change, are cut or deleted.
+  `Paste` gives every object a new id; it copies the concepts when the target is another model,
+  an original was deleted or the view already shows one, adding " (copy)" to element names in
+  the same model, and otherwise shows the same concepts. The copied objects' top-left goes where
+  the canvas was last pressed since the last copy or paste, else 10 px further each time. Cut is
+  copy and Remove from view. Duplicate (⌘D, and the tree's menu) copies an element or a view
+  with " (copy)", last in its folder; a duplicated view opens. Each is one undo step. The
+  desktop app's Edit menu sends native clipboard events, which carry the snapshot as
+  `application/x-strata-snapshot` so another window can paste it. Departures: the clipboard is
+  kept when the model closes, so objects paste into another model; Paste Special is not offered;
+  view references to a view the target model lacks are dropped, and so are image and
+  specialization references the target model lacks.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.

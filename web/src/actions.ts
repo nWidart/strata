@@ -5,7 +5,7 @@
 // MENUS where they belong.
 import type { ReactNode } from 'react';
 import type { MenuItem } from './ContextMenu';
-import type { ElementTypeName, HistoryState, ItemKind, Metamodel, ViewData, ViewNode } from './model';
+import type { ElementTypeName, HistoryState, ItemKind, Metamodel, Snapshot, ViewData, ViewNode } from './model';
 import type { Theme, ThemeSetting } from './theme';
 import { allowsElement } from './viewpoints';
 
@@ -60,6 +60,13 @@ export interface AppCommands {
   /** Moves the selected objects by (dx, dy) px: one undo entry for a run of quick nudges. */
   nudge(dx: number, dy: number): void;
   removeFromView(ids: string[]): void;
+  /** Archi's Copy (or Cut: copy, then remove from the view) of the selected objects, with the
+   *  connections between them. Returns what was copied. */
+  copyObjects(cut: boolean): Snapshot | null;
+  /** Archi's Paste into the active view. */
+  paste(): void;
+  /** The tree's Duplicate of elements and views. */
+  duplicate(ids: string[]): void;
   /** Removes every bendpoint of the connections, so they run straight. */
   deleteBendpoints(ids: string[]): void;
   /** Asks (listing what else goes and where), then deletes from the model. */
@@ -101,6 +108,8 @@ export interface ActionContext {
   sidebarMode: 'views' | 'model';
   /** The undo history (all null on the start screen). */
   history: HistoryState;
+  /** Something copied can be pasted. */
+  canPaste: boolean;
   app: AppCommands;
 }
 
@@ -156,6 +165,12 @@ const renamable = (c: ActionContext) =>
   (c.selection.length === 1
     ? !!c.view && (c.view.nodes.some((n) => n.id === c.selection[0] && n.kind !== 'other') || c.view.connections.some((e) => e.id === c.selection[0]))
     : c.selection.length === 0 && !!c.subject && c.subject.kind !== 'other');
+
+/** What Copy and Cut take: the selected objects (Archi copies no connection alone). */
+const copyable = (c: ActionContext) => hasView(c) && selectedObjects(c).length > 0 && !inTree();
+
+/** What Duplicate takes: the focused element or view (Archi's tree duplicates only those). */
+const duplicable = (c: ActionContext) => (c.subject && (c.subject.kind === 'element' || c.subject.kind === 'view') ? c.subject : null);
 
 const nudge = (id: string, dir: string, dx: number, dy: number, keys: string[]): Action => ({
   id, group: 'Selection', label: `Nudge ${dir}${Math.abs(dx + dy) === 1 ? ' by 1 px' : ''}`, keys,
@@ -213,6 +228,17 @@ export const ACTIONS: Action[] = [
     id: 'edit.removeFromView', group: 'Edit', keys: ['Backspace', 'Delete'], name: 'Remove from view',
     label: (c) => (c.selection.length > 1 ? `Remove ${c.selection.length} from view` : 'Remove from view'),
     enabled: (c) => hasView(c) && c.selection.length > 0 && !inTree(), run: (c) => c.app.removeFromView(c.selection),
+  },
+  { id: 'edit.cut', group: 'Edit', label: 'Cut', keys: ['Mod+X'], enabled: copyable, run: (c) => void c.app.copyObjects(true) },
+  { id: 'edit.copy', group: 'Edit', label: 'Copy', keys: ['Mod+C'], enabled: copyable, run: (c) => void c.app.copyObjects(false) },
+  { id: 'edit.paste', group: 'Edit', label: 'Paste', keys: ['Mod+V'], enabled: (c) => hasView(c) && c.canPaste && !inTree(), run: (c) => c.app.paste() },
+  {
+    id: 'edit.duplicate', group: 'Edit', keys: ['Mod+D'], name: 'Duplicate',
+    label: (c) => {
+      const s = duplicable(c);
+      return s ? `Duplicate “${s.name || (s.kind === 'view' ? 'unnamed view' : 'unnamed')}”` : 'Duplicate';
+    },
+    enabled: (c) => !!duplicable(c), run: (c) => c.app.duplicate([duplicable(c)!.id]),
   },
   {
     id: 'edit.deleteBendpoints', group: 'Edit', label: 'Delete bendpoints',
@@ -386,14 +412,14 @@ export type MenuSpec = string | '-' | { label: string; items: MenuSpec[] | ((c: 
 
 /** Right-click menus, by target. */
 export const MENUS = {
-  node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
+  node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
   edge: ['edit.rename', 'create.connect', 'item.revealInTree', '-', 'edit.deleteBendpoints', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
-  pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
+  pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'edit.paste', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
   tree: [
     'edit.rename',
     'item.revealInView',
     { label: 'Reveal in view', items: (c) => revealItems(c) },
-    '-', 'edit.deleteFromModel',
+    '-', 'edit.duplicate', 'edit.deleteFromModel',
     '-', 'item.copyName', 'item.copyId',
   ],
   tab: ['tab.close', 'tab.closeOthers', '-', 'view.paper'],

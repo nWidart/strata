@@ -342,12 +342,15 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
             vec![
                 // A group with its nested objects and every connection attached to them.
                 Command::RemoveFromView {
+                    cut: false,
                     ids: vec![s("ecc8b6ec")],
                 },
                 Command::RemoveFromView {
+                    cut: false,
                     ids: vec![s("3757")],
                 },
                 Command::RemoveFromView {
+                    cut: false,
                     ids: vec![s("3735"), s("3737")],
                 },
             ],
@@ -416,6 +419,7 @@ fn random_commands(seed: u64) -> Vec<Command> {
                 value: if rand(2) == 0 { s("") } else { s("v & w") },
             },
             5 => Command::RemoveFromView {
+                cut: false,
                 ids: vec![id(objects[rand(objects.len())])],
             },
             6 if rand(3) == 0 => Command::DeleteFromModel { ids: vec![id(c)] },

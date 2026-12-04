@@ -24,6 +24,7 @@
 //   ending on it, as for a move.
 // - Reconnecting (Archi's reconnect): a selected connection's end handles drag that end onto
 //   another object or connection (canvasCreate.tsx), in any view, the Manhattan router's too.
+import { clipboard } from './clipboard';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Background, ReactFlow, ReactFlowProvider, SelectionMode, applyEdgeChanges, applyNodeChanges, useReactFlow,
@@ -606,6 +607,8 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
       className={`canvas-surface${paper && theme === 'dark' ? ' paper' : ''}`}
       data-view={view.id}
       onPointerMove={(e) => preferNodes(e.clientX, e.clientY)}
+      // A paste goes where the canvas was last pressed (Archi's PasteAction).
+      onPointerDownCapture={(e) => clipboard.pressed(view.id, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }))}
       onDragOver={create.onDragOver}
       onDrop={create.onDrop}
     >

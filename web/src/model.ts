@@ -468,7 +468,14 @@ export type Command =
   | { type: 'setProperty'; id: string; index: number; key: string; value: string }
   | { type: 'removeProperty'; id: string; index: number }
   | { type: 'moveProperty'; id: string; from: number; to: number }
-  | { type: 'removeFromView'; ids: string[] }
+  /** `cut`: labelled as the second half of a cut. */
+  | { type: 'removeFromView'; ids: string[]; cut?: boolean }
+  /** Archi's paste: new objects showing the same concepts, or copies of them when the paste
+   *  goes to another model, a concept was deleted or one is already in the view; moved by
+   *  `offset` from where they were copied. */
+  | { type: 'paste'; view: string; snapshot: Snapshot; offset: Point }
+  /** The tree's Duplicate: copies of elements and views, named "… (copy)". */
+  | { type: 'duplicate'; ids: string[] }
   | { type: 'deleteFromModel'; ids: string[] }
   /** In its default folder; shown in a view when `place` is given. */
   | { type: 'createElement'; elementType: ElementTypeName; name?: string; place?: Place }
@@ -508,6 +515,20 @@ export interface Created {
   objects: string[];
   connections: string[];
   concepts: string[];
+  /** Views (from Duplicate). */
+  views: string[];
+}
+
+/** Archi's CopySnapshot of diagram objects (`copySnapshot`), for a `paste` command: copies of
+ *  the objects, the connections between them and the concepts they show. */
+export interface Snapshot {
+  /** The id of the model copied from. */
+  model: string;
+  xml: string;
+  /** The top-left of the copied objects in view coordinates. */
+  origin: Point;
+  objects: number;
+  connections: number;
 }
 
 export interface Outcome {

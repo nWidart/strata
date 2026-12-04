@@ -139,6 +139,15 @@ impl Session {
         json(&self.model().nested_choices(parent, &children))
     }
 
+    /// Archi's copy of diagram objects and connections (`ids`, a JSON `string[]`) of one view,
+    /// with the connections between them and the concepts they show (`Snapshot`), to hand to a
+    /// `paste` command later, in this model or another; `null` when nothing can be copied.
+    #[wasm_bindgen(js_name = copySnapshot)]
+    pub fn copy_snapshot(&self, ids: &str) -> Result<String, JsError> {
+        let ids: Vec<String> = serde_json::from_str(ids).map_err(error)?;
+        Ok(json(&self.model().copy_snapshot(&ids)))
+    }
+
     /// The relationship types allowed between two concepts (or the concepts two diagram parts
     /// show), each way (`Masks`); `null` when either is not a concept.
     #[wasm_bindgen(js_name = relationshipsBetween)]
