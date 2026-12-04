@@ -14,6 +14,9 @@ The proof of concept is complete. Phase 1 (finish the editor) is in progress and
 
 - Open plain XML models, Archi archives (with images) or the bundled Archisurance sample.
 - See specializations: objects draw their image as Archi does, and the tree and inspector name them.
+- Give a concept a specialization in the inspector, create new ones there or in the
+  specializations manager (rename, change the image, delete, select its uses), create them from
+  the dock, the picker and ⌘K, and show «specialization» in a label in one click.
 - Browse views and concepts; move, resize, rename, edit documentation and properties.
 - Add, move and remove a connection's bendpoints with Archi's handles, or remove them all.
 - Drag a connection's end onto another object or connection; the relationship and its other views follow, as in Archi.
@@ -29,7 +32,8 @@ The proof of concept is complete. Phase 1 (finish the editor) is in progress and
 - Find and replace names in a view or across the model (⌘F), as Archi's Find/Replace does.
 - Align objects with the last one selected, match its width or height, or give them their default size, as Archi's Position tools do.
 - In the desktop app, each model opens in its own window; opening a model that is already open brings its window to the front.
-- Problems panel and `strata check` report what is wrong with a model.
+- Problems panel and `strata check` report what is wrong with a model; specialization problems
+  have a one-click repair.
 - Light and dark themes, a shortcut for everything (⌘/ lists them), and a macOS app.
 - Archi opens what strata saves and re-saves it unchanged.
 
@@ -75,7 +79,7 @@ crates/strata-core   lossless XML arena, model index, metamodel, relationship ru
 crates/strata-wasm   wasm-bindgen bindings: a stateful Session (bytes in and out, JSON out)
 crates/strata-cli    `strata`: roundtrip, check, stats, bench, gen
 fixtures/archi/      Archi's test models (MIT), the round-trip corpus
-fixtures/            extra cases: viewer-cases, azure-aks, problems, specializations
+fixtures/            extra cases: viewer-cases, azure-aks, problems, specializations, specialization-problems
 web/                 React app: start screen, model tree, tabs, xyflow canvas, inspector
 desktop/             Tauri 2 app wrapping web/: file watching, recent files, menus
 ```
@@ -105,12 +109,16 @@ desktop/             Tauri 2 app wrapping web/: file watching, recent files, men
   `web/src/figures.tsx` ports each alternate figure from Archi's draw2d code, and the core's
   anchors follow its outline (a Service's pill, a Value's ellipse).
 - **Archives** (`archive.rs`): Archi's ZIP format with `model.xml` and `images/`. strata saves it as
-  Archi would; an unchanged archive saves byte-identical.
-- **Specializations** (`profiles.rs`): Archi's profiles, listed with their use counts. The core
-  picks the image each object draws as Archi does (a specialization's, or the object's own), and
-  the canvas draws it at Archi's size and position.
+  Archi would; an unchanged archive saves byte-identical. A plain model that gains an image is
+  saved as an archive, as in Archi, or, beside a `.git` folder (desktop), as plain XML with an
+  `images` folder next to it; an archive stays an archive (PLAN.md, decision 12 of 2026-12-04).
+- **Specializations** (`profiles.rs`, `commands/profiles.rs`): Archi's profiles, listed with
+  their use counts, created, renamed, deleted and assigned as Archi does (names unique per type,
+  ignoring case; one per concept). The core picks the image each object draws as Archi does (a
+  specialization's, or the object's own), and the canvas draws it at Archi's size and position.
 - **Validation** (`validate.rs`) reports refused relationships, broken references, duplicate ids,
-  misplaced concepts and empty views, each with its line. About 100 ms on a 20 MB model, so it runs
+  misplaced concepts, empty views and specialization problems, each with its line, and a repair
+  where one is safe. About 100 ms on a 20 MB model, so it runs
   when edits pause.
 
 The JSON contract between core and web is `web/src/model.ts`. `web/src/viewGraph.ts` is the only
@@ -123,6 +131,7 @@ cargo run -p strata-cli -- check fixtures/problems.archimate           # exit 1:
 cargo run -p strata-cli -- check fixtures/archi/Archisurance.archimate --json
 cargo run -p strata-cli -- roundtrip fixtures/archi/Archisurance.archimate --time
 cargo run -p strata-cli -- stats fixtures/archi/Archisurance.archimate
+cargo run -p strata-cli -- profiles fixtures/specializations.archimate  # specializations and their use
 cargo run --release -p strata-cli -- gen --elements 24000 --views 240 --out /tmp/big.archimate  # ~20 MB
 cargo run --release -p strata-cli -- gen --elements 500 --views 1 --density 1.7 --out /tmp/dense.archimate
 cargo run --release -p strata-cli -- bench /tmp/big.archimate            # cost of each command and validation
