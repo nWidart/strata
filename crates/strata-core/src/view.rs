@@ -123,10 +123,19 @@ pub struct ViewNode {
     /// Groups: their documentation.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub documentation: String,
-    /// The image the object shows (`imagePath`, an entry of an archive model): images, and
-    /// notes, groups and elements with an image. Not drawn yet; the app shows a placeholder.
+    /// The image the object draws, an archive entry, chosen as Archi does
+    /// ([`Model::object_image`]): an element's specialization's image or, with the `imageSource`
+    /// feature, its own; the own `imagePath` of groups, notes, view references and images.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Where the image goes (`imagePosition`): 0–8 top-left to bottom-right row by row, 9
+    /// fills the figure; Archi's default 2 (top right) resolved. Set when `image` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_position: Option<i32>,
+    /// The `iconVisible` feature when set: 1 the type's icon is drawn even with an image, 2 never
+    /// (absent: only when no image is drawn).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_visible: Option<i32>,
     pub depth: u32,
     /// Other objects may be dropped in it ([`Model::holds_others`]).
     pub holds_others: bool,
@@ -229,6 +238,11 @@ fn feature(m: &Model, node: NodeId, name: &str) -> Option<String> {
         .and_then(|f| doc.attr(f, "value").map(|v| v.into_owned()))
 }
 
+/// A feature read as a number, as Archi's `getInt` reads it: `None` when absent or not one.
+pub(crate) fn int_feature(m: &Model, node: NodeId, name: &str) -> Option<i32> {
+    feature(m, node, name).and_then(|v| v.trim().parse().ok())
+}
+
 fn style(m: &Model, node: NodeId) -> Style {
     Style {
         fill_color: str_attr(m, node, "fillColor"),
@@ -239,10 +253,10 @@ fn style(m: &Model, node: NodeId) -> Style {
         font: str_attr(m, node, "font"),
         text_alignment: int_attr(m, node, "textAlignment"),
         text_position: int_attr(m, node, "textPosition"),
-        line_alpha: feature(m, node, "lineAlpha").and_then(|v| v.trim().parse().ok()),
+        line_alpha: int_feature(m, node, "lineAlpha"),
         derive_line_color: feature(m, node, "deriveElementLineColor")
             .map(|v| v.trim().eq_ignore_ascii_case("true")),
-        gradient: feature(m, node, "gradient").and_then(|v| v.trim().parse().ok()),
+        gradient: int_feature(m, node, "gradient"),
         border_type: int_attr(m, node, "borderType"),
     }
 }
@@ -661,6 +675,7 @@ impl Model {
                     "and"
                 }
             });
+        let image = self.object_image(node, o.kind);
         ViewNode {
             id: self.id(node).map(|s| s.into_owned()).unwrap_or_default(),
             parent: o
@@ -684,11 +699,12 @@ impl Model {
             } else {
                 String::new()
             },
-            image: self
-                .doc()
-                .attr(node, "imagePath")
-                .filter(|p| !p.is_empty())
-                .map(|p| p.into_owned()),
+            image_position: image.as_ref().map(|_| {
+                int_attr(self, node, "imagePosition")
+                    .unwrap_or(crate::profiles::DEFAULT_IMAGE_POSITION)
+            }),
+            image,
+            icon_visible: int_feature(self, node, "iconVisible").filter(|&v| v != 0),
             depth: o.depth,
             holds_others: self.holds_others(node),
             ghost: false,

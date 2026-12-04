@@ -49,6 +49,9 @@ pub struct TreeItem {
     pub source: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// Concepts: the id of their (first) specialization.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub specialization: Option<String>,
 }
 
 /// A concept or view named in the inspector.
@@ -101,6 +104,8 @@ pub struct ConceptData {
     /// Junctions: `and` or `or`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub junction: Option<&'static str>,
+    /// Ids of its specializations, in its `profiles` order (Archi uses the first).
+    pub specializations: Vec<String>,
     /// Relationships from and to this concept.
     pub relations: Vec<Relation>,
     /// Views showing it, each once, in document order.
@@ -207,6 +212,7 @@ impl Model {
             used: true,
             source: None,
             target: None,
+            specialization: None,
         };
         match kind {
             ItemKind::Folder => {
@@ -219,6 +225,10 @@ impl Model {
             ItemKind::Element | ItemKind::Relationship | ItemKind::Other => {
                 item.ty = self.type_name(node).map(str::to_string);
                 item.used = self.used(node);
+                item.specialization = self
+                    .primary_profile(node)
+                    .and_then(|p| self.id(p))
+                    .map(|s| s.into_owned());
                 if kind == ItemKind::Relationship {
                     let end = |a| {
                         doc.attr_raw(node, a)
@@ -359,6 +369,10 @@ impl Model {
                     "and"
                 }
             }),
+            specializations: self
+                .concept_profiles(node)
+                .filter_map(|p| self.id(p).map(|s| s.into_owned()))
+                .collect(),
             ty,
             relations,
             views: views.into_iter().filter_map(|v| self.item_ref(v)).collect(),

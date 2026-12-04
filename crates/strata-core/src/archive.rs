@@ -72,6 +72,24 @@ pub fn looks_like_zip(bytes: &[u8]) -> bool {
     bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06")
 }
 
+/// The media type of an image's bytes, by its signature; `None` for anything else.
+pub fn media_type(bytes: &[u8]) -> Option<&'static str> {
+    const SIGNATURES: &[(&[u8], &str)] = &[
+        (b"\x89PNG\r\n\x1a\n", "image/png"),
+        (b"\xff\xd8\xff", "image/jpeg"),
+        (b"GIF87a", "image/gif"),
+        (b"GIF89a", "image/gif"),
+        (b"BM", "image/bmp"),
+        (b"\x00\x00\x01\x00", "image/x-icon"),
+        (b"II*\x00", "image/tiff"),
+        (b"MM\x00*", "image/tiff"),
+    ];
+    SIGNATURES
+        .iter()
+        .find(|(sig, _)| bytes.starts_with(sig))
+        .map(|&(_, ty)| ty)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArchiveError {
     /// Not a readable ZIP file; says what is wrong.
@@ -413,6 +431,16 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sniffs_image_types() {
+        assert_eq!(media_type(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
+        assert_eq!(media_type(b"\xff\xd8\xff\xe0"), Some("image/jpeg"));
+        assert_eq!(media_type(b"GIF89a.."), Some("image/gif"));
+        assert_eq!(media_type(b"BM...."), Some("image/bmp"));
+        assert_eq!(media_type(b"<svg"), None);
+        assert_eq!(media_type(b""), None);
+    }
 
     #[test]
     fn crc32_matches_the_standard_check_value() {

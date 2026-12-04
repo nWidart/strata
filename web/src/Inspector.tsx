@@ -8,7 +8,7 @@ import { AppearanceSection } from './Appearance';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PaperIcon, PlusIcon, RevealIcon } from './icons';
 import type { ConceptData, ElementTypeName, ItemRef, Property, RelationshipTypeName, ViewConnection, ViewData, ViewNode } from './model';
-import { itemLabel, ItemIcon } from './ModelTree';
+import { itemLabel, ItemIcon, SpecializationImage, useProfiles } from './ModelTree';
 import { RelationshipGlyph } from './RelationshipGlyph';
 import { FigurePreview } from './shapes';
 import { useStore } from './store';
@@ -329,6 +329,7 @@ function ConceptPanel({ c, app, onFocus, view, node, conn, focusName }: { c: Con
         )}
         <IdRow id={c.id} app={app} />
       </Header>
+      <SpecializationRow ids={c.specializations} />
       {node && <FigureSection nodes={[node]} />}
       {c.kind === 'relationship' && (
         <section className="insp-section">
@@ -384,6 +385,27 @@ function ConceptPanel({ c, app, onFocus, view, node, conn, focusName }: { c: Con
       </Section>
       {(node || conn) && <AppearanceSection nodes={node && [node]} connections={conn && [conn]} />}
     </>
+  );
+}
+
+/** A concept's specialization, with its image: shown, not chosen here yet. Archi uses the
+ *  first; any others the file lists follow it. */
+function SpecializationRow({ ids }: { ids: string[] }) {
+  const profiles = useProfiles();
+  const list = ids.flatMap((id) => profiles.get(id) ?? []);
+  return (
+    <section className="insp-section">
+      <div className="insp-specialization">
+        <span className="insp-label">Specialization</span>
+        {list.length === 0
+          ? <span className="muted">None</span>
+          : (
+            <span className="insp-spec">
+              {list.map((p) => <span key={p.id} className="insp-spec-item">{p.image && <SpecializationImage path={p.image} />}{p.name}</span>)}
+            </span>
+          )}
+      </div>
+    </section>
   );
 }
 
@@ -443,21 +465,22 @@ function ObjectPanel({ node, conn, view, app, focusName }: { node?: ViewNode; co
   );
 }
 
-/** The image an object shows: where it is kept, and that it is not drawn yet. */
+/** The image an object draws: a thumbnail, and where it is kept. */
 export function ImageSection({ path }: { path: string }) {
   const { model } = useWorkspace();
   const image = model.images.find((i) => i.path === path);
+  const url = model.imageUrl(path);
   const name = path.slice(path.lastIndexOf('/') + 1);
   return (
     <Section title="Image">
       <div className="insp-image">
-        <ImageIcon />
+        {url ? <img className="insp-image-thumb" src={url} alt="" /> : <ImageIcon />}
         <span className="mono" title={path}>{name}</span>
         {image && <span className="insp-image-size">{formatBytes(image.size)}</span>}
       </div>
       <p className="insp-sub">
         {image
-          ? 'Kept in the model’s archive and saved back unchanged. Images are not drawn yet.'
+          ? 'Kept in the model’s archive and saved back unchanged.'
           : 'Not in this file. Archi keeps images in an archive, or in an images folder next to a model in a Git repository.'}
       </p>
     </Section>

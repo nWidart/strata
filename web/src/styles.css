@@ -495,12 +495,14 @@ body.resizing * { pointer-events: none; }
 .tree-row[data-kind='folder'] .twisty:hover { color: var(--text-primary); background: var(--surface-hover); }
 .tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tree-name em { font-style: italic; }
+.tree-spec { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; color: var(--text-tertiary); }
 .tree-count { flex: none; font-size: 11px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .tree-empty { margin: 16px; color: var(--text-secondary); font-size: 12.5px; }
 .item-icon { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
 .item-icon.folder { color: var(--text-tertiary); }
 .item-icon.glyph { color: color-mix(in oklab, var(--layer) var(--ink-mix), var(--ink-base)); }
 .item-icon.rel { color: var(--text-secondary); }
+.item-icon.spec-image img { display: block; max-width: 16px; max-height: 16px; object-fit: contain; }
 .tree-row.selected .item-icon.folder, .tree-row.selected .item-icon.view { color: var(--accent-text); }
 
 /* Tabs: 34px */
@@ -606,6 +608,7 @@ body.resizing * { pointer-events: none; }
 .insp-props.stats dd { text-align: right; font-variant-numeric: tabular-nums; }
 .insp-ends { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
 .insp-ends > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; font-size: 12.5px; }
+.insp-specialization { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; padding-top: 10px; font-size: 12.5px; }
 .insp-label { color: var(--text-secondary); font-size: 12px; }
 .insp-figure { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; padding-top: 10px; }
 .insp-figure-options { display: flex; gap: 8px; }
@@ -1170,20 +1173,25 @@ dialog.confirm::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, t
 
 /* ---- Polish (M5) ------------------------------------------------------------------------------ */
 
-/* An object's image (archive models): kept in the file, not drawn yet. A quiet placeholder fills
-   the object's body under its label. */
+/* An object's image, drawn as Archi draws it: at its pixel size where its position puts it,
+   clipped to the object (diagramNodes.tsx, NodeImage). The same pixels in both themes. */
+.dn-img { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.dn-img img { display: block; width: 100%; height: 100%; object-fit: none; }
+.dn-image-object { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+/* An image object whose image is not in the file. */
 .dn-image {
-  position: absolute; inset: 22px 6px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  border: 1px dashed color-mix(in srgb, var(--text-tertiary) 60%, transparent); border-radius: 4px; pointer-events: none;
-  background: color-mix(in srgb, var(--text-tertiary) 7%, transparent); color: var(--text-secondary); font: 500 11px/1 var(--sans);
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 3px; pointer-events: none;
+  border: 1px dashed color-mix(in srgb, var(--text-tertiary) 60%, transparent);
+  background: color-mix(in srgb, var(--text-tertiary) 7%, transparent); color: var(--text-secondary);
 }
-.dn-note .dn-image { z-index: 0; inset: 8px 14px 8px 8px; }
-.dn-image.full { inset: 0; border-radius: 3px; }
 .dn-other.image { border: 0; background: none; }
 .insp-image { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
 .insp-image svg { flex: none; color: var(--text-tertiary); }
 .insp-image .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .insp-image-size { margin-left: auto; flex: none; font-size: 11.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.insp-image-thumb { flex: none; max-width: 32px; max-height: 32px; object-fit: contain; }
+.insp-spec { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.insp-spec-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .insp-image + .insp-sub { margin-top: 6px; line-height: 1.45; }
 
 /* Focus rings: every control shows one when reached with the keyboard. Specific rules above

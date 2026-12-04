@@ -2,7 +2,7 @@
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
   ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, FindHit, FindQuery, HistoryState, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
-  Report, RouteUpdate, SearchHit, Snapshot, TreeItem, ViewData,
+  ProfileData, Report, RouteUpdate, SearchHit, Snapshot, TreeItem, ViewData,
 } from './model';
 
 let cachedMetamodel: Metamodel | null = null;
@@ -32,6 +32,12 @@ export interface OpenModel {
   readonly isArchive: boolean;
   /** The archive's images (empty for plain XML). */
   readonly images: ArchiveImage[];
+  /** The model's specializations, in file order (kept until an edit may change them). */
+  profiles(): ProfileData[];
+  /** A blob URL showing an image the model refers to (`ViewNode.image`, `ProfileData.image`),
+   *  made once and revoked on `close()`; null when the file does not hold it or it is not an
+   *  image a browser shows. */
+  imageUrl(path: string): string | null;
   /** Rows inside a folder; the top-level folders for null. Null when `id` is not a folder. */
   folderChildren(id: string | null): TreeItem[] | null;
   /** A view ready to draw; null when `id` is not a view. The same object until the view changes. */
@@ -91,6 +97,8 @@ export function openModel(bytes: Uint8Array): OpenModel {
   const session = wasm.Session.load(bytes, hi, lo);
   const views = new Map<string, ViewData | null>();
   const folders = new Map<string, TreeItem[] | null>();
+  let profiles: ProfileData[] | null = null;
+  const imageUrls = new Map<string, string | null>();
   let problems: Report | null = null;
   /** `problems` is from before an edit that may have changed it. */
   let stale = false;
@@ -119,6 +127,7 @@ export function openModel(bytes: Uint8Array): OpenModel {
     if (d.tree || d.removed.length) {
       folders.clear();
       summary = null;
+      profiles = null;
     }
     if (outcome.revalidate && problems) {
       stale = true;
@@ -146,6 +155,19 @@ export function openModel(bytes: Uint8Array): OpenModel {
     view: (id) => {
       if (!views.has(id)) views.set(id, JSON.parse(session.view(id)));
       return views.get(id)!;
+    },
+    profiles: () => (profiles ??= JSON.parse(session.profiles()) as ProfileData[]),
+    imageUrl: (path) => {
+      if (!imageUrls.has(path)) {
+        const image = closed ? undefined : session.image(path);
+        let url: string | null = null;
+        if (image) {
+          url = URL.createObjectURL(new Blob([image.bytes as Uint8Array<ArrayBuffer>], { type: image.mediaType }));
+          image.free();
+        }
+        imageUrls.set(path, url);
+      }
+      return imageUrls.get(path)!;
     },
     concept: (id) => JSON.parse(session.concept(id)),
     search: (query, limit) => JSON.parse(session.search(query, limit)),
@@ -193,6 +215,8 @@ export function openModel(bytes: Uint8Array): OpenModel {
     },
     close: () => {
       closed = true;
+      for (const url of imageUrls.values()) if (url) URL.revokeObjectURL(url);
+      imageUrls.clear();
       clearTimeout(timer);
       session.free();
     },
