@@ -1,7 +1,7 @@
 # Plan: strata, an ArchiMate modelling app that reads and writes Archi's `.archimate`
 
 Sections 1 to 5 are the proof-of-concept plan. The PoC is complete (M5) and those sections stay as
-the record of how strata is built. Section 6 is the roadmap and section 7 the plan for Phase 2.
+the record of how strata is built. Section 6 is the roadmap, section 7 the plan for Phase 2 and section 8 the plan for Phase 3.
 From Phase 2 on strata is a product, not a PoC: new work is planned and described as such.
 
 Archi facts marked *(verified)* were checked against `archimatetool/archi` master; *(unverified)*
@@ -510,9 +510,10 @@ Sizes are relative (S/M/L), not dates.
   while the last Phase 1 items finish; both touch the inspector and the creation dock, so branches
   rebase on each other's merges.
 
-**Phase 3 — Collaboration**
-- coArchi repository format and a Git panel (decision 5 moved coArchi up; decision 1 of
-  2026-12-04 puts specializations first).
+**Phase 3 — Collaboration (hosted, paid)**
+- Accounts and workspaces, hosted models with versions, comments, concurrent editing with
+  automatic merges, and share links, in the web app and the desktop app alike. No Git in the
+  product. Planned in section 8. coArchi is dropped for now (decision 7 of 2026-12-04).
 
 **Phase 4 — Archi parity for data exchange**
 - Open Exchange Format import and export, CSV import and export, image export (PNG, SVG, PDF), an HTML report, Sketch and Canvas views, older model versions via a port of `ModelCompatibility`.
@@ -530,7 +531,8 @@ Sizes are relative (S/M/L), not dates.
 | Slow on large models | Span arena, lazy tree, performance gates in CI | PoC |
 | Dated Eclipse UI | This design system; keyboard-first | PoC |
 | Imports accept invalid relationships silently | Problems panel and `strata check` in the PoC; every importer produces a validation report that must be acknowledged | PoC, then Phase 4 |
-| Painful Git collaboration | Minimal-diff saves in the PoC; semantic diff, a merge driver and a three-way merge UI | PoC, then Phase 3 |
+| Painful Git collaboration | Minimal-diff saves in the PoC; hosted workspaces with versions, comments and automatic merges, with no Git to learn | PoC, then Phase 3 |
+| Sharing with people who do not model means exporting reports | Share links: read-only views that can be commented on | Phase 3 |
 | No matrix view | Relationship matrix (elements × elements, filtered by type or folder), editable | After Phase 1 |
 | No gap analysis | Compare two plateaus, two files or two Git revisions; added, removed and changed, on canvas and as a table | After Phase 5 |
 | Paid Excel export | Free XLSX export and import | Phase 4 |
@@ -794,9 +796,140 @@ version string at the vendored commit)*.
 | Pack updates change ids | Packs merge by name and type, never by id, so a newer pack does not duplicate |
 | Archi's UI allows one specialization per concept | Show a list, edit the first; confirm in S1 |
 
-## 8. Open questions and risks
+## 8. Phase 3: collaboration
 
-Questions and risks for the PoC, answered by the decisions below. Phase 2 has its own in section 7.
+A team works on shared models in a hosted workspace: everyone sees the latest version, comments
+on elements and views, resolves comments, and edits at the same time without losing work. Users
+never meet Git or any of its words. The product speaks of models, versions, changes, comments and
+conflicts. Collaboration is the paid product; the editor on local files stays free and MIT.
+
+**Demo script:** sign in with Microsoft; create a workspace and invite a colleague; upload an
+`.archimate` model; the colleague opens it in the browser, comments on an element and @mentions
+you; you get a notification, open the comment from the desktop app, reply, and resolve it; both of
+you edit the model at once and save, and strata merges the changes; you edit the same element's
+name as the colleague and choose which to keep; the history lists every version with author and
+time; you send a share link to someone without an account, who views and comments; download the
+model and Archi opens it.
+
+### Product shape
+
+| | Free | Paid workspace |
+|---|---|---|
+| Editor on local `.archimate` files, desktop and browser | yes | yes |
+| Hosted models, versions and history | | yes |
+| Comments, mentions, notifications | | yes |
+| Concurrent editing with merges | | yes |
+| Share links | | yes |
+| Members and roles | | yes |
+
+- **Roles:** owner (billing, members), editor, commenter, viewer. Per workspace; per-model
+  permissions come later if customers ask.
+- **Desktop and web are both clients** of the same workspace (decision 6 of 2026-12-04). The
+  desktop app signs in and opens hosted models as it opens local files; local files keep working
+  without an account.
+- **The file stays the source of truth.** A hosted model is an `.archimate` file and its versions;
+  "Download" gives the file, which Archi opens. Comments, mentions and resolution state live on the
+  server, never in the file.
+- **Billing:** per seat, monthly or yearly, through Stripe subscriptions; a trial workspace.
+  Commenters and viewers could be free seats so stakeholders join at no cost (to decide with
+  pricing).
+
+### Architecture
+
+- **Hosting:** the web app (static Vite build with the wasm core) and its API on Vercel.
+- **Backend services:** Supabase in an EU region:
+  - Postgres for users, workspaces, members, models, versions, comments and notifications, with
+    row-level security as a second line behind the API's checks;
+  - Supabase Auth for sign-in with Microsoft (Entra ID) and Google, magic links as a fallback;
+  - Storage for version files;
+  - Realtime for new comments, presence ("Anna is viewing"), and "a newer version exists".
+
+  One provider keeps the first version small. Vercel functions cannot hold WebSocket connections,
+  so live features go through Supabase Realtime, not the API.
+- **Versions are snapshots,** not Git commits: each save stores the file (compressed) and a
+  `versions` row (model, number, parent, author, time, message, size). History, diff between two
+  versions and restore come from strata-core comparing snapshots. Git is not used, visibly or
+  underneath.
+- **Saves use optimistic concurrency.** A client saves "version N+1 on top of N". If the head has
+  moved, the client fetches the base and the head and merges in its own wasm core, then saves on
+  top of the head. Merging on the client avoids server time and memory limits on large models, and
+  reuses the core that already makes minimal edits.
+- **Merging** is a three-way merge in strata-core over model entities (concepts, views, objects,
+  connections, properties) keyed by id, not over text:
+  - different entities or different attributes merge automatically;
+  - the same attribute changed both ways is a conflict, shown as "Anna and you both changed the
+    name of Order service: keep which?";
+  - a deletion against an edit is a conflict;
+  - the merged result is checked (`validate.rs`); a merge that would create a dangling reference
+    is a conflict.
+- **The server does not trust clients:** it checks membership and role on every request, file
+  size and that an upload parses as an `.archimate` model, using the core compiled for the server
+  (Rust on Vercel functions, or a small worker if limits get in the way).
+- **Comments** anchor to a model id plus one of: a concept id, a diagram object or connection id,
+  or a view id with a point. Stable ids keep anchors valid across edits; a comment whose target is
+  deleted stays in the thread list, marked "on a deleted element". Threads have replies, mentions,
+  resolve and reopen.
+- **Desktop sign-in:** the system browser with OAuth PKCE and a deep link back into the Tauri app;
+  the same API as the web app.
+- **Portability:** the API is plain HTTP handlers over Postgres and object storage, not tied to
+  Vercel-only features, so a customer-hosted or another-cloud deployment stays possible later.
+- **Code:** the editor stays MIT in this repository. The server and the paid features live in a
+  private repository (decision 10 of 2026-12-04); the clients talk to it only through its HTTP API,
+  so this repository never depends on private code.
+
+### Milestones
+
+**C1 — Accounts and workspaces (M)**
+- Sign-in (Microsoft, Google, magic link) on web and desktop; workspaces, invitations, roles;
+  Stripe subscription and trial; account deletion and data export.
+- *Accepted when:* a user signs in on both clients and sees the same workspaces; a viewer cannot
+  edit through the API (tested against the API, not only the UI); deleting an account removes its
+  data.
+
+**C2 — Hosted models and versions (M)**
+- Upload, open, save, history, diff between versions, restore, download; offline edits of a hosted
+  model saved when back online.
+- *Accepted when:* an uploaded model downloads byte-identical; every save makes a version; restore
+  makes a new version, never rewrites history; a 20 MB model opens and saves within the existing
+  performance gates plus network time.
+
+**C3 — Comments (M)**
+- Threads on concepts, objects, connections and views; replies, mentions, resolve, reopen;
+  in-app and email notifications; a comments panel with filters (open, mine, mentioning me).
+- *Accepted when:* comments appear for other members without reload; anchors survive moves,
+  renames and re-parenting; a resolved thread can be reopened; comments never appear in the
+  downloaded file.
+
+**C4 — Concurrent editing (L)**
+- Optimistic saves, three-way merge in strata-core, the conflict chooser, presence.
+- *Accepted when:* randomised tests merge concurrent command sequences and check that the result
+  equals applying both when they do not conflict, and that every conflict is reported; merged
+  files pass `strata check` and open in Archi; two browsers editing one model in Playwright merge
+  without losing either change.
+
+**C5 — Share links (S)**
+- Read-only links to a model or one view, optional expiry, optional commenting by signed-in guests,
+  revocable.
+- *Accepted when:* a revoked link stops working at once; a link to one view reveals nothing else
+  of the model through the API.
+
+Live co-editing (every keystroke shared, with cursors) comes after C5 if customers ask;
+asynchronous saves with merges cover most architecture work.
+
+### Risks and questions
+
+| Risk or question | Plan |
+|---|---|
+| A wrong merge loses work | Merges work on entities by id; randomised merge tests in C4; every version kept, so restore always works |
+| Enterprise customers require EU hosting, single sign-on or self-hosting | EU region from the start; SAML/OIDC single sign-on when a customer asks; portable API |
+| Security of hosted customer models | Role checks on every request, row-level security underneath, a review before C1 ships; no model content in logs |
+| Vercel or Supabase limits on large models | Merge on the client; measure upload and open on the 20 MB model in C2 |
+| Pricing and free seats | Research later; decide before C1 ships |
+| Archi users in the team | They download the file and upload a new version; strata merges it like any other save |
+
+## 9. Open questions and risks
+
+Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3 have their own in sections 7 and 8.
 
 **Questions for you**
 
@@ -840,7 +973,8 @@ Questions and risks for the PoC, answered by the decisions below. Phase 2 has it
 
 ## Decisions (2026-12-04)
 
-1. Phase order: Phase 1 finishes the editor, Phase 2 is specializations and presets, then coArchi.
+1. Phase order: Phase 1 finishes the editor, Phase 2 is specializations and presets, then
+   collaboration (Phase 3).
 2. Vendor icons: bundle only where the licence allows; otherwise strata-drawn icons, and users add
    vendor icons themselves.
 3. Pack mapping: the rule in section 7 (provisioned resources are Nodes), reviewed per pack before
@@ -850,3 +984,14 @@ Questions and risks for the PoC, answered by the decisions below. Phase 2 has it
 5. Community research (Archi issues, forum, cloud sync scripts, community templates) added to
    Phase 2: defaults on create, the «specialization» label, selective import, repair actions,
    `.architemplate` starters, enterprise starters.
+6. The desktop app is a client of the same hosted features as the web app; local files keep
+   working without an account. This replaces "desktop first" (decision 3 of 2026-12-03) for
+   collaboration.
+7. coArchi is dropped for now (replaces decision 5 of 2026-12-03). Collaboration is strata's own,
+   hosted, with no Git in the product.
+8. Collaboration features are paid; the editor on local files stays free and MIT.
+9. Hosting (proposed, to confirm before C1): the web app and API on Vercel; Supabase (EU region) for the database, sign-in, file
+   storage and live updates. Sign-in arrives first in Phase 3 (C1), with Microsoft and Google.
+10. The server and the paid features live in a private repository; the editor stays MIT here.
+11. Pricing, including free seats for viewers and commenters, is researched later and decided
+    before C1 ships.
