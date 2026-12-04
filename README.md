@@ -24,6 +24,7 @@ Milestone M5: the PoC is complete. See [POC-PLAN.md](POC-PLAN.md) for the plan a
 - Choose a view's viewpoint in the inspector: the dock, palette, picker and connect offer only what it allows, and objects it does not allow are ghosted, as in Archi.
 - Remove from a view or delete from the model, with undo and redo.
 - Copy, cut and paste diagram objects within a view, between views or between models, and duplicate elements and views, as Archi does.
+- Find and replace names in a view or across the model (⌘F), as Archi's Find/Replace does.
 - Align objects with the last one selected, match its width or height, or give them their default size, as Archi's Position tools do.
 - Problems panel and `strata check` report what is wrong with a model.
 - Light and dark themes, a shortcut for everything (⌘/ lists them), and a macOS app.

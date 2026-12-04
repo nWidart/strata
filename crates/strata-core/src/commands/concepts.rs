@@ -2,12 +2,13 @@
 //! cascade (relationships attached to what is deleted, transitively, and everything showing any
 //! of it in any view), so no reference is left dangling.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use serde::Serialize;
 
 use super::views::{removal_set, remove_parts};
 use super::{CommandError, Tx, display_name, label_name, node_of, plural, refuse, subject_of};
+use crate::find::FindQuery;
 use crate::model::{Model, RefKind};
 use crate::query::{ItemKind, ItemRef};
 use crate::schema;
@@ -42,6 +43,40 @@ pub fn rename(tx: &mut Tx, id: &str, name: &str) -> Result<(), CommandError> {
     } else {
         format!("Name {what} “{one_line}”")
     });
+    Ok(())
+}
+
+/// Replaces text in the names `query` finds, as Archi's Find/Replace does, in one step: every
+/// hit, or only the hits `ids`.
+pub fn replace(
+    tx: &mut Tx,
+    query: &FindQuery,
+    with: &str,
+    ids: Option<&[String]>,
+) -> Result<(), CommandError> {
+    // A concept shown more than once is renamed once.
+    let mut seen = HashSet::new();
+    let hits: Vec<_> =
+        tx.m.find(query)
+            .into_iter()
+            .filter(|h| ids.is_none_or(|ids| ids.contains(&h.id)))
+            .filter(|h| seen.insert(h.subject.clone()))
+            .collect();
+    let mut renamed = 0;
+    for hit in hits {
+        let new = query.replace(&hit.text, with);
+        if new != hit.text {
+            rename(tx, &hit.subject, &new)?;
+            renamed += 1;
+        }
+    }
+    if renamed > 0 {
+        tx.label(format!(
+            "Replace “{}” with “{with}” in {}",
+            query.text,
+            plural(renamed, "name", "names")
+        ));
+    }
     Ok(())
 }
 

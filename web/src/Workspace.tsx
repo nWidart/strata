@@ -10,13 +10,14 @@ import { clipboard, SNAPSHOT_MIME } from './clipboard';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { Dialog } from './Dialog';
 import type { OpenModel } from './core';
+import { FindReplace, type FindScope } from './FindReplace';
 import { GoTo } from './GoTo';
 import type { OpenedFile } from './host';
 import { ElementPicker } from './ElementPicker';
 import { BackIcon, CheckCircleIcon, DiagramIcon, ErrorIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
 import { Inspector } from './Inspector';
 import { viewpointName } from './viewpoints';
-import type { Command, DeleteImpact, HistoryState, Metamodel, Outcome, Problem, SearchHit, TreeItem, ViewData } from './model';
+import type { Command, DeleteImpact, FindHit, HistoryState, Metamodel, Outcome, Problem, SearchHit, TreeItem, ViewData } from './model';
 import { ModelTree, subjectOf } from './ModelTree';
 import { ProblemsPanel } from './Problems';
 import { usePane, Splitter } from './Splitter';
@@ -107,6 +108,8 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [goto, setGoto] = useState(false);
+  /** Find and replace: open (a new key each time ⌘F opens it afresh). */
+  const [finding, setFinding] = useState<number | null>(null);
   /** "Create element “X”" from ⌘P with no view open: the picker, then the element in the model. */
   const [modelPicker, setModelPicker] = useState<string | null>(null);
   const canvas = useRef<CanvasApi | null>(null);
@@ -154,6 +157,10 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   const commands: AppCommands = {
     ...base,
     openGoTo: () => { setMenu(null); setGoto(true); },
+    openFind: () => {
+      setMenu(null);
+      setFinding((n) => (n ?? 0) + 1);
+    },
     toggleSidebar: sidebar.toggle,
     toggleInspector: inspector.toggle,
     toggleProblems: () => setProblemsOpen((o) => !o),
@@ -416,6 +423,17 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     else focus(subject, true);
   };
 
+  /** Shows a find hit: selected on the canvas, or in the model tree. */
+  const showFound = (hit: FindHit, scope: FindScope) => {
+    if (scope === 'view') return selectOnCanvas([hit.id]);
+    if (!hit.kind) return;
+    store.set({ sidebarMode: 'model', subject: { id: hit.subject, kind: hit.kind, name: hit.text } });
+    commands.revealInTree(hit.subject);
+  };
+
+  /** Selects objects and connections of the open view and scrolls them into sight. */
+  const selectOnCanvas = (ids: string[]) => store.set({ selection: ids, canvasReveal: { ids, seq: ++seq.current } });
+
   /** Jumps to a problem: the object or connection in its view, a concept where a view shows it
    *  (else in the tree), a view by opening it. */
   const revealProblem = (p: Problem) => {
@@ -526,6 +544,15 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
               onMenu={(id, x, y) => showMenu(MENUS.tab, x, y, { tab: id, paper: store.get().paper.has(id) })}
             />
             <div className="ws-canvas">
+              {finding && (
+                <FindReplace
+                  key={finding}
+                  view={view?.kind === 'archimate' ? view.id : null}
+                  onShow={showFound}
+                  onShowAll={(hits) => selectOnCanvas(hits.map((h) => h.id))}
+                  onClose={() => setFinding(null)}
+                />
+              )}
               {view?.kind === 'archimate' ? (
                 <Canvas view={view} api={canvas} context={ctx} onMenu={onCanvasMenu} onOpenView={openView} />
               ) : view ? (

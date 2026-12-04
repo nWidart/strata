@@ -958,7 +958,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(19) {
+            let command = match rand(20) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -1244,6 +1244,23 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                         DefaultSize,
                     ][rand(10)];
                     Command::Align { ids, alignment }
+                }
+                18 => {
+                    // Replace a letter in the names of the model or of a view.
+                    let views: Vec<_> = m.views.iter().map(|v| v.node).collect();
+                    let letters = ["a", "e", "o", "s", "Claim"];
+                    Command::Replace {
+                        query: strata_core::find::FindQuery {
+                            text: letters[rand(letters.len())].into(),
+                            case_sensitive: rand(2) == 0,
+                            whole_word: rand(4) == 0,
+                            view: (rand(2) == 0).then(|| id(pick(&views, rand(views.len())))),
+                            relations: rand(2) == 0,
+                            folders: rand(2) == 0,
+                        },
+                        with: ["x", "", "é\n", "a&<b"][rand(4)].into(),
+                        ids: None,
+                    }
                 }
                 _ => {
                     // Edit or reorder the properties of something that has some.
