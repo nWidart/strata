@@ -1,9 +1,11 @@
 // A relationship matrix tab (PLAN.md §10): elements on two axes and, in each cell, the
 // relationships between its row and its column. The core computes the filled cells
 // (`OpenModel.matrix`); the grid renders only the rows and columns in view, under sticky
-// headers, and the inspector follows the selection.
+// headers, and the inspector follows the selection. An empty cell adds a relationship the
+// rules allow (X2); Delete (`edit.deleteInTree`) deletes a cell's relationships from the model.
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { Subject } from './actions';
+import { ConnectPopover, type ConnectRequest } from './ConnectPopover';
 import { Chevron } from './icons';
 import { axisLabel, countLabel, relationshipLabel, type MatrixSettings } from './matrix';
 import type { ElementTypeName, Matrix, MatrixAxis, MatrixCell, MatrixDirection, MatrixElement, RelationshipTypeName, TreeItem } from './model';
@@ -36,7 +38,10 @@ export function MatrixPane({ settings, onChange, onFocus }: {
   /** Shows a concept in the inspector (and the tree when `reveal`). */
   onFocus(subject: Subject, reveal: boolean): void;
 }) {
-  const { model, mm, store } = useWorkspace();
+  const { model, mm, store, run } = useWorkspace();
+  const pane = useRef<HTMLDivElement>(null);
+  /** An empty cell's type list, and the ids of the new relationship's ends. */
+  const [adding, setAdding] = useState<{ request: ConnectRequest; ends: [string, string] } | null>(null);
   const rev = useModelRev(model);
   const { rows, columns, relationshipTypes, direction, hideEmpty } = settings;
   const full = useMemo(() => model.matrix({ rows, columns, relationshipTypes, direction }), [model, rev, rows, columns, relationshipTypes, direction]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,9 +85,36 @@ export function MatrixPane({ settings, onChange, onFocus }: {
     : `${matrix.rows[at.row]?.name} and ${matrix.columns[at.column]?.name}: ${cell?.relationships.map((r) => relationshipLabel(mm, r.type)).join(', ') ?? 'no relationship'}`;
   const missing = !full.rows.length ? 'rows' : !full.columns.length ? 'columns' : null;
 
+  /** ↵ or a click on an empty cell (its box on screen): the relationships the rules allow. */
+  const add = (a: At, rect: DOMRect) => {
+    // Column to row, the new relationship goes that way too; otherwise from the row's element.
+    const [source, target] = direction === 'reverse' ? [matrix.columns[a.column], matrix.rows[a.row]] : [matrix.rows[a.row], matrix.columns[a.column]];
+    const masks = model.relationshipsBetween(source.id, target.id);
+    if (!masks) return;
+    const p = pane.current!.getBoundingClientRect();
+    const box = { x: rect.left - p.left, y: rect.top - p.top, width: rect.width, height: rect.height };
+    setAdding({
+      request: { at: box, avoid: box, source: source.name || 'Unnamed', target: target.name || 'Unnamed', masks },
+      ends: [source.id, target.id],
+    });
+  };
+  const close = () => {
+    setAdding(null);
+    pane.current?.querySelector<HTMLElement>('.matrix-scroll')?.focus();
+  };
+  const create = (type: RelationshipTypeName, reverse: boolean) => {
+    const [source, target] = reverse ? [adding!.ends[1], adding!.ends[0]] : adding!.ends;
+    close();
+    const id = run({ type: 'createRelationship', source, target, relationshipType: type })?.created?.concepts[0];
+    if (id) {
+      store.set({ group: null });
+      onFocus({ id, kind: 'relationship', name: model.concept(id)?.name ?? '' }, false);
+    }
+  };
+
   const update = (patch: Partial<MatrixSettings>) => onChange({ ...settings, ...patch });
   return (
-    <div className="matrix">
+    <div className="matrix" ref={pane}>
       <div className="matrix-bar" role="toolbar" aria-label="Matrix">
         <AxisPicker label="Rows" axis={rows} folders={folders} value={labels.rows} onChange={(rows) => update({ rows })} />
         <button className="icon-btn" aria-label="Swap rows and columns" title="Swap rows and columns" onClick={() => update({ rows: columns, columns: rows, direction: SWAPPED[direction] })}>⇄</button>
@@ -110,11 +142,20 @@ export function MatrixPane({ settings, onChange, onFocus }: {
           activeLabel={activeLabel}
           onSelect={select}
           onReveal={(a) => { const el = element(a); onFocus({ id: el.id, kind: 'element', name: el.name }, true); }}
+          onAdd={add}
         />
       ) : (
         <div className="ws-empty matrix-empty">
           <p>{missing ? `No ${missing}: no element matches the ${missing}.` : 'No relationships between these elements.'}</p>
         </div>
+      )}
+      {adding && (
+        <ConnectPopover
+          request={adding.request}
+          bounds={{ width: pane.current!.clientWidth, height: pane.current!.clientHeight }}
+          onPick={create}
+          onClose={close}
+        />
       )}
     </div>
   );
@@ -124,7 +165,7 @@ export function MatrixPane({ settings, onChange, onFocus }: {
 interface Window { firstRow: number; lastRow: number; firstCol: number; lastCol: number }
 
 /** The grid, apart from the toolbar so that scrolling re-renders only what scrolls. */
-function Grid({ matrix, cells, labels, at, activeLabel, onSelect, onReveal }: {
+function Grid({ matrix, cells, labels, at, activeLabel, onSelect, onReveal, onAdd }: {
   matrix: Matrix;
   /** Cells by `row * columns + column`. */
   cells: ReadonlyMap<number, MatrixCell>;
@@ -134,6 +175,8 @@ function Grid({ matrix, cells, labels, at, activeLabel, onSelect, onReveal }: {
   onSelect(at: At | null): void;
   /** ↵ on a header: its element in the model tree. */
   onReveal(at: At): void;
+  /** ↵ or a click on an empty cell, with the cell's box on screen. */
+  onAdd(at: At, box: DOMRect): void;
 }) {
   const nRows = matrix.rows.length;
   const nCols = matrix.columns.length;
@@ -174,9 +217,10 @@ function Grid({ matrix, cells, labels, at, activeLabel, onSelect, onReveal }: {
       e.preventDefault();
       return onSelect(null);
     }
-    if (e.key === 'Enter' && at && (at.row < 0 || at.column < 0)) {
+    // ↵ on a filled cell is left to the shortcuts (rename).
+    if (e.key === 'Enter' && at && (at.row < 0 || at.column < 0 || isEmpty(at))) {
       e.preventDefault();
-      return onReveal(at);
+      return at.row < 0 || at.column < 0 ? onReveal(at) : onAdd(at, cellBox(at));
     }
     const page = Math.max(1, Math.floor((scroller.current!.clientHeight - HEAD_H) / CELL) - 1);
     const a = at ?? { row: 0, column: 0 };
@@ -196,6 +240,11 @@ function Grid({ matrix, cells, labels, at, activeLabel, onSelect, onReveal }: {
     onSelect(next);
     reveal(next);
   };
+
+  const isEmpty = (a: At) => !cells.has(a.row * nCols + a.column);
+  /** A cell's box on screen, from the cells' box. */
+  const cellBox = (a: At, box = scroller.current!.querySelector('.matrix-cells')!.getBoundingClientRect()) =>
+    new DOMRect(box.left + a.column * CELL, box.top + a.row * CELL, CELL, CELL);
 
   const activeId = `${useId()}-active`;
   // Clamped: a smaller matrix renders before the window is measured again.
@@ -255,7 +304,9 @@ function Grid({ matrix, cells, labels, at, activeLabel, onSelect, onReveal }: {
           style={{ left: HEAD_W, top: HEAD_H, width: nCols * CELL, height: nRows * CELL, '--cell': `${CELL}px` } as CSSProperties}
           onClick={(e) => {
             const box = e.currentTarget.getBoundingClientRect();
-            onSelect({ row: Math.floor((e.clientY - box.top) / CELL), column: Math.floor((e.clientX - box.left) / CELL) });
+            const a = { row: Math.floor((e.clientY - box.top) / CELL), column: Math.floor((e.clientX - box.left) / CELL) };
+            onSelect(a);
+            if (isEmpty(a)) onAdd(a, cellBox(a, box));
           }}
         >
           {at && at.row >= 0 && <div className="matrix-band row" style={{ top: at.row * CELL, height: CELL }} />}

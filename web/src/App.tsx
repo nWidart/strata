@@ -279,7 +279,7 @@ export function App({ host }: { host: Host }) {
       copyObjects: () => null, paste: none, duplicate: none, newView: none, newMatrix: none, align: none,
     };
     return {
-      hasModel: false, view: null, selection: [], node: null, subject: null, tabs: [], tab: null, theme, paper: false,
+      hasModel: false, view: null, selection: [], node: null, subject: null, group: null, tabs: [], tab: null, theme, paper: false,
       panes: { sidebar: false, inspector: false, problems: false, specializations: false }, profiles: [], sidebarMode: 'views', history: NO_HISTORY, canPaste: false, app,
     };
   }, [base, theme]);

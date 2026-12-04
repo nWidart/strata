@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { closeModel, expect, expectInspectorTitle, openSample, runFromPalette, test } from './helpers';
+import { changed, closeModel, expect, expectInspectorTitle, fileText, mod, openSample, runFromPalette, test } from './helpers';
 
 // The relationship matrix (PLAN.md §10, X1): a tab of elements × elements with the
 // relationships between them, its pickers, selection and the inspector, kept per model.
@@ -10,11 +10,23 @@ const grid = (page: Page) => page.getByRole('grid');
 const rowHead = (page: Page, name: string) => page.locator('.matrix-head.row', { has: page.locator('.matrix-head-name', { hasText: new RegExp(`^${name}$`) }) });
 const colHead = (page: Page, name: string) => page.locator('.matrix-head.col', { has: page.locator('.matrix-head-name', { hasText: new RegExp(`^${name}$`) }) });
 
+/** The row and column indexes where two elements cross, by their names. */
+async function indexes(page: Page, row: string, column: string) {
+  const r = await rowHead(page, row).evaluate((e) => Math.round(parseFloat((e as HTMLElement).style.top) / 28));
+  const c = await colHead(page, column).evaluate((e) => Math.round((parseFloat((e as HTMLElement).style.left) - 240) / 28));
+  return { r, c };
+}
+
 /** The cell where a row and a column cross, by their names. */
 async function cell(page: Page, row: string, column: string) {
-  const r = Number(await rowHead(page, row).evaluate((e) => Math.round(parseFloat((e as HTMLElement).style.top) / 28)));
-  const c = Number(await colHead(page, column).evaluate((e) => Math.round((parseFloat((e as HTMLElement).style.left) - 240) / 28)));
+  const { r, c } = await indexes(page, row, column);
   return page.locator(`.matrix-cell[data-row="${r}"][data-column="${c}"]`);
+}
+
+/** Clicks where a row and a column cross, filled or not. */
+async function clickCell(page: Page, row: string, column: string) {
+  const { r, c } = await indexes(page, row, column);
+  await page.locator('.matrix-cells').click({ position: { x: c * 28 + 14, y: r * 28 + 14 } });
 }
 
 test('a matrix shows relationships between two sets of elements', async ({ page }) => {
@@ -132,4 +144,46 @@ test('a cell with several relationships lists them in the inspector', async ({ p
   await expect(links).toHaveCount(2);
   await links.first().click();
   await expect(page.locator('.inspector .insp-kicker')).toContainText('Flow');
+});
+
+test('an empty cell adds a relationship the rules allow, undo removes it, Delete deletes one', async ({ page }) => {
+  await openSample(page);
+  const original = await fileText(page);
+  await newMatrix(page);
+
+  // Financial Application and CIS are not related: a click offers what may go from one to the other.
+  await clickCell(page, 'Financial Application', 'CIS');
+  const pop = page.getByRole('dialog', { name: 'Choose a relationship' });
+  await expect(pop).toContainText('Financial Application');
+  await pop.getByRole('option', { name: /Realization/ }).click();
+  const made = await cell(page, 'Financial Application', 'CIS');
+  await expect(made.locator('[data-rel-glyph]')).toHaveAttribute('data-rel-glyph', 'RealizationRelationship');
+  await expect(page.locator('.inspector .insp-kicker')).toContainText('Realization');
+  // One line in the file: the relationship, in the Relations folder, on no view.
+  const { removed, added } = changed(original, await fileText(page));
+  expect(removed).toEqual([]);
+  expect(added).toHaveLength(1);
+  expect(added[0]).toMatch(/^\s*<element xsi:type="archimate:RealizationRelationship" id="[^"]+" source="1399" target="1407"\/>$/);
+
+  await page.keyboard.press(`${mod}+z`);
+  await expect(made).toHaveCount(0);
+  expect(await fileText(page)).toBe(original);
+
+  // From the keyboard: ↵ on an empty cell opens the list, Esc closes it.
+  await clickCell(page, 'Bank System', 'CIS');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await expect(pop).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+
+  // Delete on a filled cell deletes its relationship from the model, after asking.
+  await clickCell(page, 'CRM System', 'CIS');
+  await expect(pop).toHaveCount(0);
+  await page.keyboard.press('Delete');
+  const ask = page.getByRole('dialog', { name: /from the model\?/ });
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Delete' }).click();
+  await expect(await cell(page, 'CRM System', 'CIS')).toHaveCount(0);
+  expect(await fileText(page)).not.toContain('id="1422"');
 });

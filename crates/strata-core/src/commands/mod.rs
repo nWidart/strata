@@ -246,6 +246,13 @@ pub enum Command {
         #[serde(default)]
         profile: Option<String>,
     },
+    /// Create a relationship of `relationship_type` from the concept `source` to `target` in the
+    /// model, on no view (the relationship matrix). Refused when ArchiMate 3.2 does not allow it.
+    CreateRelationship {
+        source: String,
+        target: String,
+        relationship_type: String,
+    },
     /// Add a note (its text optional) to a view.
     AddNote {
         place: Place,
@@ -479,6 +486,11 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             place,
             connections,
         } => create::add_to_view(&mut tx, concept, place, *connections),
+        Command::CreateRelationship {
+            source,
+            target,
+            relationship_type,
+        } => create::create_relationship(&mut tx, source, target, relationship_type),
         Command::Connect {
             view,
             source,

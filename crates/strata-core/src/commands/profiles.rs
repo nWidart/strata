@@ -132,7 +132,7 @@ fn profile_of(tx: &Tx, id: &str) -> Result<NodeId, CommandError> {
 }
 
 /// The concept a command is about (a diagram object or connection stands for what it shows).
-fn concept_of(tx: &Tx, id: &str) -> Result<(NodeId, &'static str), CommandError> {
+pub(super) fn concept_of(tx: &Tx, id: &str) -> Result<(NodeId, &'static str), CommandError> {
     let node = subject_of(tx.m, node_of(tx.m, id)?);
     match tx.m.concept_type(node) {
         Some(ty) => Ok((node, ty)),

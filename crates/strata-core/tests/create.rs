@@ -1271,3 +1271,66 @@ fn creates_a_view_in_an_empty_views_folder_keeping_line_endings() {
     );
     assert_undo_redo(&mut e, original.as_bytes());
 }
+
+fn create_relationship(source: &str, target: &str, ty: &str) -> Command {
+    Command::CreateRelationship {
+        source: source.into(),
+        target: target.into(),
+        relationship_type: ty.into(),
+    }
+}
+
+#[test]
+fn create_relationship_adds_it_to_the_model_on_no_view() {
+    let mut e = seeded(ARCHISURANCE);
+    let before = text(&e);
+    // Financial Application (1399) realizes CIS (1407), from the relationship matrix.
+    let o = run(
+        &mut e,
+        create_relationship("1399", "1407", "RealizationRelationship"),
+    );
+    assert_eq!(
+        o.history.undo.as_deref(),
+        Some("Create Realization relationship from “Financial Application” to “CIS”")
+    );
+    let rel = &o.created.concepts[0];
+    assert!(o.created.objects.is_empty() && o.created.connections.is_empty());
+    // One line: the relationship at the end of the Relations folder.
+    let (removed, added) = delta_lines(&before, &text(&e));
+    assert!(removed.is_empty(), "{removed:#?}");
+    assert_eq!(
+        added
+            .iter()
+            .map(|l| l.trim().to_string())
+            .collect::<Vec<_>>(),
+        [format!(
+            "<element xsi:type=\"archimate:RealizationRelationship\" id=\"{rel}\" source=\"1399\" target=\"1407\"/>"
+        )]
+    );
+    assert_archi_form(&added);
+    let c = e.model().concept(rel).unwrap();
+    assert!(c.views.is_empty());
+    assert_index_current(&e);
+    assert_archi_invariants(&e, "create relationship");
+    assert_undo_redo(&mut e, ARCHISURANCE);
+}
+
+#[test]
+fn create_relationship_is_refused_where_the_rules_or_ends_do_not_allow_it() {
+    let mut e = seeded(ARCHISURANCE);
+    let saved = e.save();
+    // A service does not realize a component; a view is not a concept; an unknown type.
+    for (source, target, ty) in [
+        ("1407", "1399", "RealizationRelationship"),
+        ("3722", "1407", "AssociationRelationship"),
+        ("1399", "1407", "LikesRelationship"),
+        ("1399", "nope", "AssociationRelationship"),
+    ] {
+        let err = e
+            .execute(&create_relationship(source, target, ty), 0.0)
+            .unwrap_err();
+        assert!(!err.0.is_empty(), "{source} {target} {ty}");
+    }
+    assert_eq!(e.save(), saved);
+    assert!(e.history().undo.is_none());
+}

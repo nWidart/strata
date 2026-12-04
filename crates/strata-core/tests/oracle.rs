@@ -417,6 +417,23 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
             })
             .collect(),
         ),
+        (
+            // The relationship matrix (PLAN.md §10, X2): relationships on no view.
+            "matrix relationships",
+            ARCHISURANCE,
+            vec![
+                Command::CreateRelationship {
+                    source: s("1399"),
+                    target: s("1407"),
+                    relationship_type: s("RealizationRelationship"),
+                },
+                Command::CreateRelationship {
+                    source: s("1393"),
+                    target: s("1399"),
+                    relationship_type: s("FlowRelationship"),
+                },
+            ],
+        ),
         ("notes and another model", TESTMODEL1, vec![]),
     ]
 }
