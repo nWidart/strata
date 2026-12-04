@@ -9,6 +9,7 @@
 //! Several models open in several windows; see [`windows`] for which window a model opens in.
 
 mod document;
+mod images;
 mod json_file;
 mod recent;
 mod save;
@@ -158,6 +159,42 @@ async fn save_file(
     s.recent.add(&path);
     save_recent(&app, &s);
     Ok(())
+}
+
+/// Whether a `.git` folder sits beside `path`: a plain model with images is saved there as
+/// plain XML with an `images` folder beside it (see [`images`]).
+#[tauri::command]
+fn beside_git(path: PathBuf) -> bool {
+    images::beside_git(&path)
+}
+
+/// Writes an image into the `images` folder beside a model: the bytes raw in the body, the
+/// model's path and the image's (`images/_….png`) in the `path` and `image` headers.
+#[tauri::command]
+async fn write_image(request: Request<'_>) -> Result<(), String> {
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .and_then(percent_decode)
+    };
+    let (Some(path), Some(image)) = (header("path"), header("image")) else {
+        return Err("Could not save an image: no file name was given.".into());
+    };
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(format!(
+            "Could not save {image}: it did not arrive as bytes."
+        ));
+    };
+    images::write(Path::new(&path), &image, bytes)
+        .map_err(|e| format!("Could not save {image} beside {path}: {e}"))
+}
+
+/// An image from the `images` folder beside a plain model, raw; empty when it is not there.
+#[tauri::command]
+fn read_image(path: PathBuf, image: String) -> Response {
+    Response::new(images::read(&path, &image).unwrap_or_default())
 }
 
 /// Decodes `encodeURIComponent` output: `%XX` escapes are bytes of UTF-8. `None` for a malformed
@@ -601,6 +638,9 @@ pub fn run() {
             recent_files,
             show_file,
             save_file,
+            beside_git,
+            write_image,
+            read_image,
             set_dirty,
             set_title,
             close_window,
