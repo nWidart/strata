@@ -78,9 +78,10 @@ export function notationOfConnection(c: ViewConnection): Notation {
   return notationOf(c.type, { accessType: c.accessType as 0 | 1 | 2 | 3 | undefined, directed: c.directed });
 }
 
-/** The label Archi draws: the name, and an influence's strength after it. */
+/** The label Archi draws: its label expression rendered, else the name and an influence's
+ *  strength after it. */
 export function connectionLabel(c: ViewConnection): string {
-  return [c.name, c.strength].filter(Boolean).join(' ');
+  return c.label ?? [c.name, c.strength].filter(Boolean).join(' ');
 }
 
 export function viewGraph(view: ViewData, mm: Metamodel): { nodes: CanvasNode[]; edges: ConnectionEdge[] } {

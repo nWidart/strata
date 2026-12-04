@@ -12,6 +12,22 @@ export interface OpenedFile {
   bytes: Uint8Array;
 }
 
+/** What a save writes: the core's bytes, or, for a plain model with images kept in a Git work
+ *  tree, the plain XML and an `images` folder beside it (as Archi saves there). */
+export interface SaveSource {
+  bytes(): Uint8Array;
+  /** Null when the model is not a plain one that now refers to images. */
+  folder(): { xml: Uint8Array; images: { path: string; bytes: Uint8Array }[] } | null;
+}
+
+/** Where a save went, and how. */
+export interface Saved {
+  name: string;
+  path: string | null;
+  /** The images went to an `images` folder beside the file (a `.git` folder is there). */
+  imagesFolder?: boolean;
+}
+
 /** What the host tells the app. */
 export interface HostEvents {
   /** The OS, a menu, a recent file or a drop asks to open a file. */
@@ -46,10 +62,14 @@ export interface Host {
   showing(file: OpenedFile | null): void;
   /** Starts delivering events; returns the unsubscribe. */
   connect(events: HostEvents): () => void;
-  /** Saves the model's bytes. Desktop: atomically to the file's path, or, for Save As or a file
-   *  without one, to a path the user picks. Browser: downloads them under the file's name.
-   *  Returns where it went (the file to show from now on), or null when the user cancelled. */
-  save(file: Pick<OpenedFile, 'name' | 'path'>, bytes: Uint8Array, saveAs: boolean): Promise<Pick<OpenedFile, 'name' | 'path'> | null>;
+  /** Saves the model. Desktop: atomically to the file's path, or, for Save As or a file
+   *  without one, to a path the user picks; beside a `.git` folder, `source.folder()` when it
+   *  has one. Browser: downloads `source.bytes()` under the file's name. Returns where it went
+   *  (the file to show from now on), or null when the user cancelled. */
+  save(file: Pick<OpenedFile, 'name' | 'path'>, source: SaveSource, saveAs: boolean): Promise<Saved | null>;
+  /** Desktop: an image a plain model refers to, from the `images` folder beside it; null when
+   *  it is not there. */
+  readImage?(modelPath: string, imagePath: string): Promise<Uint8Array | null>;
   /** The model has (or no longer has) unsaved changes: a dot in the window title. */
   setDirty(dirty: boolean): void;
   /** What the window shows ("Business Process View — Archisurance", the view and the file), for its title; null on
@@ -90,9 +110,10 @@ function createBrowserHost(): Host {
     recents: async () => [],
     showing: () => {},
     connect: () => () => {},
-    save: async (file, bytes) => {
+    save: async (file, source) => {
       // The browser cannot write files in place: hand the bytes over as a download.
       // An archive model (a ZIP with images) stays one; see core.ts.
+      const bytes = source.bytes();
       const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: zip ? 'application/zip' : 'application/xml' }));
       const a = document.createElement('a');

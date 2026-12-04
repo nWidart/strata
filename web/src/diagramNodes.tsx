@@ -275,7 +275,7 @@ export const ElementBox = memo(function ElementBox({ id, selected, width, height
         {url && <NodeImage url={url} position={node.imagePosition!} area={imageArea(t!, alternate)} />}
         {!alternate && iconVisible(node, url) && <ArchimateGlyph type={t!.name} className="am-glyph" />}
         <Label
-          text={node.name}
+          text={node.label ?? node.name}
           style={node.style}
           height={h}
           pad={alternate ? alternateTextPad(t!.name, w, h, node.style.textPosition, node.style.textAlignment) : { top: 4, bottom: 2, left: 3, right: 3 }}
@@ -300,7 +300,7 @@ export const GroupingFrame = memo(function GroupingFrame({ id, selected, width, 
         {...c.attrs}
       >
         <Ends />
-        <div className="am-frame-tab" title={node.name}>{node.name}</div>
+        <div className="am-frame-tab" title={node.name}>{node.label ?? node.name}</div>
         <div className="am-frame-body" />
       </div>
     </>
@@ -324,7 +324,7 @@ export const GroupFrame = memo(function GroupFrame({ id, selected, width, height
           title={node.name}
           style={{ textAlign: ALIGN[node.style.textAlignment ?? 1], fontWeight: parseFont(node.style.font)?.bold ? 650 : undefined }}
         >
-          {node.name}
+          {node.label ?? node.name}
         </div>
       </div>
     </>
@@ -342,7 +342,7 @@ export const NoteBox = memo(function NoteBox({ id, selected, width, height, data
       <div className={`dn dn-note border-${border}`} style={box(node, { width, height }, c.style)} data-shape="note" {...c.attrs}>
         <Ends />
         {url && <NodeImage url={url} position={node.imagePosition!} />}
-        <Label text={node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 8, bottom: 6, left: 10, right: 10 }} defaults={{ align: 1 }} />
+        <Label text={node.label ?? node.name} style={node.style} height={height ?? node.bounds.height} pad={{ top: 8, bottom: 6, left: 10, right: 10 }} defaults={{ align: 1 }} />
       </div>
     </>
   );
@@ -359,7 +359,7 @@ export const ReferenceCard = memo(function ReferenceCard({ id, selected, width, 
         <Ends />
         {url && <NodeImage url={url} position={node.imagePosition!} />}
         {iconVisible(node, url) && <span className="dn-ref-icon"><DiagramIcon /></span>}
-        <Label text={node.name || 'Missing view'} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, left: 3, right: 3 }} glyph="left" />
+        <Label text={node.label ?? (node.name || 'Missing view')} style={node.style} height={height ?? node.bounds.height} pad={{ top: 4, bottom: 2, left: 3, right: 3 }} glyph="left" />
       </div>
     </>
   );

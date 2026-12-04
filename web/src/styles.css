@@ -562,6 +562,8 @@ body.resizing * { pointer-events: none; }
 .problem:disabled { cursor: default; }
 .problem-msg { flex: 1; min-width: 0; }
 .problem-line { font-family: var(--mono); font-size: 11px; color: var(--text-tertiary); }
+.problem-row { display: flex; align-items: center; gap: 6px; }
+.problem-fix { flex: none; height: 24px; padding: 0 8px; font-size: 12px; }
 
 /* Inspector: 320px, read-only */
 .inspector { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -704,6 +706,7 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
 .palette-item { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
 .palette-item.active { background: var(--accent-soft); }
 .palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-detail { margin-left: 8px; color: var(--text-tertiary); font-size: 12px; }
 .palette-group { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text-tertiary); }
 .palette-type { flex: none; width: 150px; text-align: right; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .palette-item mark { background: none; color: var(--accent); font-weight: 600; }
@@ -1268,3 +1271,26 @@ dialog, .ctx-menu, .dock-popover, .picker, .connect-pop, .use-existing, .canvas-
 .find-list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; border-top: 1px solid var(--border-subtle); padding-top: 4px; }
 .find-list .palette-item { padding: 4px 8px; }
 .find-list .palette-type { width: auto; }
+.dock-spec-type { margin-left: 6px; color: var(--text-tertiary); font-size: 11px; }
+
+/* The specializations manager: docked under the canvas like the problems. */
+.problems.specs { max-height: 300px; }
+.specs-list { overflow: auto; padding: 4px 8px 8px; }
+.specs-layer-head { margin: 8px 4px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
+.specs-type-head { display: flex; align-items: center; gap: 6px; padding: 4px; font-size: 12px; color: var(--text-secondary); }
+.specs-type ul { list-style: none; margin: 0; padding: 0 0 0 22px; }
+.specs-row { display: flex; align-items: center; gap: 6px; min-height: 28px; font-size: 12.5px; }
+.specs-image { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px dashed var(--border-node); border-radius: 5px; background: none; color: var(--text-tertiary); }
+.specs-image:hover { background: var(--surface-hover); }
+.specs-image.none { border-color: transparent; }
+.specs-name { flex: 1; min-width: 0; padding: 3px 6px; border: 0; border-radius: 5px; background: none; color: var(--text-primary); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.specs-name:hover { background: var(--surface-hover); }
+.specs-rename { flex: 1; min-width: 0; }
+.specs-uses { flex: none; padding: 2px 8px; border: 0; border-radius: 999px; background: var(--surface-hover); color: var(--text-secondary); font-size: 11.5px; }
+.specs-uses:hover:not(:disabled) { color: var(--text-primary); }
+.specs-uses:disabled { background: none; color: var(--text-tertiary); cursor: default; }
+.specs-action { flex: none; font-size: 11.5px; }
+.specs-new { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); }
+.specs-new-name { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border-node); border-radius: 6px; background: var(--surface-elevated); color: var(--text-primary); }
+.specs-new .insp-select { width: auto; max-width: 220px; }
+.specs-name:focus-visible, .specs-uses:focus-visible, .specs-image:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

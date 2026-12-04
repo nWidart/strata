@@ -86,11 +86,12 @@ test('the tree and the inspector name the specialization', async ({ page }) => {
   await openFixture(page, 'specializations');
   await openView(page, 'Specializations');
   await node(page, 'o-orders').click();
-  const row = page.locator('.inspector .insp-specialization');
-  await expect(row).toContainText('Azure Function');
+  const row = page.locator('.inspector .insp-specialization').first();
+  const chosen = row.locator('select option:checked');
+  await expect(chosen).toHaveText('Azure Function');
   await expect(row.locator('img')).toHaveCount(1);
   await node(page, 'o-plain').click();
-  await expect(row).toContainText('None');
+  await expect(chosen).toHaveText('None');
 
   // The model tree: the specialization's image as the icon and its name after the concept's.
   await page.getByRole('tab', { name: 'Model', exact: true }).click();
@@ -105,7 +106,7 @@ test('the tree and the inspector name the specialization', async ({ page }) => {
   // A relationship's specialization (never with an image).
   await expand(page, 'Relations');
   await page.locator('.tree-row', { hasText: 'calls' }).click();
-  await expect(row).toContainText('Calls');
+  await expect(chosen).toHaveText('Calls');
   await expect(row.locator('img')).toHaveCount(0);
 });
 

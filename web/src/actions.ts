@@ -5,7 +5,7 @@
 // MENUS where they belong.
 import type { ReactNode } from 'react';
 import type { MenuItem } from './ContextMenu';
-import type { Alignment, ElementTypeName, HistoryState, ItemKind, Metamodel, Snapshot, ViewData, ViewNode } from './model';
+import type { Alignment, ElementTypeName, HistoryState, ItemKind, Metamodel, ProfileData, Snapshot, ViewData, ViewNode } from './model';
 import type { Theme, ThemeSetting } from './theme';
 import { allowsElement } from './viewpoints';
 
@@ -33,6 +33,9 @@ export interface AppCommands {
   toggleSidebar(): void;
   toggleInspector(): void;
   toggleProblems(): void;
+  /** Shows or hides (or, with `open`, shows or hides as asked) the specializations manager,
+   *  beside the problems (non-modal). */
+  toggleSpecializations(open?: boolean): void;
   setSidebarMode(mode: 'views' | 'model'): void;
   // Views and tabs
   openView(id: string): void;
@@ -76,9 +79,9 @@ export interface AppCommands {
   /** Runs an alignment tool on the objects `ids`, the last being the primary selection. */
   align(ids: string[], alignment: Alignment): void;
   // Creating (in the active view)
-  /** Adds an element of `type` at the pointer or a free spot, named right away; without a type,
-   *  opens the element picker there. */
-  addElement(type?: ElementTypeName): void;
+  /** Adds an element of `type` (with the specialization `profile`, an id) at the pointer or a
+   *  free spot, named right away; without a type, opens the element picker there. */
+  addElement(type?: ElementTypeName, profile?: string): void;
   addNote(): void;
   addGroup(): void;
   /** Connects from the selected object or connection, or asks which one first. */
@@ -108,7 +111,9 @@ export interface ActionContext {
   tab: string | null;
   theme: Theme;
   paper: boolean;
-  panes: { sidebar: boolean; inspector: boolean; problems: boolean };
+  panes: { sidebar: boolean; inspector: boolean; problems: boolean; specializations: boolean };
+  /** The model's specializations (none on the start screen). */
+  profiles: ProfileData[];
   sidebarMode: 'views' | 'model';
   /** The undo history (all null on the start screen). */
   history: HistoryState;
@@ -127,6 +132,8 @@ export interface Action {
   name?: string;
   /** Global key bindings: "Mod+K" (⌘ on a Mac, Ctrl elsewhere), "Ctrl+Tab", "Shift+…", "Escape". */
   keys?: string[];
+  /** Shown muted after the label, and matched too (a specialization's type). */
+  detail?: string;
   /** Hint for a gesture rather than a key ("double-click"). */
   hint?: string;
   /** The keys also work while typing in a field. */
@@ -370,6 +377,10 @@ export const ACTIONS: Action[] = [
     label: (c) => (c.panes.problems ? 'Hide problems' : 'Show problems'), enabled: (c) => c.hasModel, run: (c) => c.app.toggleProblems(),
   },
   {
+    id: 'layout.specializations', group: 'Layout', name: 'Manage specializations',
+    label: (c) => (c.panes.specializations ? 'Hide specializations' : 'Manage specializations'), enabled: (c) => c.hasModel, run: (c) => c.app.toggleSpecializations(),
+  },
+  {
     id: 'layout.views', group: 'Layout', label: 'Sidebar: views', keys: ['Mod+Shift+V'],
     checked: (c) => c.sidebarMode === 'views', enabled: (c) => c.hasModel, run: (c) => c.app.setSidebarMode('views'),
   },
@@ -407,6 +418,20 @@ export function addTypeActions(mm: Metamodel) {
     ACTIONS.push(a);
     byId.set(id, a);
   }
+}
+
+/** One "New <specialization>" action per element specialization of the model, for the palette:
+ *  "New Azure Function", its type as the detail. Enabled where its type is. */
+export function profileActions(mm: Metamodel, c: ActionContext): Action[] {
+  return c.profiles.flatMap((p): Action[] => {
+    const t = mm.elements.find((e) => e.name === p.conceptType);
+    if (!t) return [];
+    return [{
+      id: `create.profile.${p.id}`, group: 'Create', label: `New ${p.name}`, detail: t.label,
+      enabled: (c) => hasView(c) && allowsElement(mm, c.view, t.name),
+      run: (c) => c.app.addElement(t.name, p.id),
+    }];
+  });
 }
 
 export const action = (id: string) => {

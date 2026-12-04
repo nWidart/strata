@@ -226,6 +226,11 @@ export interface ViewNode {
   holdsOthers: boolean;
   /** The view's viewpoint does not allow the element shown: drawn ghosted, as Archi does. */
   ghost?: boolean;
+  /** Its `labelExpression` feature (Archi's Label tab), when set. */
+  labelExpression?: string;
+  /** The label drawn instead of `name`, rendered from `labelExpression`; absent when there is
+   *  no expression or strata does not render it (the name is drawn then). */
+  label?: string;
 }
 
 /** A specialization (Archi's profile; `Session.profiles()`, `ProfileData` in
@@ -280,6 +285,8 @@ export interface ViewConnection {
   hidden: boolean;
   /** The view's viewpoint does not allow the relationship or either end: drawn ghosted. */
   ghost?: boolean;
+  labelExpression?: string;
+  label?: string;
 }
 
 /** A view ready to draw (`Session.view`). */
@@ -378,7 +385,33 @@ export type Severity = 'error' | 'warning' | 'info';
 
 export type ProblemKind =
   | 'invalidRelationship' | 'danglingReference' | 'duplicateId' | 'missingEnd'
-  | 'connectionEnds' | 'targetConnections' | 'wrongFolder' | 'emptyView';
+  | 'connectionEnds' | 'targetConnections' | 'wrongFolder' | 'emptyView'
+  /** A concept with more than one specialization (Archi uses the first). */
+  | 'profileCount'
+  /** A concept with a specialization for another concept type (Archi refuses to open it). */
+  | 'profileType'
+  /** Two specializations with the same name (ignoring case) and type. */
+  | 'duplicateProfile'
+  /** A specialization whose image the file does not hold. */
+  | 'profileImage'
+  | 'unusedProfile';
+
+/** A repair the problems panel offers (`Repair` in crates/strata-core/src/commands/profiles.rs),
+ *  run as a `repair` command; `chooseImage` is the app's: it asks for an image file. */
+export type Repair =
+  | { kind: 'removeProfileReferences'; concept: string }
+  | { kind: 'keepFirstProfile'; concept: string }
+  | { kind: 'removeMismatchedProfiles'; concept: string }
+  | { kind: 'mergeProfiles'; keep: string; remove: string }
+  | { kind: 'deleteProfile'; profile: string }
+  | { kind: 'chooseImage'; profile: string };
+
+/** A problem's one-click repair. */
+export interface Fix {
+  /** The button ("Keep first"). */
+  label: string;
+  repair: Repair;
+}
 
 export interface Problem {
   kind: ProblemKind;
@@ -390,6 +423,7 @@ export interface Problem {
   view?: string;
   /** Line in the file as it would be saved now. */
   line: number;
+  fix?: Fix;
 }
 
 /** The validator's report (`Session.problems`). */
@@ -477,6 +511,8 @@ export interface NewEnd {
   concept?: string;
   elementType?: ElementTypeName;
   name?: string;
+  /** The new element's specialization (`ProfileData.id`). */
+  profile?: string;
   parent?: string | null;
   x: number;
   y: number;
@@ -537,15 +573,34 @@ export type Command =
   | { type: 'duplicate'; ids: string[] }
   | { type: 'deleteFromModel'; ids: string[] }
   /** In its default folder; shown in a view when `place` is given. */
-  | { type: 'createElement'; elementType: ElementTypeName; name?: string; place?: Place }
+  | { type: 'createElement'; elementType: ElementTypeName; name?: string; place?: Place; profile?: string }
   /** An element as a new object (with connections for its relationships to what the view shows,
    *  unless `connections` is false), a relationship as a connection, a view as a reference. */
   | { type: 'addToView'; concept: string; place: Place; connections?: boolean }
   /** A relationship and its connection; one end may be `newEnd`. Refused when ArchiMate 3.2
    *  does not allow it. */
-  | { type: 'connect'; view: string; source?: string; target?: string; newEnd?: NewEnd; relationshipType: RelationshipTypeName; name?: string }
+  | { type: 'connect'; view: string; source?: string; target?: string; newEnd?: NewEnd; relationshipType: RelationshipTypeName; name?: string; profile?: string }
   | { type: 'addNote'; place: Place; text?: string }
-  | { type: 'addGroup'; place: Place; name?: string };
+  | { type: 'addGroup'; place: Place; name?: string }
+  /** A specialization of a concept type; `name` left out: Archi's next "Specialization N".
+   *  `image`: a path the session holds (`addImage`), elements other than a Junction only.
+   *  `assign`: a concept (or the object showing it) to give it to, in the same step. Refused
+   *  when the name and type are taken (ignoring case). */
+  | { type: 'createProfile'; name?: string; conceptType: string; image?: string; assign?: string }
+  | { type: 'renameProfile'; id: string; name: string }
+  /** `null` removes the image. */
+  | { type: 'setProfileImage'; id: string; image: string | null }
+  /** Removes it from every concept that has it, then deletes it. */
+  | { type: 'deleteProfile'; id: string }
+  /** Exactly one specialization for a concept (or the concept an object or connection shows),
+   *  or none with `null`. Refused for a specialization of another concept type. */
+  | { type: 'setConceptProfile'; concept: string; profile: string | null }
+  /** Archi's label expression of objects and connections; `null` removes it. */
+  | { type: 'setLabelExpression'; ids: string[]; expression: string | null }
+  | { type: 'repair'; repair: Repair };
+
+/** The «specialization» label: the name, then the specialization in guillemets when it has one. */
+export const SPECIALIZATION_LABEL = '${name}${if:${specialization}: «${specialization}»}';
 
 /** What a command, undo or redo touched. */
 export interface Delta {
@@ -557,6 +612,8 @@ export interface Delta {
   views: string[];
   /** The model tree changed. */
   tree: boolean;
+  /** Specializations were added, changed or removed (`Session.profiles()` is asked again). */
+  profiles: boolean;
   /** The view the change was made in: undo and redo bring it forward. */
   focus?: string;
 }
@@ -576,6 +633,8 @@ export interface Created {
   concepts: string[];
   /** Views (from Duplicate). */
   views: string[];
+  /** Specializations. */
+  profiles: string[];
 }
 
 /** Archi's CopySnapshot of diagram objects (`copySnapshot`), for a `paste` command: copies of

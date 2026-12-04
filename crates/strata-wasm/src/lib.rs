@@ -72,16 +72,53 @@ impl Session {
         self.editor.model()
     }
 
-    /// Whether the file is Archi's archive format (a ZIP with `model.xml` and images): saved
-    /// the same way, or as plain XML once no view shows an image, as Archi does.
+    /// Whether the file was opened as Archi's archive format (a ZIP with `model.xml` and
+    /// images). It is saved as one again, even with no image left.
     #[wasm_bindgen(js_name = isArchive)]
     pub fn is_archive(&self) -> bool {
         self.editor.is_archive()
     }
 
-    /// The archive's images (`ArchiveImage[]`; empty for plain XML).
+    /// Whether `save` writes an archive: the file was one, or the model now refers to an image
+    /// it holds (a plain model that gains its first image becomes an archive, as in Archi).
+    #[wasm_bindgen(js_name = savesAsArchive)]
+    pub fn saves_as_archive(&self) -> bool {
+        self.editor.saves_as_archive()
+    }
+
+    /// The images the model holds (`ArchiveImage[]`): the archive's and those added.
     pub fn images(&self) -> String {
         json(&self.editor.images())
+    }
+
+    /// Adds an image file's bytes (as Archi's "Choose image" does) and returns its path,
+    /// `images/_….png`, to give a specialization (`setProfileImage`). Bytes the model already
+    /// holds give that image's path. Throws when the bytes are not an image Archi shows. No
+    /// byte of the model changes until something refers to it.
+    #[wasm_bindgen(js_name = addImage)]
+    pub fn add_image(&mut self, bytes: Vec<u8>, file_name: &str) -> Result<String, JsError> {
+        let name = (!file_name.is_empty()).then_some(file_name);
+        self.editor.add_image(bytes, name).map_err(error)
+    }
+
+    /// Holds an image read from the `images` folder beside a plain model, under the path the
+    /// model refers to it by (desktop). False when ignored.
+    #[wasm_bindgen(js_name = loadImage)]
+    pub fn load_image(&mut self, path: &str, bytes: Vec<u8>) -> bool {
+        self.editor.load_image(path, bytes)
+    }
+
+    /// The images the model refers to (`string[]`), for reading them from an `images` folder.
+    #[wasm_bindgen(js_name = imagePaths)]
+    pub fn image_paths(&self) -> String {
+        json(&self.model().image_paths())
+    }
+
+    /// For a model beside a `.git` folder: the plain XML (as `save` would write it without
+    /// images); write the images (`imagePaths`, bytes from `image`) under `images/` beside it.
+    #[wasm_bindgen(js_name = savePlain)]
+    pub fn save_plain(&self) -> Vec<u8> {
+        self.editor.save_with_images_folder().0
     }
 
     /// An image the model refers to (an archive entry, as `ViewNode.image` and
@@ -96,6 +133,12 @@ impl Session {
     /// The model's specializations (`ProfileData[]`), in file order.
     pub fn profiles(&self) -> String {
         json(&self.model().profile_list())
+    }
+
+    /// The concepts that have a specialization (`ItemRef[]`); `null` for another id.
+    #[wasm_bindgen(js_name = profileUses)]
+    pub fn profile_uses(&self, id: &str) -> String {
+        json(&self.model().profile_uses(id))
     }
 
     /// The model's name, version and counts (`ModelSummary`).
@@ -142,7 +185,7 @@ impl Session {
     }
 
     /// The validator's report (`Report`): invalid relationships, broken references and
-    /// connections, misplaced concepts, empty views. Kept between edits that cannot change it
+    /// connections, misplaced concepts, empty views, specialization problems with their fixes. Kept between edits that cannot change it
     /// (an outcome's `revalidate` says whether one may have).
     pub fn problems(&mut self) -> String {
         json(self.editor.problems())

@@ -6,8 +6,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import type { AppCommands, Subject } from './actions';
 import { AppearanceSection } from './Appearance';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
+import { InlineEdit } from './InlineEdit';
 import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PaperIcon, PlusIcon, RevealIcon } from './icons';
-import type { ConceptData, ElementTypeName, ItemRef, Property, RelationshipTypeName, ViewConnection, ViewData, ViewNode } from './model';
+import { SPECIALIZATION_LABEL, type ConceptData, type ElementTypeName, type ItemRef, type Property, type RelationshipTypeName, type ViewConnection, type ViewData, type ViewNode } from './model';
 import { itemLabel, ItemIcon, SpecializationImage, useProfiles } from './ModelTree';
 import { RelationshipGlyph } from './RelationshipGlyph';
 import { FigurePreview } from './shapes';
@@ -329,7 +330,7 @@ function ConceptPanel({ c, app, onFocus, view, node, conn, focusName }: { c: Con
         )}
         <IdRow id={c.id} app={app} />
       </Header>
-      <SpecializationRow ids={c.specializations} />
+      <SpecializationRow concept={c} app={app} parts={[...(node ? [node] : []), ...(conn ? [conn] : [])]} />
       {node && <FigureSection nodes={[node]} />}
       {c.kind === 'relationship' && (
         <section className="insp-section">
@@ -388,24 +389,79 @@ function ConceptPanel({ c, app, onFocus, view, node, conn, focusName }: { c: Con
   );
 }
 
-/** A concept's specialization, with its image: shown, not chosen here yet. Archi uses the
- *  first; any others the file lists follow it. */
-function SpecializationRow({ ids }: { ids: string[] }) {
+const NEW = '\u0000new';
+
+/** A concept's specialization, chosen from its type's (Archi's Specialization combo): None, one
+ *  of them, or a new one named here. Archi uses the first; any others the file lists are shown
+ *  after it and stay until another is chosen. `parts`: the diagram objects or connections
+ *  showing it here, which can show it in their label. */
+function SpecializationRow({ concept: c, app, parts }: { concept: ConceptData; app: AppCommands; parts: (ViewNode | ViewConnection)[] }) {
+  const { run } = useWorkspace();
   const profiles = useProfiles();
-  const list = ids.flatMap((id) => profiles.get(id) ?? []);
+  const [naming, setNaming] = useState(false);
+  const list = c.specializations.flatMap((id) => profiles.get(id) ?? []);
+  const ofType = [...profiles.values()].filter((p) => p.conceptType === c.type);
+  const current = list[0];
+  const choose = (value: string) => {
+    if (value === NEW) return setNaming(true);
+    run({ type: 'setConceptProfile', concept: c.id, profile: value || null });
+  };
   return (
     <section className="insp-section">
       <div className="insp-specialization">
         <span className="insp-label">Specialization</span>
-        {list.length === 0
-          ? <span className="muted">None</span>
-          : (
-            <span className="insp-spec">
-              {list.map((p) => <span key={p.id} className="insp-spec-item">{p.image && <SpecializationImage path={p.image} />}{p.name}</span>)}
+        <span className="insp-spec">
+          {naming ? (
+            <InlineEdit
+              className="insp-spec-new"
+              value=""
+              label="New specialization name"
+              onCommit={(name) => {
+                setNaming(false);
+                if (name.trim()) run({ type: 'createProfile', name, conceptType: c.type, assign: c.id });
+              }}
+              onCancel={() => setNaming(false)}
+            />
+          ) : (
+            <span className="insp-spec-choice">
+              {current?.image && <SpecializationImage path={current.image} />}
+              <select className="insp-select" aria-label="Specialization" value={current?.id ?? ''} onChange={(e) => choose(e.target.value)}>
+                <option value="">None</option>
+                {current && !ofType.includes(current) && <option value={current.id}>{current.name} (another type’s)</option>}
+                {ofType.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <option value={NEW}>New specialization…</option>
+              </select>
+              <button className="link-btn" onClick={() => app.toggleSpecializations(true)} title="Manage the model’s specializations">Manage</button>
             </span>
           )}
+          {list.slice(1).map((p) => (
+            <span key={p.id} className="insp-spec-item muted" title="Archi uses only the first specialization">
+              {p.image && <SpecializationImage path={p.image} />}also {p.name}
+            </span>
+          ))}
+          {parts.length > 0 && <SpecializationLabel parts={parts} />}
+        </span>
       </div>
     </section>
+  );
+}
+
+/** Shows the specialization in the label of the objects or connections: Archi's label
+ *  expression `${name}${if:${specialization}: «${specialization}»}`, set or removed in one click.
+ *  Another expression already set is replaced (after showing what it is). */
+function SpecializationLabel({ parts }: { parts: (ViewNode | ViewConnection)[] }) {
+  const { run } = useWorkspace();
+  const on = parts.every((p) => p.labelExpression === SPECIALIZATION_LABEL);
+  const other = parts.find((p) => p.labelExpression && p.labelExpression !== SPECIALIZATION_LABEL)?.labelExpression;
+  return (
+    <label className="insp-spec-label" title={other ? `Replaces the label expression ${other}` : 'Name «Specialization», as Archi’s label expression'}>
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={() => run({ type: 'setLabelExpression', ids: parts.map((p) => p.id), expression: on ? null : SPECIALIZATION_LABEL })}
+      />
+      Show «specialization» in the label
+    </label>
   );
 }
 
@@ -584,6 +640,9 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
           <p className="insp-note">{nodes.length} object{nodes.length === 1 ? '' : 's'}, {conns.length} connection{conns.length === 1 ? '' : 's'}</p>
         </Header>
         {conns.length === 0 && <FigureSection nodes={nodes} />}
+        {[...nodes, ...conns].every((p) => ('concept' in p && p.concept && p.kind === 'element') || ('relationship' in p && p.relationship)) && (
+          <section className="insp-section"><div className="insp-specialization"><span className="insp-label">Label</span><SpecializationLabel parts={[...nodes, ...conns]} /></div></section>
+        )}
         <AppearanceSection nodes={nodes} connections={conns} />
       </>
     );

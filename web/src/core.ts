@@ -1,7 +1,7 @@
 // The only caller of the wasm core. Call `initCore` once before anything else here.
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
-  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, FindHit, FindQuery, HistoryState, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
+  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, FindHit, FindQuery, HistoryState, ItemRef, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
   ProfileData, Report, RouteUpdate, SearchHit, Snapshot, TreeItem, ViewData,
 } from './model';
 
@@ -27,13 +27,29 @@ export const coreVersion = () => wasm.version();
  *  outcome's delta says what); `rev()` counts those changes, for re-rendering. */
 export interface OpenModel {
   readonly summary: ModelSummary;
-  /** Archi's archive format (a ZIP with `model.xml` and images): saved as one again, or as
-   *  plain XML once no view shows an image, as Archi does. */
+  /** Opened in Archi's archive format (a ZIP with `model.xml` and images): saved as one again,
+   *  even once no image is left (Archi would write plain XML; it reads both). */
   readonly isArchive: boolean;
-  /** The archive's images (empty for plain XML). */
+  /** `save()` writes an archive: it was one, or the model now refers to an image (a plain model
+   *  that gains its first image becomes an archive, as in Archi). */
+  savesAsArchive(): boolean;
+  /** The images the model holds: the archive's, those added and those read from a folder. */
   readonly images: ArchiveImage[];
+  /** Adds an image file's bytes (Archi's "Choose image") and returns the path to refer to it by
+   *  (`images/_….png`); bytes already held give that image's path. Throws an `Error` worded for
+   *  the user when they are not an image. Nothing is saved until something refers to it. */
+  addImage(bytes: Uint8Array, fileName: string): string;
+  /** Images a plain model refers to, to read from the `images` folder beside it (desktop). */
+  imagePaths(): string[];
+  /** Holds an image read from that folder under `path`; false when ignored. */
+  loadImage(path: string, bytes: Uint8Array): boolean;
+  /** For a plain model kept beside a `.git` folder: the plain XML, and the images it refers to,
+   *  for an `images` folder beside it (as Archi saves there). */
+  savePlain(): { xml: Uint8Array; images: { path: string; bytes: Uint8Array }[] };
   /** The model's specializations, in file order (kept until an edit may change them). */
   profiles(): ProfileData[];
+  /** The concepts that have a specialization; null for another id. */
+  profileUses(id: string): ItemRef[] | null;
   /** A blob URL showing an image the model refers to (`ViewNode.image`, `ProfileData.image`),
    *  made once and revoked on `close()`; null when the file does not hold it or it is not an
    *  image a browser shows. */
@@ -127,8 +143,8 @@ export function openModel(bytes: Uint8Array): OpenModel {
     if (d.tree || d.removed.length) {
       folders.clear();
       summary = null;
-      profiles = null;
     }
+    if (d.profiles || d.tree || d.removed.length) profiles = null;
     if (outcome.revalidate && problems) {
       stale = true;
       clearTimeout(timer);
@@ -140,10 +156,37 @@ export function openModel(bytes: Uint8Array): OpenModel {
   };
 
   const isArchive = session.isArchive();
-  const images: ArchiveImage[] = JSON.parse(session.images());
+  let images: ArchiveImage[] | null = null;
+  const imageBytes = (path: string) => {
+    const image = session.image(path);
+    if (!image) return null;
+    const bytes = image.bytes as Uint8Array;
+    image.free();
+    return bytes;
+  };
   return {
     isArchive,
-    images,
+    savesAsArchive: () => session.savesAsArchive(),
+    get images() {
+      return (images ??= JSON.parse(session.images()) as ArchiveImage[]);
+    },
+    addImage: (bytes, fileName) => {
+      const path = session.addImage(bytes, fileName);
+      images = null;
+      return path;
+    },
+    imagePaths: () => JSON.parse(session.imagePaths()),
+    loadImage: (path, bytes) => {
+      images = null;
+      return session.loadImage(path, bytes);
+    },
+    savePlain: () => ({
+      xml: session.savePlain(),
+      images: (JSON.parse(session.imagePaths()) as string[]).flatMap((path) => {
+        const bytes = imageBytes(path);
+        return bytes ? [{ path, bytes }] : [];
+      }),
+    }),
     get summary() {
       return (summary ??= JSON.parse(session.summary()) as ModelSummary);
     },
@@ -157,6 +200,7 @@ export function openModel(bytes: Uint8Array): OpenModel {
       return views.get(id)!;
     },
     profiles: () => (profiles ??= JSON.parse(session.profiles()) as ProfileData[]),
+    profileUses: (id) => JSON.parse(session.profileUses(id)),
     imageUrl: (path) => {
       if (!imageUrls.has(path)) {
         const image = closed ? undefined : session.image(path);
