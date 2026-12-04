@@ -1,0 +1,290 @@
+{
+  "name": "Kubernetes",
+  "description": "Kubernetes objects as specializations: workloads and the cluster are Nodes, Services and Ingresses Technology Interfaces, ConfigMaps, Secrets, charts and manifests Artifacts, namespaces Groupings.",
+  "propertyKey": "kubernetes.kind",
+  "iconSource": {
+    "name": "Kubernetes Icons Set (kubernetes/community, icons/svg, unlabeled)",
+    "version": "1b20e8f66c13f35a59b690958610bdcac51ae93a",
+    "url": "https://github.com/kubernetes/community/tree/master/icons",
+    "licence": "CC-BY-4.0"
+  },
+  "defaults": {
+    "labelExpression": "${name}${if:${specialization}: «${specialization}»}"
+  },
+  "entries": [
+    {
+      "name": "Kubernetes Cluster",
+      "conceptType": "Node",
+      "category": "Cluster",
+      "icon": "kubernetes-cluster.svg"
+    },
+    {
+      "name": "Kubernetes Node Pool",
+      "conceptType": "Node",
+      "category": "Cluster",
+      "icon": "kubernetes-node-pool.svg"
+    },
+    {
+      "name": "Kubernetes Node",
+      "conceptType": "Node",
+      "category": "Cluster",
+      "icon": "kubernetes-node.png",
+      "vendorIcon": "node",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "Node"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pod",
+      "conceptType": "Node",
+      "category": "Workloads",
+      "icon": "pod.png",
+      "vendorIcon": "pod",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "Pod"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Deployment",
+      "conceptType": "Node",
+      "category": "Workloads",
+      "icon": "deployment.png",
+      "vendorIcon": "deploy",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "Deployment"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReplicaSet",
+      "conceptType": "Node",
+      "category": "Workloads",
+      "icon": "replicaset.png",
+      "vendorIcon": "rs",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "ReplicaSet"
+          }
+        ]
+      }
+    },
+    {
+      "name": "StatefulSet",
+      "conceptType": "Node",
+      "category": "Workloads",
+      "icon": "statefulset.png",
+      "vendorIcon": "sts",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "StatefulSet"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DaemonSet",
+      "conceptType": "Node",
+      "category": "Workloads",
+      "icon": "daemonset.png",
+      "vendorIcon": "ds",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "DaemonSet"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Job",
+      "conceptType": "Node",
+      "category": "Workloads",
+      "icon": "job.png",
+      "vendorIcon": "job",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "Job"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CronJob",
+      "conceptType": "Node",
+      "category": "Workloads",
+      "icon": "cronjob.png",
+      "vendorIcon": "cronjob",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "CronJob"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Kubernetes Version",
+      "conceptType": "SystemSoftware",
+      "category": "Software",
+      "icon": "kubernetes-version.svg"
+    },
+    {
+      "name": "Ingress Controller",
+      "conceptType": "SystemSoftware",
+      "category": "Software",
+      "icon": "ingress-controller.svg"
+    },
+    {
+      "name": "Operator",
+      "conceptType": "SystemSoftware",
+      "category": "Software",
+      "icon": "operator.svg"
+    },
+    {
+      "name": "Kubernetes Cluster Network",
+      "conceptType": "CommunicationNetwork",
+      "category": "Networking",
+      "icon": "kubernetes-cluster-network.svg"
+    },
+    {
+      "name": "Kubernetes Service",
+      "conceptType": "TechnologyInterface",
+      "category": "Networking",
+      "icon": "kubernetes-service.png",
+      "vendorIcon": "svc",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "Service"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ingress",
+      "conceptType": "TechnologyInterface",
+      "category": "Networking",
+      "icon": "ingress.png",
+      "vendorIcon": "ing",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "Ingress"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigMap",
+      "conceptType": "Artifact",
+      "category": "Config",
+      "icon": "configmap.png",
+      "vendorIcon": "cm",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "ConfigMap"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Secret",
+      "conceptType": "Artifact",
+      "category": "Config",
+      "icon": "secret.png",
+      "vendorIcon": "secret",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "Secret"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Helm Chart",
+      "conceptType": "Artifact",
+      "category": "Config",
+      "icon": "helm-chart.svg"
+    },
+    {
+      "name": "Kubernetes Manifest",
+      "conceptType": "Artifact",
+      "category": "Config",
+      "icon": "kubernetes-manifest.svg"
+    },
+    {
+      "name": "Persistent Volume",
+      "conceptType": "Node",
+      "category": "Storage",
+      "icon": "persistent-volume.png",
+      "vendorIcon": "pv",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "PersistentVolume"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Persistent Volume Claim",
+      "conceptType": "Artifact",
+      "category": "Storage",
+      "icon": "persistent-volume-claim.png",
+      "vendorIcon": "pvc",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "PersistentVolumeClaim"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Namespace",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "namespace.png",
+      "vendorIcon": "ns",
+      "defaults": {
+        "properties": [
+          {
+            "key": "kubernetes.kind",
+            "value": "Namespace"
+          }
+        ],
+        "fillColor": "#e9effc"
+      }
+    }
+  ]
+}

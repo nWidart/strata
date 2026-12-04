@@ -166,24 +166,28 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                         element_type: s("Capability"),
                         name: Some(s("Claims handling")),
                         place: None,
+                        preset: None,
                     },
                     Command::CreateElement {
                         profile: None,
                         element_type: s("BusinessActor"),
                         name: None,
                         place: Some(place(24, 600)),
+                        preset: None,
                     },
                     Command::CreateElement {
                         profile: None,
                         element_type: s("Grouping"),
                         name: None,
                         place: Some(place(240, 600)),
+                        preset: None,
                     },
                     Command::CreateElement {
                         profile: None,
                         element_type: s("Junction"),
                         name: None,
                         place: Some(place(700, 600)),
+                        preset: None,
                     },
                     Command::Connect {
                         profile: None,
@@ -209,6 +213,7 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                             y: 360,
                             width: None,
                             height: None,
+                            preset: None,
                         }),
                         relationship_type: s("AssociationRelationship"),
                         name: None,
@@ -692,6 +697,7 @@ fn specialization_edits() -> Editor {
                 height: None,
             }),
             profile: Some(core.clone()),
+            preset: None,
         },
     );
     run(
@@ -721,6 +727,75 @@ fn specialization_edits() -> Editor {
     .profiles[0]
         .clone();
     run(&mut e, Command::DeleteProfile { id: gone });
+    e
+}
+
+/// Archisurance with pack kinds: Azure's "Function App" created on first use with its
+/// defaults (property, fill, label), and AWS's and Kubernetes' kinds imported.
+fn pack_edits() -> Editor {
+    let azure = include_bytes!("../../../presets/packs/azure.archimate");
+    let pack = Editor::load(azure.to_vec()).unwrap();
+    let function = pack
+        .model()
+        .profile_list()
+        .into_iter()
+        .find(|p| p.name == "Function App")
+        .unwrap();
+    let mut e = Editor::load(ARCHISURANCE.to_vec()).unwrap();
+    let image = e
+        .add_image(pack.image(&function.image.unwrap()).unwrap(), None)
+        .unwrap();
+    let preset = strata_core::commands::Preset {
+        profile: s("Function App"),
+        image: Some(image),
+        properties: vec![strata_core::commands::PropertyDefault {
+            key: s("azure.resourceType"),
+            value: s("Microsoft.Web/sites"),
+        }],
+        fill_color: Some(s("#e8f1fb")),
+        label_expression: Some(s(strata_core::view::SPECIALIZATION_LABEL)),
+    };
+    e.execute(
+        &Command::CreateElement {
+            element_type: s("Node"),
+            name: None,
+            place: Some(Place {
+                view: s("4056"),
+                parent: None,
+                x: 700,
+                y: 600,
+                width: None,
+                height: None,
+            }),
+            profile: None,
+            preset: Some(preset),
+        },
+        0.0,
+    )
+    .unwrap();
+    for (bytes, picks) in [
+        (
+            &include_bytes!("../../../presets/packs/aws.archimate")[..],
+            vec![("Lambda Function", "Node"), ("AWS Region", "Grouping")],
+        ),
+        (
+            &include_bytes!("../../../presets/packs/kubernetes.archimate")[..],
+            vec![
+                ("Pod", "Node"),
+                ("Kubernetes Service", "TechnologyInterface"),
+            ],
+        ),
+    ] {
+        let picks: Vec<_> = picks
+            .into_iter()
+            .map(|(name, ty)| strata_core::commands::NewProfile {
+                name: s(name),
+                concept_type: s(ty),
+                image: None,
+            })
+            .collect();
+        e.import_profiles(bytes.to_vec(), &picks).unwrap();
+    }
     e
 }
 
@@ -754,6 +829,10 @@ fn specialization_edits_apply() {
     assert!(e.saves_as_archive());
     assert_eq!(e.model().stats().dangling, 0);
     assert!(repaired_problems().problems().problems.is_empty());
+    let mut packs = pack_edits();
+    assert!(packs.saves_as_archive());
+    assert_eq!(packs.model().profile_list().len(), 5);
+    assert_eq!(packs.problems().errors, 0);
 }
 
 /// Archi opens Archisurance edited by the specialization commands, and the repaired problems
@@ -772,6 +851,7 @@ fn archi_resaves_specialization_edits_unchanged() {
     for (name, e) in [
         ("specialization edits", specialization_edits()),
         ("repaired problems", repaired_problems()),
+        ("pack kinds", pack_edits()),
     ] {
         let ours = e.save();
         let input = dir.join(format!("{name}-strata.archimate"));
@@ -809,6 +889,57 @@ fn archi_resaves_specialization_edits_unchanged() {
             failures.push(format!("{name}: Archi's images differ"));
         } else {
             eprintln!("{name}: Archi re-saves the model and its images byte for byte");
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Every built pack (`presets/packs/*.archimate`): Archi opens it and saves the same
+/// `model.xml` and images (the ZIP entries' dates differ).
+#[test]
+fn archi_resaves_every_pack_unchanged() {
+    if std::env::var_os("STRATA_REQUIRE_ORACLE").is_none() {
+        eprintln!("skipped: set STRATA_REQUIRE_ORACLE=1 to run Archi (it may show dialogs)");
+        return;
+    }
+    let archi =
+        archi().expect("STRATA_REQUIRE_ORACLE is set but Archi was not found (set STRATA_ARCHI)");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("oracle-packs");
+    std::fs::create_dir_all(&dir).unwrap();
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../presets/packs");
+    let mut failures = Vec::new();
+    for pack in ["azure", "aws", "google-cloud", "kubernetes", "generic"] {
+        let ours = std::fs::read(packs.join(format!("{pack}.archimate"))).unwrap();
+        let input = dir.join(format!("{pack}.archimate"));
+        let output = dir.join(format!("{pack}-archi.archimate"));
+        std::fs::write(&input, &ours).unwrap();
+        let theirs = match archi_round_trip(&archi, &input, &output) {
+            Ok(theirs) => theirs,
+            Err(log) => {
+                failures.push(format!("{pack}: Archi did not load and save it:\n{log}"));
+                continue;
+            }
+        };
+        let contents = |bytes: &[u8]| {
+            let e = Editor::load(bytes.to_vec()).unwrap();
+            let mut images: Vec<_> = e
+                .images()
+                .into_iter()
+                .map(|i| (e.image(&i.path).unwrap(), i.path))
+                .collect();
+            images.sort_by(|a, b| a.1.cmp(&b.1));
+            (e.is_archive(), e.model().save(), images)
+        };
+        let (ours, theirs) = (contents(&ours), contents(&theirs));
+        if ours.1 != theirs.1 {
+            failures.push(format!(
+                "{pack}: Archi's model differs:\n{}",
+                diff(&ours.1, &theirs.1)
+            ));
+        } else if ours != theirs {
+            failures.push(format!("{pack}: Archi's images differ"));
+        } else {
+            eprintln!("{pack}: Archi re-saves the pack and its images byte for byte");
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));

@@ -45,11 +45,13 @@ test('the dock creates the types used last, every type from its popover, and nam
   expect((await state(page)).selection).toEqual([created.id]);
   const text = await fileText(page);
   expect(text).toMatch(/<folder name="Business" id="f-business" type="business">[\s\S]*<element xsi:type="archimate:BusinessActor" name="Broker" id="id-[0-9a-f]{32}"\/>\n {2}<\/folder>/);
-  // Every type, grouped by layer.
+  // Every type, grouped by layer, then the packs' kinds under each pack.
   await dock.getByRole('button', { name: 'All element types' }).click();
   const menu = page.getByRole('menu', { name: 'All element types' });
-  await expect(menu.getByRole('menuitem')).toHaveCount(61);
-  await expect(menu.locator('.dock-layer-head')).toHaveText(['Strategy', 'Business', 'Application', 'Technology', 'Physical', 'Motivation', 'Implementation & Migration', 'Other']);
+  const layers = menu.locator('.dock-layer:not([data-pack])');
+  await expect(layers.getByRole('menuitem')).toHaveCount(61);
+  await expect(layers.locator('.dock-layer-head')).toHaveText(['Strategy', 'Business', 'Application', 'Technology', 'Physical', 'Motivation', 'Implementation & Migration', 'Other']);
+  await expect(menu.locator('.dock-layer[data-pack] .dock-layer-head')).toHaveText(['Azure', 'AWS', 'Google Cloud', 'Kubernetes', 'Generic']);
   await menu.getByRole('menuitem', { name: 'Work Package' }).click();
   await expect(rename).toHaveValue('Work Package');
   await rename.press('Escape');

@@ -51,6 +51,32 @@ impl Image {
     }
 }
 
+/// Any ZIP file, read for its files: a vendor's icon set the user downloaded.
+#[wasm_bindgen]
+pub struct Zip {
+    zip: strata_core::archive::Zip,
+}
+
+#[wasm_bindgen]
+impl Zip {
+    /// Throws when the bytes are not a ZIP file strata reads.
+    pub fn read(bytes: Vec<u8>) -> Result<Zip, JsError> {
+        Ok(Zip {
+            zip: strata_core::archive::Zip::read(bytes).map_err(error)?,
+        })
+    }
+
+    /// Its files' names (`string[]`), in file order.
+    pub fn names(&self) -> String {
+        json(&self.zip.names())
+    }
+
+    /// A file's bytes; `undefined` when there is none or it does not inflate.
+    pub fn file(&self, name: &str) -> Option<Vec<u8>> {
+        self.zip.file(name)
+    }
+}
+
 fn error(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
 }
@@ -99,6 +125,19 @@ impl Session {
     pub fn add_image(&mut self, bytes: Vec<u8>, file_name: &str) -> Result<String, JsError> {
         let name = (!file_name.is_empty()).then_some(file_name);
         self.editor.add_image(bytes, name).map_err(error)
+    }
+
+    /// Imports specializations (`picks`, a JSON `ProfilePick[]`: name, concept type and,
+    /// optionally, an image this session holds to use instead) from another model's bytes, a
+    /// pack or any model, merged by name and type in one undo step (`ImportResult`). Throws
+    /// when the source is not a model or lacks a pick.
+    #[wasm_bindgen(js_name = importProfiles)]
+    pub fn import_profiles(&mut self, source: Vec<u8>, picks: &str) -> Result<String, JsError> {
+        let picks: Vec<strata_core::commands::NewProfile> =
+            serde_json::from_str(picks).map_err(error)?;
+        Ok(json(
+            &self.editor.import_profiles(source, &picks).map_err(error)?,
+        ))
     }
 
     /// Holds an image read from the `images` folder beside a plain model, under the path the

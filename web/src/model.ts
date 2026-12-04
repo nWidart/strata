@@ -513,12 +513,43 @@ export interface NewEnd {
   name?: string;
   /** The new element's specialization (`ProfileData.id`). */
   profile?: string;
+  /** Or a pack's kind. */
+  preset?: Preset;
   parent?: string | null;
   x: number;
   y: number;
 }
 
 export type ConnectionEnd = 'source' | 'target';
+
+/** A pack's kind for a new element (`Preset` in crates/strata-core/src/commands/create.rs): the
+ *  specialization named `profile` of the element's type, the model's (ignoring case) or, on first
+ *  use, a new one with `image` (a path the session holds); and defaults written onto the element
+ *  as plain data: properties on the element, fill colour and label expression on its object. */
+export interface Preset {
+  profile: string;
+  image?: string;
+  properties?: { key: string; value: string }[];
+  /** `#rrggbb`. */
+  fillColor?: string;
+  labelExpression?: string;
+}
+
+/** A specialization to import, by name and concept type; `image`, a path the session holds,
+ *  replaces the source's image (an icon the user brought). */
+export interface ProfilePick {
+  name: string;
+  conceptType: string;
+  image?: string;
+}
+
+/** What `importProfiles` did: the command's outcome (null when nothing was new), the names added
+ *  and those skipped as already present. */
+export interface ImportResult {
+  outcome: Outcome | null;
+  added: string[];
+  skipped: string[];
+}
 
 /** The alignment tools (Archi's View › Position): align with the primary selection's edge or
  *  centre, match its size, or the figure's default size. */
@@ -572,8 +603,10 @@ export type Command =
   /** The tree's Duplicate: copies of elements and views, named "… (copy)". */
   | { type: 'duplicate'; ids: string[] }
   | { type: 'deleteFromModel'; ids: string[] }
-  /** In its default folder; shown in a view when `place` is given. */
-  | { type: 'createElement'; elementType: ElementTypeName; name?: string; place?: Place; profile?: string }
+  /** In its default folder; shown in a view when `place` is given. Named after its
+   *  specialization (as Archi names it), else its type, unless `name` is given. `preset`: a
+   *  pack's kind (its specialization, added on first use, and defaults), not with `profile`. */
+  | { type: 'createElement'; elementType: ElementTypeName; name?: string; place?: Place; profile?: string; preset?: Preset }
   /** An element as a new object (with connections for its relationships to what the view shows,
    *  unless `connections` is false), a relationship as a connection, a view as a reference. */
   | { type: 'addToView'; concept: string; place: Place; connections?: boolean }
@@ -587,6 +620,9 @@ export type Command =
    *  `assign`: a concept (or the object showing it) to give it to, in the same step. Refused
    *  when the name and type are taken (ignoring case). */
   | { type: 'createProfile'; name?: string; conceptType: string; image?: string; assign?: string }
+  /** Specializations merged by name and type: new ones appended, those present kept. Run by
+   *  `OpenModel.importProfiles`, which copies the images first. */
+  | { type: 'importProfiles'; profiles: ProfilePick[] }
   | { type: 'renameProfile'; id: string; name: string }
   /** `null` removes the image. */
   | { type: 'setProfileImage'; id: string; image: string | null }

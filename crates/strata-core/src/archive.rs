@@ -257,87 +257,7 @@ fn put_u16(b: &mut [u8], at: usize, v: u16) {
 impl Archive {
     /// Reads an archive: the container and `model.xml`'s bytes (inflated and checked).
     pub fn read(bytes: Vec<u8>) -> Result<(Archive, Vec<u8>), ArchiveError> {
-        let b = &bytes;
-        // The end of central directory record: 22 bytes and a comment of up to 64 KiB.
-        let lowest = b.len().saturating_sub(22 + 0xffff);
-        let end = (lowest..=b.len().saturating_sub(22))
-            .rev()
-            .find(|&i| u32_at(b, i).ok() == Some(END))
-            .ok_or_else(|| corrupt("it has no central directory"))?;
-        let count = u16_at(b, end + 10)? as usize;
-        let cd_size = u32_at(b, end + 12)? as usize;
-        let cd_offset = u32_at(b, end + 16)? as usize;
-        let comment_len = u16_at(b, end + 20)? as usize;
-        if count == 0xffff || cd_offset == 0xffff_ffff || cd_size == 0xffff_ffff {
-            return Err(ArchiveError::Unsupported("ZIP64".into()));
-        }
-        if cd_offset + cd_size > end || end + 22 + comment_len > b.len() {
-            return Err(corrupt("its central directory is out of place"));
-        }
-        let mut entries = Vec::with_capacity(count);
-        let mut at = cd_offset;
-        for _ in 0..count {
-            if u32_at(b, at)? != CENTRAL {
-                return Err(corrupt("a central directory record is missing"));
-            }
-            let flags = u16_at(b, at + 8)?;
-            let method = u16_at(b, at + 10)?;
-            let crc = u32_at(b, at + 16)?;
-            let compressed = u32_at(b, at + 20)? as usize;
-            let size = u32_at(b, at + 24)? as usize;
-            let name_len = u16_at(b, at + 28)? as usize;
-            let extra_len = u16_at(b, at + 30)? as usize;
-            let comment_len = u16_at(b, at + 32)? as usize;
-            let local = u32_at(b, at + 42)? as usize;
-            let name = b
-                .get(at + 46..at + 46 + name_len)
-                .ok_or_else(|| corrupt("it ends early"))?;
-            // Java writes names in UTF-8 (flag bit 11); others are read the same way.
-            let name = String::from_utf8_lossy(name).into_owned();
-            if flags & 1 != 0 {
-                return Err(ArchiveError::Unsupported("encryption".into()));
-            }
-            if method != STORED && method != DEFLATED {
-                return Err(ArchiveError::Unsupported(format!(
-                    "compression method {method}"
-                )));
-            }
-            if compressed == 0xffff_ffff || size == 0xffff_ffff || local == 0xffff_ffff {
-                return Err(ArchiveError::Unsupported("ZIP64".into()));
-            }
-            let central_len = 46 + name_len + extra_len + comment_len;
-            if u32_at(b, local)? != LOCAL {
-                return Err(corrupt(&format!("the entry {name} is missing")));
-            }
-            let data =
-                local + 30 + u16_at(b, local + 26)? as usize + u16_at(b, local + 28)? as usize;
-            let mut end_of_entry = data + compressed;
-            if flags & HAS_DESCRIPTOR != 0 {
-                // A data descriptor, with or without its optional signature.
-                end_of_entry += if u32_at(b, end_of_entry).ok() == Some(DESCRIPTOR) {
-                    16
-                } else {
-                    12
-                };
-            }
-            if end_of_entry > cd_offset {
-                return Err(corrupt(&format!("the entry {name} runs past its end")));
-            }
-            entries.push(Entry {
-                name,
-                method,
-                flags,
-                crc,
-                compressed,
-                size,
-                local,
-                len: end_of_entry - local,
-                data,
-                central: at,
-                central_len,
-            });
-            at += central_len;
-        }
+        let (entries, comment) = read_directory(&bytes)?;
         let model = entries
             .iter()
             .position(|e| e.name == MODEL_ENTRY)
@@ -345,7 +265,7 @@ impl Archive {
         let archive = Archive {
             entries,
             model,
-            comment: (end + 22, comment_len),
+            comment,
             bytes,
         };
         let xml = archive.inflate(&archive.entries[model])?;
@@ -353,18 +273,138 @@ impl Archive {
     }
 
     fn inflate(&self, e: &Entry) -> Result<Vec<u8>, ArchiveError> {
-        let raw = &self.bytes[e.data..e.data + e.compressed];
-        let out = match e.method {
-            STORED => raw.to_vec(),
-            _ => miniz_oxide::inflate::decompress_to_vec_with_limit(raw, e.size)
-                .map_err(|_| corrupt(&format!("{} does not inflate", e.name)))?,
-        };
-        if out.len() != e.size || crc32(&out) != e.crc {
-            return Err(corrupt(&format!("{} fails its checksum", e.name)));
+        inflate(&self.bytes, e)
+    }
+}
+
+/// A ZIP file's entries, from its central directory, and where the end record's comment is.
+fn read_directory(b: &[u8]) -> Result<(Vec<Entry>, (usize, usize)), ArchiveError> {
+    // The end of central directory record: 22 bytes and a comment of up to 64 KiB.
+    let lowest = b.len().saturating_sub(22 + 0xffff);
+    let end = (lowest..=b.len().saturating_sub(22))
+        .rev()
+        .find(|&i| u32_at(b, i).ok() == Some(END))
+        .ok_or_else(|| corrupt("it has no central directory"))?;
+    let count = u16_at(b, end + 10)? as usize;
+    let cd_size = u32_at(b, end + 12)? as usize;
+    let cd_offset = u32_at(b, end + 16)? as usize;
+    let comment_len = u16_at(b, end + 20)? as usize;
+    if count == 0xffff || cd_offset == 0xffff_ffff || cd_size == 0xffff_ffff {
+        return Err(ArchiveError::Unsupported("ZIP64".into()));
+    }
+    if cd_offset + cd_size > end || end + 22 + comment_len > b.len() {
+        return Err(corrupt("its central directory is out of place"));
+    }
+    let mut entries = Vec::with_capacity(count);
+    let mut at = cd_offset;
+    for _ in 0..count {
+        if u32_at(b, at)? != CENTRAL {
+            return Err(corrupt("a central directory record is missing"));
         }
-        Ok(out)
+        let flags = u16_at(b, at + 8)?;
+        let method = u16_at(b, at + 10)?;
+        let crc = u32_at(b, at + 16)?;
+        let compressed = u32_at(b, at + 20)? as usize;
+        let size = u32_at(b, at + 24)? as usize;
+        let name_len = u16_at(b, at + 28)? as usize;
+        let extra_len = u16_at(b, at + 30)? as usize;
+        let comment_len = u16_at(b, at + 32)? as usize;
+        let local = u32_at(b, at + 42)? as usize;
+        let name = b
+            .get(at + 46..at + 46 + name_len)
+            .ok_or_else(|| corrupt("it ends early"))?;
+        // Java writes names in UTF-8 (flag bit 11); others are read the same way.
+        let name = String::from_utf8_lossy(name).into_owned();
+        if flags & 1 != 0 {
+            return Err(ArchiveError::Unsupported("encryption".into()));
+        }
+        if method != STORED && method != DEFLATED {
+            return Err(ArchiveError::Unsupported(format!(
+                "compression method {method}"
+            )));
+        }
+        if compressed == 0xffff_ffff || size == 0xffff_ffff || local == 0xffff_ffff {
+            return Err(ArchiveError::Unsupported("ZIP64".into()));
+        }
+        let central_len = 46 + name_len + extra_len + comment_len;
+        if u32_at(b, local)? != LOCAL {
+            return Err(corrupt(&format!("the entry {name} is missing")));
+        }
+        let data = local + 30 + u16_at(b, local + 26)? as usize + u16_at(b, local + 28)? as usize;
+        let mut end_of_entry = data + compressed;
+        if flags & HAS_DESCRIPTOR != 0 {
+            // A data descriptor, with or without its optional signature.
+            end_of_entry += if u32_at(b, end_of_entry).ok() == Some(DESCRIPTOR) {
+                16
+            } else {
+                12
+            };
+        }
+        if end_of_entry > cd_offset {
+            return Err(corrupt(&format!("the entry {name} runs past its end")));
+        }
+        entries.push(Entry {
+            name,
+            method,
+            flags,
+            crc,
+            compressed,
+            size,
+            local,
+            len: end_of_entry - local,
+            data,
+            central: at,
+            central_len,
+        });
+        at += central_len;
+    }
+    Ok((entries, (end + 22, comment_len)))
+}
+
+/// An entry's bytes, inflated and checked.
+fn inflate(bytes: &[u8], e: &Entry) -> Result<Vec<u8>, ArchiveError> {
+    let raw = &bytes[e.data..e.data + e.compressed];
+    let out = match e.method {
+        STORED => raw.to_vec(),
+        _ => miniz_oxide::inflate::decompress_to_vec_with_limit(raw, e.size)
+            .map_err(|_| corrupt(&format!("{} does not inflate", e.name)))?,
+    };
+    if out.len() != e.size || crc32(&out) != e.crc {
+        return Err(corrupt(&format!("{} fails its checksum", e.name)));
+    }
+    Ok(out)
+}
+
+/// Any ZIP file, read for its files (a vendor's icon set the user downloaded).
+#[derive(Debug, Clone)]
+pub struct Zip {
+    bytes: Vec<u8>,
+    entries: Vec<Entry>,
+}
+
+impl Zip {
+    pub fn read(bytes: Vec<u8>) -> Result<Zip, ArchiveError> {
+        let (entries, _) = read_directory(&bytes)?;
+        Ok(Zip { bytes, entries })
     }
 
+    /// The names of its files (not folders), in file order.
+    pub fn names(&self) -> Vec<String> {
+        self.entries
+            .iter()
+            .filter(|e| !e.name.ends_with('/'))
+            .map(|e| e.name.clone())
+            .collect()
+    }
+
+    /// A file's bytes; `None` when there is no such file or it does not inflate.
+    pub fn file(&self, name: &str) -> Option<Vec<u8>> {
+        let e = self.entries.iter().find(|e| e.name == name)?;
+        inflate(&self.bytes, e).ok()
+    }
+}
+
+impl Archive {
     /// The images in the archive (entries under `images/`), in file order.
     pub fn images(&self) -> Vec<ArchiveImage> {
         self.entries

@@ -1,4 +1,5 @@
-// About strata: the version, what it reads and writes, the licence and the trademark notice.
+// About strata: the version, what it reads and writes, the licence, the trademark notice and the
+// third-party notices (the packs' icons; THIRD-PARTY-NOTICES.md).
 import { useEffect, useRef } from 'react';
 import { coreVersion } from './core';
 import { LogoMark } from './icons';
@@ -29,6 +30,18 @@ export function About({ desktop, onClose }: { desktop: boolean; onClose(): void 
           ArchiMate is a registered trademark of The Open Group. strata is compatible with ArchiMate 3.2 and Archi
           files, and is not certified by The Open Group.
         </p>
+        <details className="about-notices">
+          <summary>Third-party notices</summary>
+          <p>The specialization packs’ icons are not covered by strata’s MIT licence (see presets/packs/README.md).</p>
+          <p>Microsoft Azure icons © Microsoft Corporation. Azure is a trademark of the Microsoft group of companies. Used
+            under Microsoft’s terms for architecture diagrams.</p>
+          <p>Amazon Web Services, AWS and the related icons are trademarks of Amazon.com, Inc. or its affiliates. Used under
+            AWS’s terms for architecture diagrams.</p>
+          <p>Kubernetes icons from the Kubernetes Icons Set by The Kubernetes Authors
+            (github.com/kubernetes/community/tree/master/icons), licensed under CC BY 4.0
+            (creativecommons.org/licenses/by/4.0). Resized and converted to PNG. Kubernetes is a registered trademark of
+            The Linux Foundation.</p>
+        </details>
       </div>
       <div className="confirm-actions">
         <button className="btn primary" onClick={onClose} autoFocus>Done</button>

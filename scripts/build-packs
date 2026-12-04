@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Builds presets/packs/<pack>.archimate from presets/packs/<pack>/manifest.json and its icons
+# (presets/packs/README.md). The builder is the test in crates/strata-core/tests/packs.rs, which
+# also fails when a built pack is stale. Vendor icons are drawn first by scripts/vendor-icons.ts.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+STRATA_UPDATE_PACKS=1 cargo test -p strata-core --test packs built_packs_are_up_to_date
+cargo test -p strata-core --test packs

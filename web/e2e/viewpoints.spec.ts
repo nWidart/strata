@@ -38,12 +38,15 @@ test('choosing a viewpoint writes it, ghosts what it does not allow and filters 
   await expect(page.locator('.canvas-surface .react-flow__edge:not(.ghost)')).toHaveCount(0);
   await expect(page.locator('.insp-kicker').first()).toContainText('Motivation viewpoint');
 
-  // The dock offers motivation elements, Grouping and Junction.
+  // The dock offers motivation elements, Grouping and Junction, and the packs' Groupings.
   const dock = page.getByRole('toolbar', { name: 'Create' });
   await dock.getByRole('button', { name: 'All element types' }).click();
   const menu = page.getByRole('menu', { name: 'All element types' });
-  await expect(menu.locator('.dock-layer-head')).toHaveText(['Motivation', 'Other']);
-  await expect(menu.getByRole('menuitem')).toHaveCount(12);
+  const layers = menu.locator('.dock-layer:not([data-pack])');
+  await expect(layers.locator('.dock-layer-head')).toHaveText(['Motivation', 'Other']);
+  await expect(layers.getByRole('menuitem')).toHaveCount(12);
+  await expect(menu.locator('.dock-layer[data-pack] .dock-layer-head')).toHaveText(['Azure', 'AWS', 'Google Cloud', 'Kubernetes']);
+  await expect(menu.locator('.dock-layer[data-pack] .dock-spec-type').filter({ hasNotText: 'Grouping' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // The element picker too.

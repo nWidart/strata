@@ -1,0 +1,519 @@
+{
+  "name": "Google Cloud",
+  "description": "Google Cloud resources as specializations, by the same rule as the other packs. Icons are drawn by strata; you can use Google’s own icon set, downloaded by you, from “Import specializations…”.",
+  "propertyKey": "gcp.resourceType",
+  "defaults": {
+    "labelExpression": "${name}${if:${specialization}: «${specialization}»}"
+  },
+  "entries": [
+    {
+      "name": "Compute Engine Instance",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "compute-engine-instance.svg",
+      "vendorIcon": "ComputeEngine",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "compute.googleapis.com/Instance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Managed Instance Group",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "managed-instance-group.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "compute.googleapis.com/InstanceGroupManager"
+          }
+        ]
+      }
+    },
+    {
+      "name": "App Engine Application",
+      "conceptType": "Node",
+      "category": "Compute",
+      "icon": "app-engine-application.svg",
+      "vendorIcon": "App Engine",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "appengine.googleapis.com/Application"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GKE Cluster",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "gke-cluster.svg",
+      "vendorIcon": "GKE",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "container.googleapis.com/Cluster"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GKE Node Pool",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "gke-node-pool.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "container.googleapis.com/NodePool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Artifact Registry Repository",
+      "conceptType": "Node",
+      "category": "Containers",
+      "icon": "artifact-registry-repository.svg",
+      "vendorIcon": "Artifact Registry",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "artifactregistry.googleapis.com/Repository"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud Run Service",
+      "conceptType": "Node",
+      "category": "Serverless",
+      "icon": "cloud-run-service.svg",
+      "vendorIcon": "CloudRun",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "run.googleapis.com/Service"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud Run Job",
+      "conceptType": "Node",
+      "category": "Serverless",
+      "icon": "cloud-run-job.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "run.googleapis.com/Job"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud Function",
+      "conceptType": "Node",
+      "category": "Serverless",
+      "icon": "cloud-function.svg",
+      "vendorIcon": "Cloud Functions",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "cloudfunctions.googleapis.com/Function"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud SQL Instance",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "cloud-sql-instance.svg",
+      "vendorIcon": "CloudSQL",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "sqladmin.googleapis.com/Instance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AlloyDB Cluster",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "alloydb-cluster.svg",
+      "vendorIcon": "AlloyDB",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "alloydb.googleapis.com/Cluster"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Firestore Database",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "firestore-database.svg",
+      "vendorIcon": "Firestore",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "firestore.googleapis.com/Database"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Spanner Instance",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "spanner-instance.svg",
+      "vendorIcon": "CloudSpanner",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "spanner.googleapis.com/Instance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Bigtable Instance",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "bigtable-instance.svg",
+      "vendorIcon": "Bigtable",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "bigtableadmin.googleapis.com/Instance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BigQuery Dataset",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "bigquery-dataset.svg",
+      "vendorIcon": "BigQuery",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "bigquery.googleapis.com/Dataset"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Memorystore for Redis",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "memorystore-for-redis.svg",
+      "vendorIcon": "Memorystore",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "redis.googleapis.com/Instance"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud Storage Bucket",
+      "conceptType": "Node",
+      "category": "Data",
+      "icon": "cloud-storage-bucket.svg",
+      "vendorIcon": "Cloud_Storage",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "storage.googleapis.com/Bucket"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pub/Sub Topic",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "pub-sub-topic.svg",
+      "vendorIcon": "Pub/Sub",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "pubsub.googleapis.com/Topic"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pub/Sub Subscription",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "pub-sub-subscription.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "pubsub.googleapis.com/Subscription"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Google API Gateway",
+      "conceptType": "Node",
+      "category": "Messaging",
+      "icon": "google-api-gateway.svg",
+      "vendorIcon": "API Gateway",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "apigateway.googleapis.com/Gateway"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud Load Balancer",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "cloud-load-balancer.svg",
+      "vendorIcon": "Cloud Load Balancing",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "compute.googleapis.com/ForwardingRule"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud DNS Zone",
+      "conceptType": "Node",
+      "category": "Networking",
+      "icon": "cloud-dns-zone.svg",
+      "vendorIcon": "Cloud DNS",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "dns.googleapis.com/ManagedZone"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VPC Network",
+      "conceptType": "CommunicationNetwork",
+      "category": "Networking",
+      "icon": "vpc-network.svg",
+      "vendorIcon": "Virtual Private Cloud",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "compute.googleapis.com/Network"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Google Cloud Subnet",
+      "conceptType": "CommunicationNetwork",
+      "category": "Networking",
+      "icon": "google-cloud-subnet.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "compute.googleapis.com/Subnetwork"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Google Cloud VPC Peering",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "google-cloud-vpc-peering.svg"
+    },
+    {
+      "name": "Cloud VPN Tunnel",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "cloud-vpn-tunnel.svg",
+      "vendorIcon": "Cloud VPN",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "compute.googleapis.com/VpnTunnel"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud Interconnect Attachment",
+      "conceptType": "Path",
+      "category": "Networking",
+      "icon": "cloud-interconnect-attachment.svg",
+      "vendorIcon": "Cloud Interconnect",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "compute.googleapis.com/InterconnectAttachment"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Private Service Connect Endpoint",
+      "conceptType": "TechnologyInterface",
+      "category": "Networking",
+      "icon": "private-service-connect-endpoint.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "compute.googleapis.com/ForwardingRule"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Secret Manager Secret",
+      "conceptType": "Node",
+      "category": "Identity",
+      "icon": "secret-manager-secret.svg",
+      "vendorIcon": "Secret Manager",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "secretmanager.googleapis.com/Secret"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud KMS Key Ring",
+      "conceptType": "Node",
+      "category": "Identity",
+      "icon": "cloud-kms-key-ring.svg",
+      "vendorIcon": "Key Management Service",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "cloudkms.googleapis.com/KeyRing"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cloud Logging Bucket",
+      "conceptType": "Node",
+      "category": "Monitoring",
+      "icon": "cloud-logging-bucket.svg",
+      "vendorIcon": "Cloud Logging",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "logging.googleapis.com/LogBucket"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Google Cloud Container Image",
+      "conceptType": "Artifact",
+      "category": "Deployment",
+      "icon": "google-cloud-container-image.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "artifactregistry.googleapis.com/DockerImage"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Terraform Module",
+      "conceptType": "Artifact",
+      "category": "Deployment",
+      "icon": "terraform-module.svg"
+    },
+    {
+      "name": "Google Cloud Project",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "google-cloud-project.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "cloudresourcemanager.googleapis.com/Project"
+          }
+        ],
+        "fillColor": "#e9f0fd"
+      }
+    },
+    {
+      "name": "Google Cloud Folder",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "google-cloud-folder.svg",
+      "defaults": {
+        "properties": [
+          {
+            "key": "gcp.resourceType",
+            "value": "cloudresourcemanager.googleapis.com/Folder"
+          }
+        ],
+        "fillColor": "#e9f0fd"
+      }
+    },
+    {
+      "name": "Google Cloud Region",
+      "conceptType": "Grouping",
+      "category": "Organization",
+      "icon": "google-cloud-region.svg",
+      "defaults": {
+        "fillColor": "#e9f0fd"
+      }
+    }
+  ]
+}

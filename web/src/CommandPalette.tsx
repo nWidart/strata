@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ACTIONS, hintOf, isEnabled, labelOf, matchesKey, profileActions, type Action, type ActionContext } from './actions';
+import { ACTIONS, hintOf, isEnabled, labelOf, matchesKey, packActions, profileActions, type Action, type ActionContext } from './actions';
 import { fuzzyMatch } from './fuzzy';
 import { SearchIcon } from './icons';
 import type { Metamodel } from './model';
+import { usePacks } from './packs';
 import { TextInput } from './TextInput';
 
 interface Entry {
@@ -25,17 +26,17 @@ export function CommandPalette({ context, mm, onClose }: { context: ActionContex
   const id = useId();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const packs = usePacks();
 
   useEffect(() => ref.current?.showModal(), []);
 
+  const searching = query.trim() !== '';
   const all = useMemo(
-    () => [...ACTIONS, ...profileActions(mm, context)]
+    () => [...ACTIONS, ...profileActions(mm, context), ...(searching ? packActions(mm, context, packs) : [])]
       .filter((a) => a.id !== 'palette.open' && isEnabled(a, context))
       .map((action) => ({ action, group: action.group, label: labelOf(action, context), detail: action.detail, hint: hintOf(action) })),
-    [context, mm],
+    [context, mm, packs, searching],
   );
-
-  const searching = query.trim() !== '';
   const entries = useMemo((): Entry[] => {
     if (!searching) {
       // Grouped, groups in order of first appearance; stable, so each keeps the registry order.

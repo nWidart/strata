@@ -12,6 +12,10 @@
 //! - The UI gives a concept exactly one specialization: `SetProfileCommand` clears the list and
 //!   adds one (or none). Everything uses the first (`getPrimaryProfile`).
 //!
+//! Importing (from a pack or another model) merges by `(name, conceptType)`, as Archi's model
+//! importer matches them: a specialization the model already has is kept untouched, a new one
+//! is appended with a new id. A pack's kind is added the same way on first use.
+//!
 //! `<profile name="…" id="…" imagePath="…" conceptType="…"/>` is written in the schema's order,
 //! after the model's other children (EMF writes profiles last); a concept's `profiles` attribute
 //! goes after its name and id.
@@ -27,6 +31,17 @@ use crate::xml::NodeId;
 
 /// Archi's prefix for new specialization names (`ProfilesManagerDialog_13`).
 const NEW_NAME: &str = "Specialization";
+
+/// A specialization to import or to add on first use, by name and concept type, with an image
+/// the session holds (see [`crate::Editor::add_image`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewProfile {
+    pub name: String,
+    pub concept_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+}
 
 /// A repair the problems panel offers (`Repair` in `web/src/model.ts`), run as a command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +217,62 @@ pub(super) fn profile_for_new(tx: &Tx, id: Option<&str>) -> Result<Option<NodeId
     id.map(|id| profile_of(tx, id)).transpose()
 }
 
+/// Writes a new `<profile>` after the model's others and returns it. The caller checks the
+/// name, the type and the image.
+fn insert_profile(
+    tx: &mut Tx,
+    name: &str,
+    ty: &str,
+    image: Option<&str>,
+) -> Result<NodeId, CommandError> {
+    let id = tx.new_id();
+    let mut xml = String::from("<profile");
+    xml.push_str(&attr("name", name));
+    xml.push_str(&attr("id", &id));
+    if let Some(image) = image {
+        xml.push_str(&attr("imagePath", image));
+    }
+    xml.push_str(&attr("conceptType", ty));
+    xml.push_str("/>");
+    let root = tx.doc().root();
+    let before = schema::class_of(tx.doc(), root)
+        .and_then(|c| schema::child_before(tx.doc(), root, c, "profile"));
+    let profile = tx.insert_xml(root, before, &xml)?;
+    tx.created().profiles.push(id);
+    Ok(profile)
+}
+
+/// The model's specialization named `p.name` (ignoring case) for `p.concept_type`, or, when it
+/// has none, a new one with `p`'s image (an image only where the type can show one). Returns it
+/// and whether it was added.
+pub(super) fn find_or_add(tx: &mut Tx, p: &NewProfile) -> Result<(NodeId, bool), CommandError> {
+    let can_image = concept_type(&p.concept_type)?;
+    let name = valid_name(&p.name)?;
+    if let Some(existing) = tx.m.profile_by_name(&name, &p.concept_type) {
+        return Ok((existing, false));
+    }
+    let image = p.image.as_deref().filter(|i| can_image && !i.is_empty());
+    Ok((insert_profile(tx, &name, &p.concept_type, image)?, true))
+}
+
+/// Imports specializations: each one the model does not have by name and type is appended
+/// with a new id; those it has are left untouched. Refused when none is new.
+pub fn import(tx: &mut Tx, profiles: &[NewProfile]) -> Result<(), CommandError> {
+    let mut added = Vec::new();
+    for p in profiles {
+        let (node, new) = find_or_add(tx, p)?;
+        if new {
+            added.push(node);
+        }
+    }
+    tx.label(match added.as_slice() {
+        [] => return refuse("The model already has these specializations"),
+        [one] => format!("Import specialization {}", quoted(tx, *one)),
+        many => format!("Import {} specializations", many.len()),
+    });
+    Ok(())
+}
+
 pub fn create(
     tx: &mut Tx,
     name: Option<&str>,
@@ -225,20 +296,7 @@ pub fn create(
         ));
     }
     let target = assign_to.map(|c| concept_of(tx, c)).transpose()?;
-    let id = tx.new_id();
-    let mut xml = String::from("<profile");
-    xml.push_str(&attr("name", &name));
-    xml.push_str(&attr("id", &id));
-    if let Some(image) = image {
-        xml.push_str(&attr("imagePath", image));
-    }
-    xml.push_str(&attr("conceptType", ty));
-    xml.push_str("/>");
-    let root = tx.doc().root();
-    let before = schema::class_of(tx.doc(), root)
-        .and_then(|c| schema::child_before(tx.doc(), root, c, "profile"));
-    let profile = tx.insert_xml(root, before, &xml)?;
-    tx.created().profiles.push(id);
+    let profile = insert_profile(tx, &name, ty, image)?;
     if let Some((concept, _)) = target {
         assign(tx, concept, profile)?;
     }
