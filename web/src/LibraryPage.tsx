@@ -11,12 +11,13 @@ import {
   Chevron, CloseIcon, DropIcon, FileIcon, FolderIcon, GridIcon, HomeIcon, ImportIcon, LibraryIcon, ListIcon, LogoMark, MoreIcon, OpenIcon, PlusIcon, SampleIcon, SearchIcon, StarIcon,
 } from './icons';
 import {
-  EXTENSION, SORTS, baseName, displayName, isInside, isModelFile, joinPath, matches, nameError, parentOf, sortEntries,
+  EXTENSION, SORTS, TEMPLATE_EXTENSION, baseName, displayName, fileStem, isInside, isModelFile, isTemplateFile, joinPath, matches, nameError, parentOf, sortEntries,
   type LibraryEntry, type Listing, type SortKey,
 } from './library';
 import { useOverviews, type OverviewResult, type OverviewSource } from './libraryIndex';
 import type { Layer } from './model';
 import { ErrorPanel, type OpenError } from './openError';
+import { templateModel } from './starters';
 import { useStored } from './stored';
 import { TextInput } from './TextInput';
 import { ThemeToggle } from './ThemeToggle';
@@ -37,6 +38,10 @@ const HOME_MODELS = 8;
 /** Where the library was left, so closing a model returns there: the scope, the search, how far
  *  it was scrolled and which model was opened (focused again). */
 const left: { scope: Scope; query: string; scroll: number; opened: string | null } = { scope: { kind: 'home' }, query: '', scroll: 0, opened: null };
+
+/** The folder the library shows ('' for its top level, or outside a folder): where New model
+ *  puts the model. */
+export const libraryFolder = () => (left.scope.kind === 'folder' ? left.scope.path : '');
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -64,7 +69,7 @@ function counts(r: OverviewResult | undefined): string | null {
   return `${plural(r.overview.views.length, 'view')} · ${plural(r.overview.elements, 'element')}`;
 }
 
-export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onSample, onNotation, toast, dropped }: {
+export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel, onSample, onNotation, toast, dropped }: {
   host: Host;
   busy: boolean;
   error: OpenError | null;
@@ -72,6 +77,8 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onSample, o
   onOpen(file: Promise<OpenedFile | null>, view?: string): void;
   /** Open… : a model file anywhere. */
   onOpenFile(): void;
+  /** New model: Blank or a starter, made in the shown folder. */
+  onNewModel(): void;
   onSample(): void;
   onNotation(): void;
   toast(message: string): void;
@@ -275,16 +282,18 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onSample, o
   });
 
   const into = folder ?? '';
-  /** Copies model files into the shown folder; a single one then opens. */
+  /** Copies model files into the shown folder, and adds the model an Archi template makes; a
+   *  single one then opens. */
   const importFiles = async (files: { name: string; bytes(): Promise<Uint8Array> }[]) => {
-    const wanted = files.filter((f) => isModelFile(f.name));
+    const wanted = files.filter((f) => isModelFile(f.name) || isTemplateFile(f.name));
     const skipped = files.length - wanted.length;
-    if (!wanted.length) return toast(`Only Archi models (${EXTENSION}) can be imported.`);
+    if (!wanted.length) return toast(`Only Archi models (${EXTENSION}) and templates (${TEMPLATE_EXTENSION}) can be imported.`);
     const imported: string[] = [];
     let failure: string | null = null;
     for (const f of wanted) {
       try {
-        imported.push(await lib.createModel(into, displayName(f.name), await f.bytes()));
+        const m = isTemplateFile(f.name) ? templateModel(await f.bytes()) : null;
+        imported.push(await lib.createModel(into, m ? fileStem(m.name) : displayName(f.name), m ? m.bytes : await f.bytes()));
       } catch (e) {
         failure ??= `Could not import “${f.name}”: ${e}`;
       }
@@ -293,7 +302,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onSample, o
     if (imported.length === 1 && !skipped && !failure) return openModel(imported[0]);
     toast([
       imported.length && `Imported ${plural(imported.length, 'model')}${into ? ` into “${baseName(into)}”` : ''}.`,
-      skipped && `Skipped ${plural(skipped, 'file')} that ${skipped === 1 ? 'is' : 'are'} not ${EXTENSION}.`,
+      skipped && `Skipped ${plural(skipped, 'file')} that ${skipped === 1 ? 'is' : 'are'} not ${EXTENSION} or ${TEMPLATE_EXTENSION}.`,
       failure,
     ].filter(Boolean).join(' '));
   };
@@ -470,11 +479,11 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onSample, o
             <button className="btn" onClick={onOpenFile} disabled={busy} title="Open a model file from anywhere, without adding it to the library">
               <OpenIcon />Open…<kbd>{hintOf('file.open')}</kbd>
             </button>
-            <button className="btn" title="Copy .archimate files into this folder" onClick={() => fileInput.current?.click()}><ImportIcon />Import…</button>
+            <button className="btn" title="Copy .archimate files into this folder, or add the model an Archi template makes" onClick={() => fileInput.current?.click()}><ImportIcon />Import…</button>
             <input
               ref={fileInput}
               type="file"
-              accept={EXTENSION}
+              accept={`${EXTENSION},${TEMPLATE_EXTENSION}`}
               multiple
               hidden
               aria-label="Import files"
@@ -485,6 +494,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onSample, o
               }}
             />
             <button className="btn" onClick={() => setDialog({ kind: 'new-folder', parent: into })}><FolderIcon />New folder</button>
+            <button className="btn primary" onClick={onNewModel} disabled={busy}><PlusIcon />New model</button>
           </div>
         </header>
 

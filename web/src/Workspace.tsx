@@ -36,7 +36,7 @@ export interface WorkspaceHandle {
   snapshot(): Pick<WorkspaceState, 'tabs' | 'active' | 'sidebarMode' | 'expanded' | 'paper'>;
 }
 
-type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'closeModel' | 'openPalette' | 'openShortcuts' | 'openAbout' | 'showNotationSheet' | 'setTheme' | 'copy' | 'save' | 'saveAs'> & {
+type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'newModel' | 'closeModel' | 'openPalette' | 'openShortcuts' | 'openAbout' | 'showNotationSheet' | 'setTheme' | 'copy' | 'save' | 'saveAs'> & {
   toast(message: string): void;
 };
 

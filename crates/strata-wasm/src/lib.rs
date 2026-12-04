@@ -84,6 +84,17 @@ impl Zip {
     }
 }
 
+/// Whether the bytes are an Archi template (`.architemplate`), to open with
+/// `Session.fromTemplate`.
+#[wasm_bindgen(js_name = isTemplate)]
+pub fn is_template(bytes: &[u8]) -> bool {
+    strata_core::template::is_template(bytes)
+}
+
+fn seed(hi: u32, lo: u32) -> u64 {
+    (u64::from(hi) << 32) | u64::from(lo)
+}
+
 fn error(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
 }
@@ -97,8 +108,35 @@ impl Session {
     /// (`crypto.getRandomValues`), so two sessions never make the same id.
     pub fn load(bytes: Vec<u8>, seed_hi: u32, seed_lo: u32) -> Result<Session, JsError> {
         let mut editor = Editor::load(bytes).map_err(error)?;
-        editor.seed_ids((u64::from(seed_hi) << 32) | u64::from(seed_lo));
+        editor.seed_ids(seed(seed_hi, seed_lo));
         Ok(Session { editor })
+    }
+
+    /// A new empty model, as Archi's File › New › Empty Model makes it: unsaved and clean.
+    #[wasm_bindgen(js_name = newModel)]
+    pub fn new_model(seed_hi: u32, seed_lo: u32) -> Session {
+        Session {
+            editor: Editor::new_model(seed(seed_hi, seed_lo)),
+        }
+    }
+
+    /// A copy of a model file (a starter) with new ids for everything, as Archi copies a
+    /// template: unsaved and clean. Throws as `load` does.
+    #[wasm_bindgen(js_name = copyOf)]
+    pub fn copy_of(bytes: Vec<u8>, seed_hi: u32, seed_lo: u32) -> Result<Session, JsError> {
+        Ok(Session {
+            editor: Editor::copy_of(bytes, seed(seed_hi, seed_lo)).map_err(error)?,
+        })
+    }
+
+    /// A new model from an Archi template (`.architemplate`), as Archi makes one: the
+    /// template's model with new ids and "(new) " before its name. Throws with a readable
+    /// message when the template or its model cannot be read.
+    #[wasm_bindgen(js_name = fromTemplate)]
+    pub fn from_template(bytes: Vec<u8>, seed_hi: u32, seed_lo: u32) -> Result<Session, JsError> {
+        Ok(Session {
+            editor: Editor::from_template(bytes, seed(seed_hi, seed_lo)).map_err(error)?,
+        })
     }
 
     fn model(&self) -> &Model {

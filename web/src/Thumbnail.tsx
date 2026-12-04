@@ -17,7 +17,8 @@ export const Thumbnail = memo(function Thumbnail({ overview }: { overview: Overv
   return <span className="thumb-empty" aria-hidden="true" />;
 });
 
-function CoverSvg({ cover }: { cover: Cover }) {
+/** A cover alone (a starter's thumbnail). */
+export function CoverSvg({ cover }: { cover: Cover }) {
   const [x, y, w, h] = cover.extent;
   const pad = Math.max(w, h) * 0.04 + 8;
   return (

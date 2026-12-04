@@ -6,15 +6,18 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { About } from './About';
 import { action, actionForKey, addTypeActions, isEnabled, isTyping, type ActionContext, type AppCommands } from './actions';
 import { CommandPalette } from './CommandPalette';
-import { metamodel, openModel, type OpenModel } from './core';
+import { isTemplate, metamodel, openModel, type OpenModel } from './core';
 import { ChangedOnDiskDialog, UnsavedDialog, type UnsavedChoice } from './Dialog';
 import { baseName, type Host, type HostEvents, type OpenedFile } from './host';
 import type { HistoryState } from './model';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { NotationSheet } from './NotationSheet';
 import sampleUrl from '../../fixtures/archi/Archisurance.archimate?url';
-import { LibraryPage } from './LibraryPage';
+import { EXTENSION, fileStem } from './library';
+import { LibraryPage, libraryFolder } from './LibraryPage';
+import { NewModelDialog } from './NewModelDialog';
 import type { OpenError } from './openError';
+import { makeModel, type Starter } from './starters';
 import { setThemeSetting, useTheme } from './theme';
 import { useToast } from './toast';
 import { Workspace, type WorkspaceHandle } from './Workspace';
@@ -33,6 +36,7 @@ const subscribeHash = (f: () => void) => {
   return () => removeEventListener('hashchange', f);
 };
 
+
 export async function sampleFile(): Promise<OpenedFile> {
   const res = await fetch(sampleUrl);
   if (!res.ok) throw new Error(`The sample could not be loaded (${res.status}).`);
@@ -48,6 +52,8 @@ export function App({ host }: { host: Host }) {
   const [error, setError] = useState<OpenError | null>(null);
   const [palette, setPalette] = useState(false);
   const [panel, setPanel] = useState<'shortcuts' | 'about' | null>(null);
+  /** The New model dialog shows. */
+  const [creating, setCreating] = useState(false);
   const [unsaved, setUnsaved] = useState<((c: UnsavedChoice) => void) | null>(null);
   /** The open file changed on disk: its path, while the app asks whether to reload it. */
   const [changedOnDisk, setChangedOnDisk] = useState<string | null>(null);
@@ -84,7 +90,8 @@ export function App({ host }: { host: Host }) {
   }, [undoState.dirty, host]);
 
   /** Opens a file's bytes as the model; `keep` restores the tabs (a reload of the same file),
-   *  `view` opens that view. */
+   *  `view` opens that view. An Archi template opens as the new model Archi makes from it, which
+   *  has no file yet: the first save asks where. */
   const open = useCallback(async (file: Promise<OpenedFile | null>, keep = false, view?: string) => {
     setBusy(true);
     let name: string | null = null;
@@ -92,9 +99,11 @@ export function App({ host }: { host: Host }) {
       const f = await file;
       if (!f) return;
       name = f.name;
-      const model = openModel(f.bytes);
+      const template = isTemplate(f.bytes);
+      const model = openModel(f.bytes, template ? 'template' : 'file');
+      const shown: OpenedFile = template ? { name: fileStem(model.summary.name) + EXTENSION, path: null, bytes: new Uint8Array() } : f;
       // A plain model kept in a Git work tree has its images in a folder beside it (Archi's form).
-      if (f.path && host.readImage && !model.isArchive) {
+      if (!template && f.path && host.readImage && !model.isArchive) {
         for (const path of model.imagePaths()) {
           const bytes = await host.readImage(f.path, path);
           if (bytes) model.loadImage(path, bytes);
@@ -103,9 +112,9 @@ export function App({ host }: { host: Host }) {
       const restore = keep ? handle.current?.snapshot() : view ? { tabs: [view], active: view } : undefined;
       docRef.current?.model.close();
       handle.current = null;
-      setDoc({ id: ++docIds, file: f, model, restore });
+      setDoc({ id: ++docIds, file: shown, model, restore });
       setError(null);
-      host.showing(f);
+      host.showing(shown);
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (e) {
@@ -176,8 +185,25 @@ export function App({ host }: { host: Host }) {
     if (await confirmLeave()) await open(file, false, view);
   }, [confirmLeave, open]);
 
+  /** Makes a new model (blank or from a starter) in the folder the library shows, then opens it
+   *  (desktop: in another window when this one has a model). Resolves with an error, or null. */
+  const createModel = useCallback(async (starter: Starter | null): Promise<string | null> => {
+    try {
+      const m = await makeModel(starter);
+      const path = await host.library.createModel(libraryFolder(), fileStem(m.name), m.bytes);
+      setCreating(false);
+      await replace(host.library.open(path));
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }, [host, replace]);
+
   /** Where files dropped on the desktop window go while the library shows (it imports them). */
   const libraryDrop = useRef<((paths: string[]) => void) | null>(null);
+
+  /** The actions' context now (menus run actions through it; it is defined further down). */
+  const contextRef = useRef<() => ActionContext>(() => { throw new Error('no context yet'); });
 
   /** Undo and redo from the native menu: in a text field they are the field's own. */
   const textOrModel = useCallback((what: 'undo' | 'redo') => {
@@ -187,9 +213,9 @@ export function App({ host }: { host: Host }) {
 
   /** Runs the first of these registry actions that applies now. */
   const runFirst = useCallback((ids: string[]) => {
-    const c = handle.current && docRef.current ? handle.current.context() : null;
-    const a = c && ids.map(action).find((x) => isEnabled(x, c));
-    if (c && a) a.run(c);
+    const c = contextRef.current();
+    const a = ids.map(action).find((x) => isEnabled(x, c));
+    if (a) a.run(c);
   }, []);
 
   const events = useRef<HostEvents | null>(null);
@@ -230,6 +256,7 @@ export function App({ host }: { host: Host }) {
   const base = useMemo(() => ({
     openFile: () => void replace(host.pickFile()),
     openSample: () => void replace(sampleFile()),
+    newModel: () => { setPalette(false); setCreating(true); },
     closeModel: () => void closeModel(),
     openPalette: () => setPalette(true),
     openShortcuts: () => { setPalette(false); setPanel('shortcuts'); },
@@ -263,6 +290,7 @@ export function App({ host }: { host: Host }) {
 
   const notation = hash === '#/notation';
   const context = useCallback(() => (doc && !notation && handle.current ? handle.current.context() : startContext()), [doc, notation, startContext]);
+  contextRef.current = context;
 
   // Global shortcuts from the registry. Typing in a field is left alone except for actions
   // marked `whileTyping`; open dialogs and menus handle their own keys.
@@ -327,12 +355,14 @@ export function App({ host }: { host: Host }) {
           error={error}
           onOpen={(f, view) => void open(f, false, view)}
           onOpenFile={base.openFile}
+          onNewModel={base.newModel}
           onSample={base.openSample}
           onNotation={base.showNotationSheet}
           toast={showToast}
           dropped={libraryDrop}
         />
       )}
+      {creating && <NewModelDialog folder={libraryFolder() ? baseName(libraryFolder()) : null} onPick={createModel} onClose={() => setCreating(false)} />}
       {palette && <CommandPalette context={context()} mm={mm} onClose={() => setPalette(false)} />}
       {panel === 'shortcuts' && <KeyboardShortcuts onClose={() => setPanel(null)} />}
       {panel === 'about' && <About desktop={host.kind === 'desktop'} onClose={() => setPanel(null)} />}

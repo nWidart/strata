@@ -55,6 +55,14 @@ export const isInside = (path: string, folder: string) => !folder || path.starts
 /** Whether a file name is a model the library lists. */
 export const isModelFile = (name: string) => name.toLowerCase().endsWith(EXTENSION) && !name.startsWith('.');
 
+/** Archi templates: imported as a new model made from them, as Archi does. */
+export const TEMPLATE_EXTENSION = '.architemplate';
+export const isTemplateFile = (name: string) => name.toLowerCase().endsWith(TEMPLATE_EXTENSION) && !name.startsWith('.');
+
+/** A model's name made a file name (without `.archimate`): without the characters file systems
+ *  refuse or the library does not take. */
+export const fileStem = (modelName: string) => modelName.replace(/[\\/:*?"<>|\0]/g, '').replace(/^\.+/, '').trim() || 'Model';
+
 /** A file or entry name without `.archimate`. */
 export function displayName(path: string): string {
   const name = baseName(path);

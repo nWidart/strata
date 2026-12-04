@@ -38,7 +38,7 @@ test('importing models shows them as cards with their counts and cover view', as
     { name: 'Cases.archimate', buffer: Buffer.from(fixture('viewer-cases')) },
     { name: 'notes.txt', buffer: Buffer.from('not a model') },
   ]);
-  await expect(page.locator('.app-toast')).toHaveText('Imported 2 models. Skipped 1 file that is not .archimate.');
+  await expect(page.locator('.app-toast')).toHaveText('Imported 2 models. Skipped 1 file that is not .archimate or .architemplate.');
   await expect(page.locator('.lib-sub')).toHaveText('2 models');
   const a = card(page, 'Archisurance');
   await expect(a.locator('.card-meta').first()).toContainText('17 views · 120 elements');
