@@ -38,6 +38,19 @@ CI=true npm run build   # strata.app and a .dmg in src-tauri/target/release/bund
 The `Desktop bundles` workflow builds the macOS, Windows and Linux bundles on GitHub (by hand or on
 pushes to main), unsigned; its header lists the secrets that signing will need.
 
+## Release
+
+Pushing a `v*` tag runs the `Release` workflow. It checks the tag against the versions in
+`Cargo.toml` and `desktop/src-tauri/Cargo.toml`, publishes the desktop bundles (with a `SHA256SUMS`)
+as a GitHub release, and deploys the web app to <https://nwidart.github.io/strata/>. The release
+notes are the tag's `## <version>` section of `CHANGELOG.md`, or GitHub's generated notes when there
+is none; a tag with a suffix (`v1.2.3-beta.1`) makes a pre-release. The `Pages` workflow redeploys
+the web app by hand.
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0   # after the version bump has merged to main
+```
+
 ## How it works
 
 ```

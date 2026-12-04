@@ -3,7 +3,7 @@
 # desktop-bundles.yml, without its signing and updater steps.
 #
 # Runs by hand (Actions › Desktop bundles › Run workflow), on pushes to main that touch the app,
-# and from a future release workflow (`workflow_call`, with the tag checked against the versions).
+# and from the release workflow (`workflow_call`, with the tag checked against the versions).
 #
 # Not signed. The macOS app is signed ad hoc: it runs, but Gatekeeper asks first (right-click ›
 # Open, or `xattr -dr com.apple.quarantine strata.app`). Windows SmartScreen warns likewise.
