@@ -58,6 +58,12 @@
         "name": "ArchiMate model",
         "description": "Archi model (ArchiMate 3.x)",
         "role": "Editor"
+      },
+      {
+        "ext": ["architemplate"],
+        "name": "Archi template",
+        "description": "Archi model template, opened as a new model",
+        "role": "Viewer"
       }
     ],
     "macOS": {

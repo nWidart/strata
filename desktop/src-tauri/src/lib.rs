@@ -473,6 +473,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     };
     let recent = SubmenuBuilder::with_id(app, RECENT_MENU, "Open Recent").build()?;
     let file = SubmenuBuilder::new(app, "File")
+        .item(&item("action:file.new", "New Model", None)?)
         .item(&item("open", "Open…", Some("CmdOrCtrl+O"))?)
         .item(&recent)
         .item(&item("save", "Save", Some("CmdOrCtrl+S"))?)
