@@ -1168,7 +1168,7 @@ columns Application Services; the cells show each relationship's glyph (CRM Syst
 CIS); "Hide empty" leaves only what is connected; selecting a cell shows its relationships in
 the inspector; clicking an empty cell offers the relationship types the rules allow from row to
 column, and choosing Realization adds the relationship to the model; undo removes it; Delete on
-a filled cell deletes its relationships from the model, after asking when a view shows them;
+a filled cell deletes its relationships from the model, after asking;
 the saved file differs by the added relationship's lines only.
 
 ### Design
@@ -1197,8 +1197,8 @@ the saved file differs by the added relationship's lines only.
   the types the rules allow from the row's element to the column's (`relationshipsBetween`). The
   new relationship goes into the Relations folder and on no view, through a new core command,
   `CreateRelationship { source, target, relationshipType }`. Delete on a cell deletes its
-  relationships from the model with `DeleteFromModel`, asking first when a view shows one, as
-  Archi does. Every edit is one undo step.
+  relationships from the model with `DeleteFromModel`, after asking, with the views that show
+  them listed. Every edit is one undo step.
 - **Performance:** a core query, `matrix(rows, columns, types, direction)`, returns the axis
   elements and the filled cells only (sparse), computed in the core from its relationship index,
   so the web app never walks the model.
@@ -1230,6 +1230,15 @@ Phase 4.
 - *Accepted when:* creating then undoing gives the original bytes; a created relationship changes
   only its own lines in `git diff`; the oracle has Archi re-save a model with matrix-made
   relationships unchanged; the whole demo script runs in Playwright.
+- *(Status: done. `CreateRelationship` (`commands/create.rs`) adds the relationship at the end of
+  the Relations folder with the rules' checks and refusals of `Connect`, and no connection;
+  Rust tests check its one added line, undo and redo, and refusals, and the oracle has Archi
+  re-save two matrix-made relationships unchanged. A click or ↵ on an empty cell opens the
+  connect popover (`ConnectPopover`) for the row's and the column's elements, from the column's
+  when the matrix reads column to row, with R for the other way; Delete or ⌫ on a filled cell
+  runs Delete from model, whose dialog lists the views that show its relationships.
+  `web/e2e/matrix.spec.ts` runs the whole demo script. Departure: the delete dialog asks every
+  time, as Delete from model does elsewhere, not only when a view shows the relationship.)*
 
 ### Risks and questions
 

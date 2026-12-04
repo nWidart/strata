@@ -117,6 +117,8 @@ export interface ActionContext {
   node: ViewNode | null;
   /** The focused concept or view (selected in the tree or on the canvas). */
   subject: Subject | null;
+  /** The relationships of the active matrix's selected cell when it has several (and no subject). */
+  group: string[] | null;
   tabs: string[];
   /** A right-clicked tab. */
   tab: string | null;
@@ -167,9 +169,12 @@ const bentConnections = (c: ActionContext) =>
 
 /** Keys go to the model tree (it has the focus): its item, not the canvas selection, is acted on. */
 const inTree = () => typeof document !== 'undefined' && !!document.activeElement?.closest('.tree');
+/** Keys go to a relationship matrix: its selected cell or header is acted on. */
+const inMatrix = () => typeof document !== 'undefined' && !!document.activeElement?.closest('.matrix');
 
 /** What "Delete from model" deletes: the concepts the selection shows (a view reference stands
- *  for nothing), else (or from the tree) the focused concept or view. */
+ *  for nothing), else (or from the tree) a matrix cell's relationships or the focused concept or
+ *  view. */
 export function deleteTargets(c: ActionContext): string[] {
   if (c.view && c.selection.length && !inTree()) {
     const ids = new Set<string>();
@@ -178,6 +183,7 @@ export function deleteTargets(c: ActionContext): string[] {
     return [...ids];
   }
   const s = c.subject;
+  if (!s && c.group) return c.group;
   return s && (s.kind === 'element' || s.kind === 'relationship' || s.kind === 'view') ? [s.id] : [];
 }
 
@@ -300,9 +306,10 @@ export const ACTIONS: Action[] = [
     enabled: (c) => hasView(c) && bentConnections(c).length > 0, run: (c) => c.app.deleteBendpoints(bentConnections(c)),
   },
   {
-    // ⌫ in the model tree deletes the item from the model (after asking), as in Archi's tree.
-    id: 'edit.deleteInTree', group: 'Edit', label: 'Delete from model…', name: 'Delete from model, in the model tree', keys: ['Backspace', 'Delete'],
-    enabled: (c) => inTree() && deleteTargets(c).length > 0, run: (c) => c.app.deleteFromModel(deleteTargets(c)),
+    // ⌫ in the model tree or a matrix deletes the item from the model (after asking), as in
+    // Archi's tree.
+    id: 'edit.deleteInTree', group: 'Edit', label: 'Delete from model…', name: 'Delete from model, in the model tree or a matrix', keys: ['Backspace', 'Delete'],
+    enabled: (c) => (inTree() || inMatrix()) && deleteTargets(c).length > 0, run: (c) => c.app.deleteFromModel(deleteTargets(c)),
   },
   {
     id: 'edit.deleteFromModel', group: 'Edit', keys: ['Mod+Backspace', 'Mod+Delete'],

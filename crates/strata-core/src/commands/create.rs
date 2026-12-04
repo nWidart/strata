@@ -23,7 +23,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::profiles::{NewProfile, assign, find_or_add, profile_for_new};
+use super::profiles::{NewProfile, assign, concept_of, find_or_add, profile_for_new};
 use super::{CommandError, Tx, display_name, label_name, node_of, refuse};
 use crate::metamodel::{self, ElementType, FolderType, RelationshipType, element_type};
 use crate::model::{ObjectKind, RefKind, ViewKind};
@@ -666,11 +666,6 @@ pub fn connect(tx: &mut Tx, c: Connection) -> Result<(), CommandError> {
         name,
         profile,
     } = c;
-    let Some(rt) = metamodel::relationship_type(relationship_type) else {
-        return refuse(format!(
-            "{relationship_type} is not an ArchiMate relationship type"
-        ));
-    };
     let view = archimate_view(tx, view)?;
     let ((sp, sc), (tp, tc)) = match (source, target, new_end) {
         (Some(s), Some(t), None) => (connectable(tx, view, s)?, connectable(tx, view, t)?),
@@ -684,25 +679,55 @@ pub fn connect(tx: &mut Tx, c: Connection) -> Result<(), CommandError> {
         }
         _ => return refuse("A connection needs a source and a target"),
     };
+    let profile = profile_for_new(tx, profile)?;
+    let rel = relate(tx, relationship_type, sc, tc, name)?;
+    if let Some(p) = profile {
+        assign(tx, rel, p)?;
+    }
+    add_connection(tx, sp, tp, rel).map(|_| ())
+}
+
+/// A relationship of `relationship_type` from the concept `source` to `target`, in the Relations
+/// folder and on no view: the relationship matrix's empty cells (`Command::CreateRelationship`).
+pub fn create_relationship(
+    tx: &mut Tx,
+    source: &str,
+    target: &str,
+    relationship_type: &str,
+) -> Result<(), CommandError> {
+    let (sc, _) = concept_of(tx, source)?;
+    let (tc, _) = concept_of(tx, target)?;
+    relate(tx, relationship_type, sc, tc, None).map(|_| ())
+}
+
+/// A new relationship of `relationship_type` from the concept `sc` to `tc`, where the ArchiMate
+/// rules allow it, labelled for undo.
+fn relate(
+    tx: &mut Tx,
+    relationship_type: &str,
+    sc: NodeId,
+    tc: NodeId,
+    name: Option<&str>,
+) -> Result<NodeId, CommandError> {
+    let Some(rt) = metamodel::relationship_type(relationship_type) else {
+        return refuse(format!(
+            "{relationship_type} is not an ArchiMate relationship type"
+        ));
+    };
     if tx.m.joins_two_relationships(sc, tc) {
         return refuse("A relationship cannot join two relationships");
     }
     if let Err(refusal) = tx.m.relationship_verdict(sc, tc, rt) {
         return refuse(tx.m.explain(refusal, rt, sc, tc));
     }
-    let profile = profile_for_new(tx, profile)?;
     let rel = new_relationship(tx, rt, sc, tc, name)?;
-    if let Some(p) = profile {
-        assign(tx, rel, p)?;
-    }
-    add_connection(tx, sp, tp, rel)?;
     tx.label(format!(
         "Create {} relationship from {} to {}",
         rt.label,
         label_name(tx.m, sc, true),
         label_name(tx.m, tc, true)
     ));
-    Ok(())
+    Ok(rel)
 }
 
 pub fn add_note(tx: &mut Tx, place: &Place, text: Option<&str>) -> Result<(), CommandError> {

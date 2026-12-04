@@ -697,6 +697,9 @@ export type Command =
    *  specialization `profile` (as Archi names it), else its type. `preset`: a pack's kind (its
    *  specialization, added on first use, and defaults), not with `profile`; named after its type. */
   | { type: 'createElement'; elementType: ElementTypeName; name?: string; place?: Place; profile?: string; preset?: Preset }
+  /** A relationship in the model and on no view (the relationship matrix); refused when the
+   *  rules do not allow it. */
+  | { type: 'createRelationship'; source: string; target: string; relationshipType: RelationshipTypeName }
   /** An element as a new object (with connections for its relationships to what the view shows,
    *  unless `connections` is false), a relationship as a connection, a view as a reference. */
   | { type: 'addToView'; concept: string; place: Place; connections?: boolean }
