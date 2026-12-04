@@ -27,6 +27,7 @@ The proof of concept is complete. Phase 1 (finish the editor) is in progress and
 - Copy, cut and paste diagram objects within a view, between views or between models, and duplicate elements and views, as Archi does.
 - Find and replace names in a view or across the model (⌘F), as Archi's Find/Replace does.
 - Align objects with the last one selected, match its width or height, or give them their default size, as Archi's Position tools do.
+- In the desktop app, each model opens in its own window; opening a model that is already open brings its window to the front.
 - Problems panel and `strata check` report what is wrong with a model.
 - Light and dark themes, a shortcut for everything (⌘/ lists them), and a macOS app.
 - Archi opens what strata saves and re-saves it unchanged.

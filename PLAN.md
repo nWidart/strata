@@ -498,6 +498,16 @@ Sizes are relative (S/M/L), not dates.
   words are replaced (Archi replaces every occurrence), the replacement is literal (Archi's
   `replaceAll` reads `$` and `\`), hits come in file order rather than the tree's sorted order,
   the model's own name is not searched, and there is no "All Models" scope.)*
+- *(Status: multi-window done in the desktop app, one window per model as Mac document apps work
+  (Archi instead opens every model in one window's tree). Open…, a recent file, a drop and a file
+  handed over by the OS open in the window that asked when it shows nothing yet, else in a new
+  window a little below and right of it; a model already open, or opening, in a window brings
+  that window to the front instead. Window > New Window (⌘N) opens one on the start screen. Each
+  window has its own model, title, unsaved changes and file watch, and the menus act on the
+  focused window. Closing a window with unsaved changes asks in that window; quitting asks each
+  window with unsaved changes in turn, and Cancel stops the quit. Rust keeps the windows and
+  decides where a file opens (`desktop/src-tauri/src/windows.rs`). The browser app stays one
+  model per tab.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, viewpoints (filter the palette), copy/paste, alignment tools, find and
   replace.

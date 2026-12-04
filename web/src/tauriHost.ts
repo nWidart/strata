@@ -1,9 +1,9 @@
 // The desktop app's host: files are read and watched by the Rust side (desktop/src-tauri), which
 // also keeps the recent files list, the menus and the window title; this side decides what to do
-// and asks the user. Loaded only inside the desktop app.
+// and asks the user. Each window runs its own app and host; Rust decides which window a file
+// opens in (see `request`). Loaded only inside the desktop app.
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
-import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { open, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { baseName, EXTENSIONS, type Host, type HostEvents, type OpenedFile } from './host';
 
@@ -29,48 +29,57 @@ export async function createTauriHost(): Promise<Host> {
     queue = queue.then(task).catch((e) => emit((ev) => ev.error(String(e))));
   };
 
-  const openPath = (path: string) => serial(async () => {
-    const file = await read(path);
-    emit((e) => e.open(file));
+  /** Reads `path` when it opens in this window; null when it is open in another window, which
+   *  comes to the front, or opens in a new window. */
+  const request = async (path: string) => (await invoke<boolean>('request_open', { path })) ? read(path) : null;
+
+  /** Shows the file `get` reads, if any. */
+  const show = (get: () => Promise<OpenedFile | null>) => serial(async () => {
+    const file = await get();
+    if (file) emit((e) => e.open(file));
   });
 
   const pickFile = async (): Promise<OpenedFile | null> => {
     const path = await open({ multiple: false, directory: false, filters: FILTERS });
-    return path ? read(path) : null;
+    return path ? request(path) : null;
   };
 
+  // This window's events only: Rust sends each to one window.
+  const win = getCurrentWebviewWindow();
   await Promise.all([
-    listen<string>('open-path', (e) => openPath(e.payload)),
-    listen<string>('menu', (e) => {
-      if (e.payload === 'open') serial(async () => {
-        const file = await pickFile();
-        if (file) emit((ev) => ev.open(file));
-      });
+    // Rust has decided it opens here.
+    win.listen<string>('open-path', (e) => show(() => read(e.payload))),
+    win.listen<string>('menu', (e) => {
+      if (e.payload === 'open') show(pickFile);
       else emit((ev) => ev.command(e.payload));
     }),
     // Another program changed the open file (our own saves are not reported). The app asks, in
     // its own dialog, so the safe answer can be the default (the native one makes OK the default).
-    listen<string>('file-changed', (e) => {
+    win.listen<string>('file-changed', (e) => {
       if (e.payload === current) emit((ev) => ev.changedOnDisk(e.payload));
     }),
-    listen<'close' | 'quit'>('close-requested', (e) => emit((ev) => ev.closeRequested(e.payload))),
-    getCurrentWebview().onDragDropEvent((e) => {
-      if (e.payload.type === 'drop' && e.payload.paths.length) openPath(e.payload.paths[0]);
+    win.listen<'close' | 'quit'>('close-requested', (e) => emit((ev) => ev.closeRequested(e.payload))),
+    win.onDragDropEvent((e) => {
+      if (e.payload.type === 'drop' && e.payload.paths.length) {
+        const [path] = e.payload.paths;
+        show(() => request(path));
+      }
     }),
   ]);
 
   // Listeners first: a file handed over by the OS after this point arrives as 'open-path'.
   const initial = await invoke<string | null>('startup').catch(() => null);
-  if (initial) openPath(initial);
+  if (initial) show(() => read(initial));
 
   return {
     kind: 'desktop',
     pickFile,
     openPath: read,
+    request,
     recents: () => invoke<string[]>('recent_files'),
     showing: (file) => {
       current = file?.path ?? null;
-      void invoke('show_file', { path: current });
+      void invoke('show_file', { path: current, open: file !== null });
     },
     connect: (e) => {
       events = e;

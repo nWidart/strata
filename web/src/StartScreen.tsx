@@ -65,7 +65,7 @@ export function StartScreen({ host, busy, error, onOpen, onSample, onFile, onNot
   error: OpenError | null;
   onOpen(): void;
   onSample(): void;
-  onFile(file: Promise<import('./host').OpenedFile>): void;
+  onFile(file: Promise<import('./host').OpenedFile | null>): void;
   onNotation(): void;
 }) {
   const [recents, setRecents] = useState<string[] | null>(null);
@@ -125,7 +125,7 @@ export function StartScreen({ host, busy, error, onOpen, onSample, onFile, onNot
               <ul>
                 {recents.map((p) => (
                   <li key={p}>
-                    <button className="recent" onClick={() => onFile(host.openPath(p))} disabled={busy} title={p}>
+                    <button className="recent" onClick={() => onFile(host.request(p))} disabled={busy} title={p}>
                       <FileIcon />
                       <span className="recent-name">{baseName(p)}</span>
                       {/* Cut from the left when long (rtl), the path itself kept left to right: in
