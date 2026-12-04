@@ -1,6 +1,6 @@
 // The library (no model open): every model by folder, with stars, status, owner and tags, sorting,
 // a search across models, their views and elements, and a detail panel; and the way to open files
-// outside it and the bundled sample. Opening a model hands it to
+// outside it, the bundled sample and the starters as examples. Opening a model hands it to
 // the app. The layout and behaviour follow umlaut's library page (LibraryPage.tsx there); the
 // unit here is a model, a whole `.archimate` file, which a card shows by its cover view.
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
@@ -18,7 +18,7 @@ import {
 import { setModelProperty, useOverviews, type OverviewResult, type OverviewSource } from './libraryIndex';
 import type { Layer, Overview } from './model';
 import { ErrorPanel, type OpenError } from './openError';
-import { templateModel } from './starters';
+import { EXAMPLES, SAMPLE, templateModel, type Example } from './starters';
 import { useStored } from './stored';
 import { revert, TextInput } from './TextInput';
 import { ThemeToggle } from './ThemeToggle';
@@ -91,7 +91,7 @@ function counts(r: OverviewResult | undefined): string | null {
   return `${plural(r.overview.views.length, 'view')} · ${plural(r.overview.elements, 'element')}`;
 }
 
-export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel, onSample, onNotation, toast, dropped }: {
+export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel, onExample, onNotation, toast, dropped }: {
   host: Host;
   busy: boolean;
   error: OpenError | null;
@@ -101,7 +101,8 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
   onOpenFile(): void;
   /** New model: Blank or a starter, made in the shown folder. */
   onNewModel(): void;
-  onSample(): void;
+  /** Opens a bundled example as it is, unsaved. */
+  onExample(example: Example): void;
   onNotation(): void;
   toast(message: string): void;
   /** Receives the files dropped on the desktop window while the library shows. */
@@ -502,11 +503,13 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
         </ul>
         <div className="nav-head"><span>Examples</span></div>
         <ul className="nav-list">
-          <li>
-            <button className="nav-item" onClick={onSample} disabled={busy} aria-label="Open the Archisurance sample" title="Opens a copy of Archi's sample model">
-              <SampleIcon /><span className="nav-label">Archisurance</span>
-            </button>
-          </li>
+          {EXAMPLES.map((e) => (
+            <li key={e.id}>
+              <button className="nav-item" onClick={() => onExample(e)} disabled={busy} title={e.description}>
+                <SampleIcon /><span className="nav-label">{e.name}</span>
+              </button>
+            </li>
+          ))}
         </ul>
         <div className="lib-location">
           {root ? (
@@ -624,7 +627,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
               <p>Import Archi models, or drop <span className="mono">.archimate</span> files here. They are copied into {root ? <span className="mono">{root}</span> : 'this browser'}; saving changes only what you edited, so Archi and Git see a small, clean diff.</p>
               <div className="lib-empty-actions">
                 <button className="btn primary" onClick={() => fileInput.current?.click()}><ImportIcon />Import models…</button>
-                <button className="btn" onClick={onSample} disabled={busy}><SampleIcon />Open the sample</button>
+                <button className="btn" onClick={() => onExample(SAMPLE)} disabled={busy}><SampleIcon />Open the sample</button>
               </div>
             </div>
           ) : (

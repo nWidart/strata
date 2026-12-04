@@ -22,13 +22,24 @@ test('an empty library offers to import models and the sample', async ({ page })
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
   await expect(page.locator('.lib-empty h2')).toHaveText('Your library is empty');
   await expect(page.locator('.lib-location')).toHaveText('Saved in this browser');
-  await expect(page.getByRole('button', { name: 'Open the Archisurance sample' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open the sample' })).toBeVisible();
   // The browser keeps no recent files.
   await expect(page.locator('.recent-list')).toHaveCount(0);
   await page.getByRole('button', { name: 'Notation' }).click();
   await expect(page.locator('#elements [data-type]')).toHaveCount(61);
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+});
+
+test('Examples opens the sample and each starter as an unsaved model', async ({ page }) => {
+  await open(page);
+  const examples = page.locator('.lib-side .nav-list').last().locator('.nav-label');
+  await expect(examples).toHaveText(['Archisurance', 'Web app on Azure', 'Serverless on AWS', 'Microservices on Kubernetes', 'Capability map', 'Application landscape', 'EA repository skeleton']);
+  await page.getByRole('button', { name: 'Web app on Azure' }).click();
+  await expect(page.locator('.ws-toolbar .doc-name')).toHaveText('Web app on Azure');
+  await closeModel(page);
+  // Opening an example adds nothing to the library.
+  await expect(page.locator('.lib-empty h2')).toHaveText('Your library is empty');
 });
 
 test('importing models shows them as cards with their counts and cover view', async ({ page }) => {

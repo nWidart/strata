@@ -711,7 +711,7 @@ the label expressions strata knows (`${name}`, `${specialization}`, `${if:…}`,
   list of affected concepts), "Select uses". Not modal, like the problems panel.
 - Library (section 9): "New model" opens a dialog with "Blank" and the starter cards (name,
   one-line description, thumbnail); the model is created in the folder the library shows. The
-  bundled Archisurance sample stays under Examples in the library's sidebar.
+  bundled Archisurance sample stays under Examples in the library's sidebar, with the starters.
 - Import: ⌘K "Import specializations…" offers the bundled packs and "From a model file…", then a
   checklist grouped by category; nothing is added unasked. A summary toast says "Added 23, skipped
   2 already present". Creating a pack's kind from the dock or picker adds that one specialization
@@ -850,7 +850,7 @@ Relations, Views) and one view, "Default View"; ids are `id-` and a UUID's 32 he
   cards (name, one line, thumbnail); the model is made in the folder the library shows, named
   after the model ("(new model)", "Web app on Azure", numbered when taken), and opens (on the
   desktop, in another window when this one shows a model). The Archisurance sample stays under
-  Examples and is not a starter. The starters are in `presets/starters`, built by
+  Examples and is not a starter; Examples also lists the starters, opened as they are, unsaved. The starters are in `presets/starters`, built by
   `scripts/build-starters` (the test `crates/strata-core/tests/starters.rs`) from a source per
   starter: "Web app on Azure" rewrites `azure-aks.archimate` with 18 Azure pack kinds through
   strata's own commands; the others are written out (folders, elements with pack kinds,
@@ -1061,7 +1061,7 @@ library ("Close it first"); Rust knows which files windows show (`windows.rs`).
 ### Design
 
 - **Sidebar:** Home, All models, Starred, the folder tree (drop targets for moves, "+" for a new
-  folder), Examples (the Archisurance sample, opened as an unsaved copy), and at the foot the
+  folder), Examples (the Archisurance sample and the starters, each opened as an unsaved copy), and at the foot the
   library's location ("Change…" on the desktop, "Saved in this browser") and the theme switch.
 - **Header:** the scope's title or folder breadcrumbs, a count, Import…, New folder and New model
   (S4: Blank or a starter, made in the shown folder).
