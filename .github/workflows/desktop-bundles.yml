@@ -28,6 +28,7 @@ on:
       - desktop/**
       - Cargo.lock
       - .github/workflows/desktop-bundles.yml
+      - '!**/*.md'
   workflow_call:
     inputs:
       tag:
