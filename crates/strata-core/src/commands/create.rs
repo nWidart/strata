@@ -1,6 +1,6 @@
 //! Creating: elements (in the default folder for their type, optionally shown in a view),
 //! relationships with their connection (only what [`crate::rules`] allows), notes and groups,
-//! and adding existing concepts to a view.
+//! ArchiMate views, and adding existing concepts to a view.
 //!
 //! New fragments are what Archi writes for the same action (`ArchimateDiagramModelFactory`):
 //! an element named after its type, objects at the default size of their figure (120 x 55 for
@@ -229,14 +229,58 @@ fn insert_object(
 
 /// A top-level folder of the model by its `type` (`business`, `relations`, ...).
 pub(super) fn folder(tx: &Tx, ty: FolderType) -> Result<NodeId, CommandError> {
+    typed_folder(tx, ty.as_str(), ty.label())
+}
+
+fn typed_folder(tx: &Tx, ty: &str, label: &str) -> Result<NodeId, CommandError> {
     let doc = tx.doc();
-    let want = ty.as_str();
     doc.elements(doc.root())
-        .find(|&f| doc.name(f) == "folder" && doc.attr_raw(f, "type") == Some(want))
-        .map_or_else(
-            || refuse(format!("the model has no “{}” folder", ty.label())),
-            Ok,
-        )
+        .find(|&f| doc.name(f) == "folder" && doc.attr_raw(f, "type") == Some(ty))
+        .map_or_else(|| refuse(format!("the model has no “{label}” folder")), Ok)
+}
+
+/// The Views folder's `type`.
+const VIEWS: &str = "diagrams";
+
+/// The folder `id` names, refused unless it is the Views folder or one inside it; the Views
+/// folder when `id` is left out.
+fn views_folder(tx: &Tx, id: Option<&str>) -> Result<NodeId, CommandError> {
+    let Some(id) = id else {
+        return typed_folder(tx, VIEWS, "Views");
+    };
+    let node = node_of(tx.m, id)?;
+    let doc = tx.doc();
+    let top = std::iter::once(node)
+        .chain(doc.ancestors(node))
+        .take_while(|&a| doc.name(a) == "folder")
+        .last();
+    if top.and_then(|t| doc.attr_raw(t, "type")) != Some(VIEWS) {
+        return refuse(format!(
+            "{} is not the Views folder or a folder in it",
+            display_name(tx.m, node)
+        ));
+    }
+    Ok(node)
+}
+
+/// `<element xsi:type="archimate:…" name="…" id="…"/>`, the name left out when empty, as EMF
+/// writes a new concept or view.
+fn element_xml(ty: &str, name: &str, id: &str) -> String {
+    let mut xml = format!("<element xsi:type=\"archimate:{ty}\"");
+    if !name.is_empty() {
+        xml.push_str(&attr("name", name));
+    }
+    xml.push_str(&attr("id", id));
+    xml.push_str("/>");
+    xml
+}
+
+/// Inserts an `<element>` (a concept or view) at the end of a folder, where EMF appends it.
+pub(super) fn insert_last(tx: &mut Tx, folder: NodeId, xml: &str) -> Result<NodeId, CommandError> {
+    let doc = tx.doc();
+    let before =
+        schema::class_of(doc, folder).and_then(|c| schema::child_before(doc, folder, c, "element"));
+    tx.insert_xml(folder, before, xml)
 }
 
 /// Inserts a concept (`<element>`) at the end of a folder, where EMF appends it.
@@ -245,10 +289,7 @@ pub(super) fn insert_concept(
     folder: NodeId,
     xml: &str,
 ) -> Result<NodeId, CommandError> {
-    let doc = tx.doc();
-    let before =
-        schema::class_of(doc, folder).and_then(|c| schema::child_before(doc, folder, c, "element"));
-    let node = tx.insert_xml(folder, before, xml)?;
+    let node = insert_last(tx, folder, xml)?;
     let id = tx
         .doc()
         .attr_raw(node, "id")
@@ -287,13 +328,7 @@ fn new_element(
         .map(|p| tx.m.name_of(p));
     let name = one_line(name.or(profile_name.as_deref()).unwrap_or(ty.label));
     let id = tx.new_id();
-    let mut xml = format!("<element xsi:type=\"archimate:{}\"", ty.name);
-    if !name.is_empty() {
-        xml.push_str(&attr("name", &name));
-    }
-    xml.push_str(&attr("id", &id));
-    xml.push_str("/>");
-    let element = insert_concept(tx, folder, &xml)?;
+    let element = insert_concept(tx, folder, &element_xml(ty.name, &name, &id))?;
     if let Some(p) = profile {
         assign(tx, element, p)?;
     }
@@ -418,6 +453,27 @@ pub fn create_element(
     });
     Ok(())
 }
+
+/// The tree's New › ArchiMate View (`TreeModelViewActionFactory`, `NewDiagramCommand`): an
+/// ArchiMate view named “New ArchiMate View” (or `name`), last in `folder` (default: the Views
+/// folder). Archi gives it no viewpoint.
+pub fn create_view(
+    tx: &mut Tx,
+    folder: Option<&str>,
+    name: Option<&str>,
+) -> Result<(), CommandError> {
+    let folder = views_folder(tx, folder)?;
+    let name = one_line(name.unwrap_or(NEW_VIEW));
+    let id = tx.new_id();
+    let xml = element_xml("ArchimateDiagramModel", &name, &id);
+    let view = insert_last(tx, folder, &xml)?;
+    tx.created().views.push(id);
+    tx.label(format!("Create view {}", label_name(tx.m, view, false)));
+    Ok(())
+}
+
+/// Archi's name for a new view (`TreeModelViewActionFactory_1`).
+const NEW_VIEW: &str = "New ArchiMate View";
 
 pub fn add_to_view(
     tx: &mut Tx,

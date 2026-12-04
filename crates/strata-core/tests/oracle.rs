@@ -382,6 +382,21 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                 },
             ],
         ),
+        (
+            // The tree's New › ArchiMate View, in the Views folder (by default and by id).
+            "new views",
+            ARCHISURANCE,
+            vec![
+                Command::CreateView {
+                    folder: None,
+                    name: None,
+                },
+                Command::CreateView {
+                    folder: Some(s("e64e9b49")),
+                    name: Some(s("Claims & <Payments> \"Q4\"")),
+                },
+            ],
+        ),
         ("notes and another model", TESTMODEL1, vec![]),
     ]
 }

@@ -73,6 +73,9 @@ export interface AppCommands {
   copyObjects(cut: boolean): Snapshot | null;
   /** Archi's Paste into the active view. */
   paste(): void;
+  /** Creates an ArchiMate view in `folder` (when it is the Views folder or one in it, else in
+   *  the Views folder), opens it and names it in the tree. */
+  newView(folder?: string): void;
   /** The tree's Duplicate of elements and views. */
   duplicate(ids: string[]): void;
   /** Removes every bendpoint of the connections, so they run straight. */
@@ -323,6 +326,10 @@ export const ACTIONS: Action[] = [
     label: (c) => (c.selection.length === 1 ? 'Connect from the selection…' : 'Connect…'),
     enabled: hasView, run: (c) => c.app.connect(),
   },
+  {
+    id: 'create.view', group: 'Create', label: 'New view',
+    enabled: (c) => c.hasModel, run: (c) => c.app.newView(c.subject?.kind === 'folder' ? c.subject.id : undefined),
+  },
   { id: 'create.importSpecializations', group: 'Create', label: 'Import specializations…', enabled: (c) => c.hasModel, run: (c) => c.app.importSpecializations() },
 
   // Archi's View › Position, on the selection's primary object (the last selected).
@@ -511,6 +518,8 @@ export const MENUS = {
     '-', 'edit.duplicate', 'edit.deleteFromModel',
     '-', 'item.copyName', 'item.copyId',
   ],
+  /** The Views folder and its folders. */
+  viewsFolder: ['create.view', '-', 'edit.rename', '-', 'item.copyName', 'item.copyId'],
   tab: ['tab.close', 'tab.closeOthers', '-', 'view.paper'],
 } satisfies Record<string, MenuSpec[]>;
 

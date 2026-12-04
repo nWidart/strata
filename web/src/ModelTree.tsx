@@ -215,6 +215,12 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
       onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
       onKeyDown={onKeyDown}
       onFocus={() => { if (cursor === null && rows.length) setCursor(rows[0].item.id); }}
+      onContextMenu={(e) => {
+        // Below the rows of Views, the menu is the Views folder's (New view), as in Archi.
+        if (e.defaultPrevented || mode !== 'views' || !diagrams) return;
+        e.preventDefault();
+        onMenu(diagrams, e.clientX, e.clientY);
+      }}
     >
       <div className="tree-space" style={{ height: rows.length * ROW }}>
         {rows.slice(first, last).map((row, k) => {

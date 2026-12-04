@@ -208,6 +208,13 @@ pub enum Command {
         #[serde(default)]
         preset: Option<Preset>,
     },
+    /// Create an ArchiMate view named “New ArchiMate View” (unless `name` is given) last in
+    /// `folder`, the Views folder or one in it (default: the Views folder), as the model tree's
+    /// New › ArchiMate View does.
+    CreateView {
+        folder: Option<String>,
+        name: Option<String>,
+    },
     /// Show an existing concept in a view: an element as a new object (with connections for its
     /// relationships to elements already in the view, as Archi's drop does unless
     /// `connections` is false), a relationship as a connection between objects showing its ends.
@@ -454,6 +461,9 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             profile.as_deref(),
             preset.as_ref(),
         ),
+        Command::CreateView { folder, name } => {
+            create::create_view(&mut tx, folder.as_deref(), name.as_deref())
+        }
         Command::AddToView {
             concept,
             place,
