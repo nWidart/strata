@@ -260,8 +260,8 @@ pub(super) fn insert_concept(
 
 /// Creates an element of `ty` in its default folder with the specialization `profile` or the
 /// [`Preset`]'s (added on first use) and the preset's properties. It is named `name`, else
-/// after its specialization, else after its type, as Archi's `ArchimateDiagramModelFactory`
-/// names it.
+/// after its specialization `profile`, as Archi's `ArchimateDiagramModelFactory` names it, else
+/// after its type: a preset's kind is shown by its label, so its name stays plain.
 fn new_element(
     tx: &mut Tx,
     ty: &ElementType,
@@ -282,7 +282,9 @@ fn new_element(
         (p, None) => profile_for_new(tx, p)?,
     };
     let folder = folder(tx, ty.folder)?;
-    let profile_name = profile.map(|p| tx.m.name_of(p));
+    let profile_name = profile
+        .filter(|_| preset.is_none())
+        .map(|p| tx.m.name_of(p));
     let name = one_line(name.or(profile_name.as_deref()).unwrap_or(ty.label));
     let id = tx.new_id();
     let mut xml = format!("<element xsi:type=\"archimate:{}\"", ty.name);

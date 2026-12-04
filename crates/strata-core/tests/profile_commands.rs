@@ -398,8 +398,10 @@ fn creating_with_a_profile_is_one_step() {
             profile: None,
         },
     );
-    let end = &o.created.concepts[0];
-    assert_eq!(e.model().concept(end).unwrap().specializations, ["p-func"]);
+    let end = e.model().concept(&o.created.concepts[0]).unwrap();
+    assert_eq!(end.specializations, ["p-func"]);
+    // Named after its specialization, as Archi names it.
+    assert_eq!(end.name, "Azure Function");
     // A specialization of another type is refused, and nothing is created.
     assert!(
         refused(

@@ -251,18 +251,15 @@ fn a_pack_kind_is_added_on_first_use_with_its_defaults_in_one_step() {
     let o = run(&mut e, create(preset.clone(), 700));
     assert_eq!(o.created.profiles.len(), 1, "the specialization is added");
     assert!(o.delta.profiles);
-    assert_eq!(
-        e.history().undo.as_deref(),
-        Some("Create Node “Function App”")
-    );
+    assert_eq!(e.history().undo.as_deref(), Some("Create Node"));
     let xml = text_of(&e);
     let element = o.created.concepts[0].clone();
-    // Named after its specialization, as Archi names it, and given it.
+    // Named after its type, not its specialization (the label shows that), and given it.
     let profile = &e.model().profile_list()[0];
     assert_eq!(profile.name, "Function App");
     assert_eq!(profile.uses, 1);
     assert!(xml.contains(&format!(
-        "<element xsi:type=\"archimate:Node\" name=\"Function App\" id=\"{element}\" profiles=\"{}\">",
+        "<element xsi:type=\"archimate:Node\" name=\"Node\" id=\"{element}\" profiles=\"{}\">",
         profile.id
     )));
     assert!(xml.contains("<property key=\"azure.resourceType\" value=\"Microsoft.Web/sites\"/>"));
@@ -355,6 +352,8 @@ fn a_pack_kind_as_a_new_connection_end() {
         },
     );
     assert_eq!(o.created.profiles.len(), 1);
+    let end = &o.created.concepts[0];
+    assert_eq!(e.model().concept(end).unwrap().name, "Node");
     let xml = text_of(&e);
     assert!(xml.contains("value=\"Microsoft.Web/sites\""));
     assert!(xml.contains("fillColor=\"#e8f1fb\""));
