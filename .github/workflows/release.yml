@@ -1,0 +1,83 @@
+# Publishes a release when a v* tag is pushed: the desktop bundles go to a GitHub release and the
+# web app to GitHub Pages. The tag must match the crate and app versions (scripts/check-version.sh).
+#
+# To release: bump the versions in Cargo.toml and desktop/src-tauri/Cargo.toml, add the release to
+# CHANGELOG.md under "## <version>" (used as the release notes; GitHub writes notes otherwise),
+# merge, then tag main and push the tag: git tag v1.2.3 && git push origin v1.2.3.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the tag against the versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/check-version.sh "$GITHUB_REF_NAME"
+
+  bundles:
+    name: Desktop bundles
+    needs: check
+    uses: ./.github/workflows/desktop-bundles.yml
+    with:
+      tag: ${{ github.ref_name }}
+
+  pages:
+    name: Web app
+    needs: check
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+
+  release:
+    name: GitHub release
+    needs: bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+      - name: Checksum the bundles
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Write the release notes
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          if [ -f CHANGELOG.md ]; then
+            awk -v v="$version" '
+              /^## / { if (found) exit; found = ($2 == v || $2 == "[" v "]"); next }
+              found' CHANGELOG.md > notes.md
+          fi
+          if [ -s notes.md ]; then echo "notes=--notes-file notes.md"; else echo "notes=--generate-notes"; fi >> "$GITHUB_ENV"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A pre-release for tags such as v1.2.3-beta.1.
+          prerelease=$([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease || true)
+          # shellcheck disable=SC2086
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --verify-tag $notes $prerelease
