@@ -6,7 +6,7 @@ import { ACTIONS, isMac, keyLabel, nameOf, type Action } from './actions';
 import { CloseIcon } from './icons';
 
 /** Groups in the order a newcomer needs them. */
-const ORDER = ['General', 'File', 'Edit', 'Create', 'Selection', 'View', 'Item', 'Tabs', 'Layout', 'Help'];
+const ORDER = ['General', 'File', 'Edit', 'Create', 'Selection', 'Position', 'View', 'Item', 'Tabs', 'Layout', 'Help'];
 
 /** A row that is not an action: keys (as in the registry, "Mod+Enter") and gestures (words). */
 type Row = { what: string; keys?: string[]; gestures?: string[]; /** Keys that work together (arrows), not alternatives. */ set?: boolean };

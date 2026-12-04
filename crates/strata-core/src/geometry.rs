@@ -9,7 +9,8 @@
 //! - **Default sizes**: a width or height of -1 takes the figure's preferred size for that
 //!   dimension (Draw2d `XYLayout`): 120 × 55 for ArchiMate elements and view references
 //!   (`IGraphicalObjectUIProvider.defaultSize`, preferences `DEFAULT_ARCHIMATE_FIGURE_*`),
-//!   15 × 15 for a Junction, 400 × 140 for a Group and a Grouping, 185 × 80 for a Note. A
+//!   15 × 15 for a Junction, 400 × 140 for a Group and a Grouping, 185 × 80 for a Note, and
+//!   55 × 55 for a Function or a Principle drawn as its alternate figure. A
 //!   container grows to hold its children plus 10 px (`AbstractContainerFigure.getDefaultSize`).
 //! - **Bendpoints** are Draw2d `RelativeBendpoint`s (`DiagramConnectionEditPart.refreshBendpoints`):
 //!   bendpoint `i` of `n` has weight `w = (i + 1) / (n + 1)` and sits at

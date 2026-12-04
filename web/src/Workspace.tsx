@@ -272,6 +272,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
       const c = id ? model.concept(id) : null;
       if (c) store.set({ selection: [], subject: { id, kind: c.kind, name: c.name }, sidebarMode: 'model', treeReveal: { id, seq: ++seq.current } });
     },
+    align: (ids, alignment) => {
+      if (ids.length) run({ type: 'align', ids, alignment });
+    },
     addElement: (type) => canvas.current ? canvas.current.addElement(type) : base.toast('Open a view to add elements to it'),
     addNote: () => canvas.current ? canvas.current.addNote() : base.toast('Open a view to add a note to it'),
     addGroup: () => canvas.current ? canvas.current.addGroup() : base.toast('Open a view to add a group to it'),

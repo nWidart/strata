@@ -469,6 +469,17 @@ Sizes are relative (S/M/L), not dates.
   kept when the model closes, so objects paste into another model; Paste Special is not offered;
   view references to a view the target model lacks are dropped, and so are image and
   specialization references the target model lacks.)*
+- *(Status: alignment tools done, ported from GEF's `AlignmentAction` and `MatchSizeAction` and
+  Archi's `DefaultEditPartSizeAction`: align left, center, right, top, middle and bottom, match
+  width, height and size, and default size, in the canvas menu's Position submenu and the
+  command palette. The last object selected is the primary selection, which the selection keeps
+  in click order. Align needs two or more objects in one container, leaving out those inside a
+  selected one; offsets round down as Draw2d's `PrecisionRectangle` does. Default size is the
+  figure's size (now square, 55 × 55, for a Function or Principle drawn as its alternate figure,
+  as Archi's `getDefaultSquareSize`), grown to hold a container's children plus 10 px, and is
+  written out where the file had Archi's -1, as Archi writes it. The core works each tool out
+  (`Align`) and applies it as one `SetBounds`, so one undo step. Departure: an image-filled
+  object's default size is not its image's size.)*
 - Alternative figures, bendpoint editing, re-parenting with nested-relationship prompts, connection-to-connection editing.
 - Appearance editing, images and archive format, specializations and profile icons.
 - Viewpoints (filter the palette), copy/paste, alignment tools, find and replace, multi-window.

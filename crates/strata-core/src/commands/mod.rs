@@ -17,6 +17,7 @@
 //! [`Delta`] tells the app what a change touched, computed from the primitives alone, so undo and
 //! redo report it the same way.
 
+pub mod align;
 pub mod concepts;
 pub mod create;
 pub mod paste;
@@ -29,6 +30,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+pub use align::Alignment;
 pub use create::{NewEnd, Place};
 pub use paste::{Point, Snapshot};
 pub use reconnect::End;
@@ -54,6 +56,12 @@ pub enum Command {
         items: Vec<BoundsChange>,
         #[serde(default)]
         nudge: bool,
+    },
+    /// Align diagram objects with the last of `ids` (the primary selection), match its size, or
+    /// give them their default size: one `SetBounds` (see [`align`]).
+    Align {
+        ids: Vec<String>,
+        alignment: Alignment,
     },
     /// Move diagram objects into `parent` (an element's box or a group; the view itself when
     /// left out) at `x`, `y` relative to it, as Archi's drop on a container does. An object
@@ -321,6 +329,7 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
             items,
             relationships,
         } => views::reparent(&mut tx, view, parent.as_deref(), items, relationships),
+        Command::Align { ids, alignment } => align::align(&mut tx, ids, *alignment),
         Command::SetFigure { ids, figure } => views::set_figure(&mut tx, ids, *figure),
         Command::SetStyle { ids, style } => views::set_style(&mut tx, ids, style),
         Command::SetViewpoint { view, viewpoint } => views::set_viewpoint(&mut tx, view, viewpoint),

@@ -958,7 +958,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(18) {
+            let command = match rand(19) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -1215,6 +1215,35 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                         pick(&views, rand(views.len()))
                     };
                     Command::Duplicate { ids: vec![id(n)] }
+                }
+                17 => {
+                    // An alignment tool on objects of one view, the last as primary.
+                    let o = pick(&objects, rand(objects.len()));
+                    let view = m.object(o).unwrap().view;
+                    let same: Vec<_> = m
+                        .objects
+                        .iter()
+                        .filter(|c| c.view == view)
+                        .map(|c| c.node)
+                        .collect();
+                    let mut ids: Vec<String> = (0..1 + rand(3))
+                        .map(|_| id(pick(&same, rand(same.len()))))
+                        .collect();
+                    ids.dedup();
+                    use strata_core::commands::Alignment::*;
+                    let alignment = [
+                        Left,
+                        Center,
+                        Right,
+                        Top,
+                        Middle,
+                        Bottom,
+                        MatchWidth,
+                        MatchHeight,
+                        MatchSize,
+                        DefaultSize,
+                    ][rand(10)];
+                    Command::Align { ids, alignment }
                 }
                 _ => {
                     // Edit or reorder the properties of something that has some.

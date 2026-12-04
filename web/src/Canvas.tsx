@@ -207,8 +207,12 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
   // xyflow reports the user's selection as `select` changes; they update the store, which the
   // effect above mirrors back into the nodes. One direction each, so they cannot ping-pong.
   const publish = useCallback((ns: CanvasNode[], es: ConnectionEdge[]) => {
-    const ids = [...ns.filter((n) => n.selected).map((n) => n.id), ...es.filter((e) => e.selected).map((e) => e.id)];
-    if (!sameIds(ids, store.get().selection)) store.set({ selection: ids });
+    const now = new Set([...ns.filter((n) => n.selected).map((n) => n.id), ...es.filter((e) => e.selected).map((e) => e.id)]);
+    // In the order selected: the last is the primary selection, which the alignment tools
+    // line the others up with (GEF's primary is the last selected).
+    const before = store.get().selection;
+    const ids = [...before.filter((id) => now.has(id)), ...[...now].filter((id) => !before.includes(id))];
+    if (!sameIds(ids, before)) store.set({ selection: ids });
   }, [store]);
 
   // ---- live routes while objects move ---------------------------------------------------------
