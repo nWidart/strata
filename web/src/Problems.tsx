@@ -1,6 +1,7 @@
 // The problems panel: what the validator found (crates/strata-core/src/validate.rs), errors
 // first. A click jumps to the object, connection, concept or view. Collapsed to a count in the
-// toolbar by default; kept current as the model changes.
+// toolbar by default; kept current as the model changes. A problem the core can repair offers
+// it as a button (`Problem.fix`).
 import { CheckCircleIcon, CloseIcon, ErrorIcon, InfoIcon, WarningIcon } from './icons';
 import type { Problem, Report, Severity } from './model';
 
@@ -9,7 +10,7 @@ const NAMES: Record<Severity, string> = { error: 'Error', warning: 'Warning', in
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-export function ProblemsPanel({ report, onReveal, onClose }: { report: Report; onReveal(p: Problem): void; onClose(): void }) {
+export function ProblemsPanel({ report, onReveal, onFix, onClose }: { report: Report; onReveal(p: Problem): void; onFix(p: Problem): void; onClose(): void }) {
   const { problems } = report;
   const summary = [
     report.errors && count(report.errors, 'error'),
@@ -35,13 +36,14 @@ export function ProblemsPanel({ report, onReveal, onClose }: { report: Report; o
           {problems.map((p, i) => {
             const Icon = ICONS[p.severity];
             return (
-              <li key={i}>
+              <li key={i} className="problem-row">
                 <button className={`problem ${p.severity}`} onClick={() => onReveal(p)} disabled={!p.id} data-kind={p.kind}>
                   <Icon />
                   <span className="sr-only">{NAMES[p.severity]}: </span>
                   <span className="problem-msg">{p.message}</span>
                   <span className="problem-line">line {p.line}</span>
                 </button>
+                {p.fix && <button className="btn small problem-fix" onClick={() => onFix(p)}>{p.fix.label}</button>}
               </li>
             );
           })}

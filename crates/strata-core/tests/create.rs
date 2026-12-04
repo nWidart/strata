@@ -48,6 +48,7 @@ fn place(view: &str, parent: Option<&str>, x: i32, y: i32) -> Place {
 
 fn create(ty: &str, name: Option<&str>, at: Option<Place>) -> Command {
     Command::CreateElement {
+        profile: None,
         element_type: ty.into(),
         name: name.map(str::to_string),
         place: at,
@@ -56,6 +57,7 @@ fn create(ty: &str, name: Option<&str>, at: Option<Place>) -> Command {
 
 fn connect(view: &str, source: &str, target: &str, ty: &str) -> Command {
     Command::Connect {
+        profile: None,
         view: view.into(),
         source: Some(source.into()),
         target: Some(target.into()),
@@ -566,10 +568,12 @@ fn invalid_relationships_are_refused_with_the_reason() {
     let err = e
         .execute(
             &Command::Connect {
+                profile: None,
                 view: VIEW.into(),
                 source: Some(o.clone()),
                 target: None,
                 new_end: Some(NewEnd {
+                    profile: None,
                     concept: None,
                     element_type: Some("BusinessActor".into()),
                     name: None,
@@ -628,10 +632,12 @@ fn connecting_to_a_new_element_is_one_undo_step() {
     let o = run(
         &mut e,
         Command::Connect {
+            profile: None,
             view: VIEW.into(),
             source: Some("3732".into()),
             target: None,
             new_end: Some(NewEnd {
+                profile: None,
                 concept: None,
                 element_type: Some("BusinessService".into()),
                 name: Some("Claim Registration".into()),
@@ -672,10 +678,12 @@ fn connecting_to_a_new_element_is_one_undo_step() {
     let o = run(
         &mut e,
         Command::Connect {
+            profile: None,
             view: VIEW.into(),
             source: None,
             target: Some("3732".into()),
             new_end: Some(NewEnd {
+                profile: None,
                 concept: Some("1337".into()),
                 element_type: None,
                 name: None,

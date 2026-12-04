@@ -23,6 +23,7 @@
 
 use serde::Deserialize;
 
+use super::profiles::{assign, profile_for_new};
 use super::{CommandError, Tx, display_name, label_name, node_of, refuse};
 use crate::metamodel::{self, ElementType, FolderType, RelationshipType, element_type};
 use crate::model::{ObjectKind, RefKind, ViewKind};
@@ -51,6 +52,9 @@ pub struct NewEnd {
     pub concept: Option<String>,
     pub element_type: Option<String>,
     pub name: Option<String>,
+    /// The new element's specialization.
+    #[serde(default)]
+    pub profile: Option<String>,
     pub parent: Option<String>,
     pub x: i32,
     pub y: i32,
@@ -222,8 +226,15 @@ pub(super) fn insert_concept(
     Ok(node)
 }
 
-/// Creates an element of `ty` in its default folder, named `name` (else after its type).
-fn new_element(tx: &mut Tx, ty: &ElementType, name: Option<&str>) -> Result<NodeId, CommandError> {
+/// Creates an element of `ty` in its default folder, named `name` (else after its type), with
+/// the specialization `profile`.
+fn new_element(
+    tx: &mut Tx,
+    ty: &ElementType,
+    name: Option<&str>,
+    profile: Option<&str>,
+) -> Result<NodeId, CommandError> {
+    let profile = profile_for_new(tx, profile)?;
     let folder = folder(tx, ty.folder)?;
     let name = one_line(name.unwrap_or(ty.label));
     let id = tx.new_id();
@@ -233,7 +244,11 @@ fn new_element(tx: &mut Tx, ty: &ElementType, name: Option<&str>) -> Result<Node
     }
     xml.push_str(&attr("id", &id));
     xml.push_str("/>");
-    insert_concept(tx, folder, &xml)
+    let element = insert_concept(tx, folder, &xml)?;
+    if let Some(p) = profile {
+        assign(tx, element, p)?;
+    }
+    Ok(element)
 }
 
 /// Shows an element in a view: a new diagram object at `(x, y)` in `container`.
@@ -312,6 +327,7 @@ pub fn create_element(
     element_type: &str,
     name: Option<&str>,
     place: Option<&Place>,
+    profile: Option<&str>,
 ) -> Result<(), CommandError> {
     let Some(ty) = metamodel::element_type(element_type) else {
         return refuse(format!("{element_type} is not an ArchiMate element type"));
@@ -323,7 +339,7 @@ pub fn create_element(
         }
         None => None,
     };
-    let element = new_element(tx, ty, name)?;
+    let element = new_element(tx, ty, name, profile)?;
     if let (Some(c), Some(p)) = (target, place) {
         show_element(tx, c, element, (p.x, p.y), (p.width, p.height))?;
     }
@@ -464,7 +480,7 @@ fn place_new_end(
             let Some(ty) = element_type(ty) else {
                 return refuse(format!("{ty} is not an ArchiMate element type"));
             };
-            new_element(tx, ty, end.name.as_deref())?
+            new_element(tx, ty, end.name.as_deref(), end.profile.as_deref())?
         }
         (None, None) => return refuse("the new end needs an element type or a concept"),
     };
@@ -497,15 +513,27 @@ pub(super) fn new_relationship(
     insert_concept(tx, relations, &xml)
 }
 
-pub fn connect(
-    tx: &mut Tx,
-    view: &str,
-    source: Option<&str>,
-    target: Option<&str>,
-    new_end: Option<&NewEnd>,
-    relationship_type: &str,
-    name: Option<&str>,
-) -> Result<(), CommandError> {
+/// What [`connect`] makes (`Command::Connect`).
+pub struct Connection<'a> {
+    pub view: &'a str,
+    pub source: Option<&'a str>,
+    pub target: Option<&'a str>,
+    pub new_end: Option<&'a NewEnd>,
+    pub relationship_type: &'a str,
+    pub name: Option<&'a str>,
+    pub profile: Option<&'a str>,
+}
+
+pub fn connect(tx: &mut Tx, c: Connection) -> Result<(), CommandError> {
+    let Connection {
+        view,
+        source,
+        target,
+        new_end,
+        relationship_type,
+        name,
+        profile,
+    } = c;
     let Some(rt) = metamodel::relationship_type(relationship_type) else {
         return refuse(format!(
             "{relationship_type} is not an ArchiMate relationship type"
@@ -530,7 +558,11 @@ pub fn connect(
     if let Err(refusal) = tx.m.relationship_verdict(sc, tc, rt) {
         return refuse(tx.m.explain(refusal, rt, sc, tc));
     }
+    let profile = profile_for_new(tx, profile)?;
     let rel = new_relationship(tx, rt, sc, tc, name)?;
+    if let Some(p) = profile {
+        assign(tx, rel, p)?;
+    }
     add_connection(tx, sp, tp, rel)?;
     tx.label(format!(
         "Create {} relationship from {} to {}",

@@ -86,16 +86,29 @@ export async function createTauriHost(): Promise<Host> {
       early.splice(0).forEach((f) => f(e));
       return () => { if (events === e) events = null; };
     },
-    save: async (file, bytes, saveAs) => {
+    save: async (file, source, saveAs) => {
       let path = saveAs ? null : file.path;
       if (!path) {
         path = await saveDialog({ defaultPath: file.path ?? file.name, filters: FILTERS });
         if (!path) return null;
       }
-      // Raw bytes in the body (not JSON); the path in a header, which must be ASCII.
-      await invoke('save_file', bytes, { headers: { path: encodeURIComponent(path) } });
+      // Raw bytes in the body (not JSON); paths in headers, which must be ASCII.
+      const headers = { path: encodeURIComponent(path) };
+      // Beside a `.git` folder Archi keeps a model plain and its images in a folder next to it.
+      const folder = source.folder();
+      const inGit = folder !== null && (await invoke<boolean>('beside_git', { path }));
+      if (folder && inGit) {
+        for (const image of folder.images) {
+          await invoke('write_image', image.bytes, { headers: { ...headers, image: encodeURIComponent(image.path) } });
+        }
+      }
+      await invoke('save_file', folder && inGit ? folder.xml : source.bytes(), { headers });
       current = path;
-      return { name: baseName(path), path };
+      return { name: baseName(path), path, imagesFolder: inGit };
+    },
+    readImage: async (modelPath, imagePath) => {
+      const buffer = await invoke<ArrayBuffer | null>('read_image', { path: modelPath, image: imagePath });
+      return buffer && buffer.byteLength ? new Uint8Array(buffer) : null;
     },
     setDirty: (d) => {
       if (d === dirty) return;

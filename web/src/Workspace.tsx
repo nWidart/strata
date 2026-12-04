@@ -20,6 +20,7 @@ import { viewpointName } from './viewpoints';
 import type { Command, DeleteImpact, FindHit, HistoryState, Metamodel, Outcome, Problem, SearchHit, TreeItem, ViewData } from './model';
 import { ModelTree, subjectOf } from './ModelTree';
 import { ProblemsPanel } from './Problems';
+import { pickImageFile, SpecializationsPanel } from './Specializations';
 import { usePane, Splitter } from './Splitter';
 import { useStore } from './store';
 import { Tabs } from './Tabs';
@@ -106,6 +107,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   const sidebar = usePane({ key: 'strata.sidebar', width: 280, min: 220, max: 480 });
   const inspector = usePane({ key: 'strata.inspector', width: 320, min: 260, max: 520 });
   const [problemsOpen, setProblemsOpen] = useState(false);
+  const [specsOpen, setSpecsOpen] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [goto, setGoto] = useState(false);
   /** Find and replace: open (a new key each time ⌘F opens it afresh). */
@@ -164,6 +166,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     toggleSidebar: sidebar.toggle,
     toggleInspector: inspector.toggle,
     toggleProblems: () => setProblemsOpen((o) => !o),
+    toggleSpecializations: (open) => setSpecsOpen((o) => open ?? !o),
     setSidebarMode: (m) => {
       setMode(m);
       sidebar.setPane((p) => ({ ...p, open: true }));
@@ -282,7 +285,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     align: (ids, alignment) => {
       if (ids.length) run({ type: 'align', ids, alignment });
     },
-    addElement: (type) => canvas.current ? canvas.current.addElement(type) : base.toast('Open a view to add elements to it'),
+    addElement: (type, profile) => canvas.current ? canvas.current.addElement(type, profile) : base.toast('Open a view to add elements to it'),
     addNote: () => canvas.current ? canvas.current.addNote() : base.toast('Open a view to add a note to it'),
     addGroup: () => canvas.current ? canvas.current.addGroup() : base.toast('Open a view to add a group to it'),
     connect: () => canvas.current?.connect(),
@@ -309,7 +312,8 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
       tab: null,
       theme,
       paper: !!v && s.paper.has(v.id),
-      panes: { sidebar: sidebar.pane.open, inspector: inspector.pane.open, problems: problemsOpen },
+      panes: { sidebar: sidebar.pane.open, inspector: inspector.pane.open, problems: problemsOpen, specializations: specsOpen },
+      profiles: model.profiles(),
       sidebarMode: s.sidebarMode,
       history,
       canPaste,
@@ -452,6 +456,45 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     }
   };
 
+  /** Asks for an image file, adds it to the model and gives it to a specialization. */
+  const chooseProfileImage = async (profile: string) => {
+    const file = await pickImageFile();
+    if (!file) return;
+    try {
+      const path = model.addImage(new Uint8Array(await file.arrayBuffer()), file.name);
+      run({ type: 'setProfileImage', id: profile, image: path });
+    } catch (e) {
+      base.toast(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  /** Selects the concepts that have a specialization: their objects in the open view, else in
+   *  the first view showing any, else the first of them in the tree. */
+  const selectUses = (profile: string) => {
+    const uses = model.profileUses(profile) ?? [];
+    if (!uses.length) return;
+    const shownIn = (v: ViewData) => uses.flatMap((u) => occurrences(v, u.id));
+    const current = active ? model.view(active) : null;
+    const candidates = [current, ...uses.flatMap((u) => conceptViews(u.id)).map((v) => model.view(v.id))];
+    const v = candidates.find((c): c is ViewData => !!c && shownIn(c).length > 0);
+    if (v) {
+      openView(v.id);
+      selectOnCanvas(shownIn(v));
+      return;
+    }
+    const [u] = uses;
+    store.set({ sidebarMode: 'model', subject: { id: u.id, kind: u.kind, name: u.name } });
+    commands.revealInTree(u.id);
+  };
+
+  /** A problem's repair; choosing an image asks for a file first. */
+  const fixProblem = (p: Problem) => {
+    const repair = p.fix?.repair;
+    if (!repair) return;
+    if (repair.kind === 'chooseImage') void chooseProfileImage(repair.profile);
+    else run({ type: 'repair', repair });
+  };
+
   /** ⌘P found nothing: create an element with that name, in the open view if there is one. */
   const createNamed = (name: string) => {
     if (canvas.current && view?.kind === 'archimate') canvas.current.createNamed(name);
@@ -578,7 +621,8 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
                 />
               )}
             </div>
-            {problemsOpen && <ProblemsPanel report={report} onReveal={revealProblem} onClose={() => setProblemsOpen(false)} />}
+            {problemsOpen && <ProblemsPanel report={report} onReveal={revealProblem} onFix={fixProblem} onClose={() => setProblemsOpen(false)} />}
+            {specsOpen && <SpecializationsPanel onChooseImage={(id) => void chooseProfileImage(id)} onSelectUses={selectUses} onClose={() => setSpecsOpen(false)} />}
           </main>
           <Splitter side="right" pane={inspector.pane} setPane={inspector.setPane} toggle={inspector.toggle} min={260} max={520} label="inspector" />
           {inspector.pane.open && (

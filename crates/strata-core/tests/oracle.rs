@@ -162,26 +162,31 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                 };
                 vec![
                     Command::CreateElement {
+                        profile: None,
                         element_type: s("Capability"),
                         name: Some(s("Claims handling")),
                         place: None,
                     },
                     Command::CreateElement {
+                        profile: None,
                         element_type: s("BusinessActor"),
                         name: None,
                         place: Some(place(24, 600)),
                     },
                     Command::CreateElement {
+                        profile: None,
                         element_type: s("Grouping"),
                         name: None,
                         place: Some(place(240, 600)),
                     },
                     Command::CreateElement {
+                        profile: None,
                         element_type: s("Junction"),
                         name: None,
                         place: Some(place(700, 600)),
                     },
                     Command::Connect {
+                        profile: None,
                         view: s("3722"),
                         source: Some(s("3735")),
                         target: Some(s("3737")),
@@ -190,10 +195,12 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                         name: Some(s("talks to")),
                     },
                     Command::Connect {
+                        profile: None,
                         view: s("3722"),
                         source: Some(s("3732")),
                         target: None,
                         new_end: Some(NewEnd {
+                            profile: None,
                             concept: None,
                             element_type: Some(s("BusinessRole")),
                             name: Some(s("Claims clerk")),
@@ -612,4 +619,197 @@ fn archi_resaves_the_specializations_fixture_unchanged() {
     );
     assert_eq!(theirs_images, ours_images, "Archi's images differ");
     eprintln!("specializations fixture: Archi re-saves model.xml and its images byte for byte");
+}
+
+/// Archisurance edited by every specialization command: one with an added image (so the plain
+/// model becomes an archive), one assigned on create and on connect, a rename, the
+/// specialization label, and one created, used and deleted again.
+fn specialization_edits() -> Editor {
+    let specs =
+        Editor::load(include_bytes!("../../../fixtures/specializations.archimate").to_vec())
+            .unwrap();
+    let icon = specs.image("images/_s1FuncIcon0YQI9BEfCZHKJ.png").unwrap();
+    let mut e = Editor::load(ARCHISURANCE.to_vec()).unwrap();
+    let run = |e: &mut Editor, c: Command| {
+        e.execute(&c, 0.0)
+            .unwrap_or_else(|err| panic!("{c:?}: {err}"))
+    };
+    let image = e.add_image(icon, Some("core.png")).unwrap();
+    let core = run(
+        &mut e,
+        Command::CreateProfile {
+            name: Some(s("Core system")),
+            concept_type: s("ApplicationComponent"),
+            image: Some(image),
+            assign: Some(s("4112")),
+        },
+    )
+    .created
+    .profiles[0]
+        .clone();
+    run(
+        &mut e,
+        Command::SetConceptProfile {
+            concept: s("1399"),
+            profile: Some(core.clone()),
+        },
+    );
+    let flow = run(
+        &mut e,
+        Command::CreateProfile {
+            name: None,
+            concept_type: s("FlowRelationship"),
+            image: None,
+            assign: None,
+        },
+    )
+    .created
+    .profiles[0]
+        .clone();
+    run(
+        &mut e,
+        Command::Connect {
+            view: s("4056"),
+            source: Some(s("4112")),
+            target: Some(s("4113")),
+            new_end: None,
+            relationship_type: s("FlowRelationship"),
+            name: Some(s("sync")),
+            profile: Some(flow),
+        },
+    );
+    run(
+        &mut e,
+        Command::CreateElement {
+            element_type: s("ApplicationComponent"),
+            name: Some(s("Ledger")),
+            place: Some(Place {
+                view: s("4056"),
+                parent: None,
+                x: 700,
+                y: 600,
+                width: None,
+                height: None,
+            }),
+            profile: Some(core.clone()),
+        },
+    );
+    run(
+        &mut e,
+        Command::RenameProfile {
+            id: core,
+            name: s("Core & \"legacy\" system"),
+        },
+    );
+    run(
+        &mut e,
+        Command::SetLabelExpression {
+            ids: vec![s("4112"), s("4113")],
+            expression: Some(s(strata_core::view::SPECIALIZATION_LABEL)),
+        },
+    );
+    let gone = run(
+        &mut e,
+        Command::CreateProfile {
+            name: Some(s("Temporary")),
+            concept_type: s("BusinessActor"),
+            image: None,
+            assign: Some(s("1337")),
+        },
+    )
+    .created
+    .profiles[0]
+        .clone();
+    run(&mut e, Command::DeleteProfile { id: gone });
+    e
+}
+
+/// The planted specialization problems, each repaired as the problems panel would.
+fn repaired_problems() -> Editor {
+    let mut e = Editor::load(
+        include_bytes!("../../../fixtures/specialization-problems.archimate").to_vec(),
+    )
+    .unwrap();
+    while let Some(repair) = e
+        .problems()
+        .problems
+        .iter()
+        .find_map(|p| p.fix.clone().map(|f| f.repair))
+    {
+        let c = match repair {
+            strata_core::commands::Repair::ChooseImage { profile } => Command::SetProfileImage {
+                id: profile,
+                image: None,
+            },
+            repair => Command::Repair { repair },
+        };
+        e.execute(&c, 0.0).unwrap();
+    }
+    e
+}
+
+#[test]
+fn specialization_edits_apply() {
+    let e = specialization_edits();
+    assert!(e.saves_as_archive());
+    assert_eq!(e.model().stats().dangling, 0);
+    assert!(repaired_problems().problems().problems.is_empty());
+}
+
+/// Archi opens Archisurance edited by the specialization commands, and the repaired problems
+/// fixture, and saves the same `model.xml` and images (the ZIP entries' dates differ).
+#[test]
+fn archi_resaves_specialization_edits_unchanged() {
+    if std::env::var_os("STRATA_REQUIRE_ORACLE").is_none() {
+        eprintln!("skipped: set STRATA_REQUIRE_ORACLE=1 to run Archi (it may show dialogs)");
+        return;
+    }
+    let archi =
+        archi().expect("STRATA_REQUIRE_ORACLE is set but Archi was not found (set STRATA_ARCHI)");
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("oracle-specializations");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut failures = Vec::new();
+    for (name, e) in [
+        ("specialization edits", specialization_edits()),
+        ("repaired problems", repaired_problems()),
+    ] {
+        let ours = e.save();
+        let input = dir.join(format!("{name}-strata.archimate"));
+        let output = dir.join(format!("{name}-archi.archimate"));
+        std::fs::write(&input, &ours).unwrap();
+        let theirs = match archi_round_trip(&archi, &input, &output) {
+            Ok(theirs) => theirs,
+            Err(log) => {
+                failures.push(format!("{name}: Archi did not load and save it:\n{log}"));
+                continue;
+            }
+        };
+        let contents = |bytes: &[u8]| {
+            let e = Editor::load(bytes.to_vec()).unwrap();
+            let mut images: Vec<_> = e
+                .images()
+                .into_iter()
+                .map(|i| (e.image(&i.path).unwrap(), i.path))
+                .collect();
+            images.sort_by(|a, b| a.1.cmp(&b.1));
+            (e.is_archive(), e.model().save(), images)
+        };
+        let (ours, theirs) = (contents(&ours), contents(&theirs));
+        if ours.0 != theirs.0 {
+            failures.push(format!(
+                "{name}: archive {} but Archi's {}",
+                ours.0, theirs.0
+            ));
+        } else if ours.1 != theirs.1 {
+            failures.push(format!(
+                "{name}: Archi's model differs:\n{}",
+                diff(&ours.1, &theirs.1)
+            ));
+        } else if ours.2 != theirs.2 {
+            failures.push(format!("{name}: Archi's images differ"));
+        } else {
+            eprintln!("{name}: Archi re-saves the model and its images byte for byte");
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

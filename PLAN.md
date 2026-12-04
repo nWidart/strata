@@ -641,26 +641,32 @@ Checked for S1 against Archi 5.5.0's source (the installed Archi, used as the or
 - **Relationships and junctions** cannot have a specialization image: Archi's specializations
   manager offers none for them (`ProfilesManagerDialog`).
 
-Still to check before S2 *(unverified)*:
-- Names: unique per `(name, conceptType)`, case-insensitive or not. Archi's
-  `SpecializationsManagerDialog`.
-- Deleting a used specialization: does Archi clear it from concepts, refuse, or ask?
-- How Archi names an added image in `images/` (`ArchiveManager.addImageFromFile`: a hash?), so a
-  pack image imported twice is stored once.
-
-Open: what a plain-XML model becomes when its first image arrives. Archi 5.5.0
-(`ArchiveManager.saveModel`, `useArchiveFormat`) saves an archive (a ZIP: `model.xml` first, then
-the images the model refers to) whenever the model refers to an image it holds, unless a `.git`
-folder sits next to the file; then it saves plain XML and the images as files in an `images`
-folder beside it, and reads them back from there on load. With no image referred to, it saves
-plain XML. strata keeps an archive an archive and saves plain XML once no image is referred to;
-the rule for a plain model gaining an image is decided with `AddImage` in S2, never switching
-format without telling the user.
+Checked for S2 against Archi's source *(verified)*:
+- **Names** are unique per `(name, conceptType)`: the name ignoring case, the type exactly
+  (`ArchimateModelUtils`). A blank name is refused; new ones are "Specialization 1",
+  "Specialization 2", … A specialization's type cannot change while a concept uses it.
+- **Deleting a used specialization** asks, then removes it from every concept that has it, then
+  deletes it. strata lists those concepts before asking.
+- **An added image** is named `images/` + `EcoreUtil.generateUUID()` (`_` and 22 base64url
+  characters) + the file's extension in lower case, and is stored once: bytes already held give
+  that image's path (`ArchiveManager.addByteContentEntry`). The bytes must decode as an image.
+- **Saving** (`ArchiveManager.saveModel`, `useArchiveFormat`): an archive (a ZIP: `model.xml`
+  first, then the images the model refers to) whenever the model refers to an image it holds,
+  unless a `.git` folder sits next to the file; then plain XML and the images as files in an
+  `images` folder beside it, read back from there on load. With no image referred to, plain XML.
+  What strata does is decision 12 of 2026-12-04.
 
 Core after S1: `model.rs` indexes `<profile>` and `RefKind::Profile`, `profiles.rs` lists the
 specializations with their use counts and resolves the image each object draws, `validate.rs`
 reports dangling specialization references, and `archive.rs` copies images byte for byte. The
-app shows them (canvas, tree, inspector); nothing edits them yet.
+app shows them (canvas, tree, inspector).
+
+Core after S2: `commands/profiles.rs` creates, renames, deletes and assigns specializations and
+sets their images, each one undo step; creating an element or a relationship may give it one in
+the same step. `Editor::add_image` holds an image file's bytes (no byte of the model changes until
+something refers to it), `archive.rs` writes new entries as Archi's `ZipOutputStream` does, and
+`validate.rs` reports the specialization problems with a one-click repair each. `view.rs` renders
+the label expressions strata knows (`${name}`, `${specialization}`, `${if:…}`, `${nvl:…}`).
 
 ### Design
 
@@ -829,7 +835,7 @@ version string at the vendored commit)*.
 | Vendor icon licences forbid bundling | Checked before S3; fallback icons keep packs useful |
 | Users disagree with the mapping (is App Service a Node or a Technology Service?) | One rule, written down above; packs are data, and users rename or replace their copies |
 | Images grow files and slow large models | Images decoded lazily, once per model; the 500-node gate includes images |
-| A plain-XML model gains its first image | Archi's rule checked in S1 (File format, "Open"); decided with `AddImage` in S2; never silently switch format without telling the user |
+| A plain-XML model gains its first image | Decided in S2 (decision 12 of 2026-12-04): an archive as in Archi, or plain XML and an `images` folder beside a `.git` folder; the user is told once |
 | Pack updates change ids | Packs merge by name and type, never by id, so a newer pack does not duplicate |
 | Archi's UI allows one specialization per concept | Show a list, edit the first; confirm in S1 |
 
@@ -1032,3 +1038,9 @@ Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3
 10. The server and the paid features live in a private repository; the editor stays MIT here.
 11. Pricing, including free seats for viewers and commenters, is researched later and decided
     before C1 ships.
+12. A plain-XML model that gains its first image is saved as Archi saves it: an archive (a ZIP,
+    `model.xml` first, then the images it refers to). When a `.git` folder sits next to the file
+    (desktop), it stays plain XML and the images are written to an `images` folder beside it,
+    and read back from there when it opens. The user is told once, when the save changes the
+    file's form. An archive that loses all its images stays an archive, unlike Archi (which then
+    saves plain XML); Archi reads it either way.

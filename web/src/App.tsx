@@ -53,6 +53,8 @@ export function App({ host }: { host: Host }) {
   const [toast, showToast] = useToast();
   const { theme } = useTheme();
   const handle = useRef<WorkspaceHandle | null>(null);
+  /** Models told that saving changed their file's form (`save`). */
+  const formatNoticed = useRef(new Set<number>());
   const docRef = useRef(doc);
   docRef.current = doc;
   const mm = useMemo(() => {
@@ -89,6 +91,13 @@ export function App({ host }: { host: Host }) {
       if (!f) return;
       name = f.name;
       const model = openModel(f.bytes);
+      // A plain model kept in a Git work tree has its images in a folder beside it (Archi's form).
+      if (f.path && host.readImage && !model.isArchive) {
+        for (const path of model.imagePaths()) {
+          const bytes = await host.readImage(f.path, path);
+          if (bytes) model.loadImage(path, bytes);
+        }
+      }
       const restore = keep ? handle.current?.snapshot() : undefined;
       docRef.current?.model.close();
       handle.current = null;
@@ -113,13 +122,25 @@ export function App({ host }: { host: Host }) {
     // A field being edited commits on blur: blur it first so its change is in what we save.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     try {
-      const where = await host.save(d.file, d.model.save(), saveAs);
+      const m = d.model;
+      const where = await host.save(d.file, {
+        bytes: () => m.save(),
+        folder: () => (!m.isArchive && m.savesAsArchive() ? m.savePlain() : null),
+      }, saveAs);
       if (!where) return false;
-      d.model.markSaved();
+      m.markSaved();
       if (where.path !== d.file.path || where.name !== d.file.name) {
-        setDoc((cur) => (cur && cur.id === d.id ? { ...cur, file: { ...cur.file, ...where } } : cur));
+        setDoc((cur) => (cur && cur.id === d.id ? { ...cur, file: { ...cur.file, name: where.name, path: where.path } } : cur));
       }
-      if (host.kind === 'browser') showToast(`Downloaded ${where.name}`);
+      // A plain model that now has images changes form; say so once per file.
+      const format = !m.isArchive && m.savesAsArchive() && !formatNoticed.current.has(d.id)
+        ? (where.imagesFolder
+          ? `Saved ${where.name} as plain XML with its images in the images folder beside it, as Archi does in a Git folder`
+          : `Saved ${where.name} as an archive (a ZIP with model.xml and its images), as Archi saves a model with images`)
+        : null;
+      if (format) formatNoticed.current.add(d.id);
+      if (format) showToast(format);
+      else if (host.kind === 'browser') showToast(`Downloaded ${where.name}`);
       return true;
     } catch (e) {
       showToast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
@@ -218,7 +239,7 @@ export function App({ host }: { host: Host }) {
   const startContext = useCallback((): ActionContext => {
     const none = () => {};
     const app: AppCommands = {
-      ...base, openGoTo: none, openFind: none, toggleSidebar: none, toggleInspector: none, toggleProblems: none, setSidebarMode: none,
+      ...base, openGoTo: none, openFind: none, toggleSidebar: none, toggleInspector: none, toggleProblems: none, toggleSpecializations: none, setSidebarMode: none,
       openView: none, closeTab: none, closeOtherTabs: none, cycleTab: none, togglePaper: none, fit: none, zoomTo: none, zoomBy: none,
       selectAll: none, clearSelection: none, revealInView: none, revealInTree: none, viewsShowing: () => [],
       undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteBendpoints: none, deleteFromModel: none,
@@ -227,7 +248,7 @@ export function App({ host }: { host: Host }) {
     };
     return {
       hasModel: false, view: null, selection: [], node: null, subject: null, tabs: [], tab: null, theme, paper: false,
-      panes: { sidebar: false, inspector: false, problems: false }, sidebarMode: 'views', history: NO_HISTORY, canPaste: false, app,
+      panes: { sidebar: false, inspector: false, problems: false, specializations: false }, profiles: [], sidebarMode: 'views', history: NO_HISTORY, canPaste: false, app,
     };
   }, [base, theme]);
 
@@ -301,7 +322,7 @@ export function App({ host }: { host: Host }) {
           onNotation={base.showNotationSheet}
         />
       )}
-      {palette && <CommandPalette context={context()} onClose={() => setPalette(false)} />}
+      {palette && <CommandPalette context={context()} mm={mm} onClose={() => setPalette(false)} />}
       {panel === 'shortcuts' && <KeyboardShortcuts onClose={() => setPanel(null)} />}
       {panel === 'about' && <About desktop={host.kind === 'desktop'} onClose={() => setPanel(null)} />}
       {unsaved && doc && <UnsavedDialog name={doc.model.summary.name || doc.file.name} onClose={unsaved} />}

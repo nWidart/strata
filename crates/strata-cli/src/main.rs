@@ -71,6 +71,7 @@ Commands:
   check <file> [--json]      validate against ArchiMate 3.2 and Archi's model checks;
                              exit 1 when there are errors, 2 when the file cannot be read
   stats <file>               count folders, concepts, views and diagram content
+  profiles <file> [--json]   list the specializations, their type, image and use count
   bench <file>               time commands, undo and validation (the 5 ms command gate)
   gen --elements N [--views V] [--density D] [--seed S] --out <file>
                              write a synthetic model for performance tests
@@ -126,6 +127,10 @@ fn run(args: Vec<String>) -> Result<String, String> {
         Some("stats") => {
             let (file, _) = file_and_flag(rest(), "")?;
             stats(file)
+        }
+        Some("profiles") => {
+            let (file, json) = file_and_flag(rest(), "--json")?;
+            profiles(file, json)
         }
         Some("gen") => gen_command(rest()),
         Some(other) => Err(format!("unknown command `{other}`\n\n{USAGE}")),
@@ -225,8 +230,8 @@ fn roundtrip(file: &str, time: bool) -> Result<String, String> {
 /// `strata check`: the validator's report as `file:line: severity: message` lines and a
 /// summary, or as JSON; also whether there are errors (the exit status).
 fn check(file: &str, json: bool) -> Result<(String, bool), String> {
-    let editor = Editor::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
-    let report = editor.model().validate();
+    let mut editor = Editor::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
+    let report = editor.problems().clone();
     let errors = report.has_errors();
     if json {
         #[derive(serde::Serialize)]
@@ -287,6 +292,46 @@ fn stats(file: &str) -> Result<String, String> {
     }
     if model.is_newer_than_archi() {
         out.push_str("  note: written by a newer Archi; unknown content is kept on save\n");
+    }
+    Ok(out)
+}
+
+/// `strata profiles`: the specializations (Archi's profiles), in file order, with the concept
+/// type each narrows, its use count and its image.
+fn profiles(file: &str, json: bool) -> Result<String, String> {
+    let editor = Editor::load(read(file)?).map_err(|e| format!("{file}: {e}"))?;
+    let list = editor.model().profile_list();
+    if json {
+        let mut out = serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?;
+        out.push('\n');
+        return Ok(out);
+    }
+    let n = list.len();
+    let mut out = format!(
+        "{file}: {n} specialization{}\n",
+        if n == 1 { "" } else { "s" }
+    );
+    let width =
+        |f: fn(&strata_core::profiles::ProfileData) -> usize| list.iter().map(f).max().unwrap_or(0);
+    let (name_w, type_w) = (
+        width(|p| p.name.chars().count()),
+        width(|p| p.concept_type.len()),
+    );
+    for p in &list {
+        let uses = match p.uses {
+            1 => "1 use".to_string(),
+            u => format!("{u} uses"),
+        };
+        let pad = name_w - p.name.chars().count();
+        let line = format!(
+            "  {}{:pad$}  {:<type_w$}  {uses:>8}  {}",
+            p.name,
+            "",
+            p.concept_type,
+            p.image.as_deref().unwrap_or("")
+        );
+        out.push_str(line.trim_end());
+        out.push('\n');
     }
     Ok(out)
 }
@@ -548,6 +593,31 @@ mod tests {
         let (out, errors) = check(&fixture("model_zipped"), false).unwrap();
         assert!(!errors && out.contains("0 errors"), "{out}");
         assert!(check("/nonexistent.archimate", true).is_err());
+    }
+
+    #[test]
+    fn profiles_lists_specializations_with_their_use() {
+        let file = format!(
+            "{}/../../fixtures/specializations.archimate",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let out = run(args(&["profiles", &file])).unwrap();
+        let lines: Vec<_> = out.lines().collect();
+        assert_eq!(lines[0], format!("{file}: 6 specializations"));
+        assert_eq!(
+            lines[1],
+            "  Azure Function   Node                    3 uses  images/_s1FuncIcon0YQI9BEfCZHKJ.png"
+        );
+        assert_eq!(
+            lines[5],
+            "  Calls            FlowRelationship         1 use"
+        );
+        let json = run(args(&["profiles", &file, "--json"])).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v[0]["name"], "Azure Function");
+        assert_eq!(v[0]["uses"], 3);
+        let out = run(args(&["profiles", &fixture("Archisurance")])).unwrap();
+        assert!(out.ends_with(": 0 specializations\n"), "{out}");
     }
 
     #[test]

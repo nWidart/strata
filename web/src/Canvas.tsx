@@ -50,7 +50,7 @@ export interface CanvasApi {
   fit(): void;
   zoomTo(zoom: number): void;
   zoomBy(dir: 1 | -1): void;
-  addElement(type?: ElementTypeName): void;
+  addElement(type?: ElementTypeName, profile?: string): void;
   addNote(): void;
   addGroup(): void;
   connect(): void;

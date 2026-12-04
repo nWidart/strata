@@ -1,22 +1,25 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ACTIONS, hintOf, isEnabled, labelOf, matchesKey, type Action, type ActionContext } from './actions';
+import { ACTIONS, hintOf, isEnabled, labelOf, matchesKey, profileActions, type Action, type ActionContext } from './actions';
 import { fuzzyMatch } from './fuzzy';
 import { SearchIcon } from './icons';
+import type { Metamodel } from './model';
 import { TextInput } from './TextInput';
 
 interface Entry {
   action: Action;
   group: string;
   label: string;
+  detail?: string;
   hint?: string;
-  /** Matched characters of `${group}: ${label}`, which is what the query is matched against. */
+  /** Matched characters of `${group}: ${label} ${detail}`, which is what the query is matched
+   *  against. */
   indices: number[];
 }
 
 /** ⌘K: every action that applies to `context`, filtered by fuzzy search; ↵ runs, Esc closes.
  *  Without a query the actions are listed under their group; with one, by rank, each tagged
  *  with its group. */
-export function CommandPalette({ context, onClose }: { context: ActionContext; onClose(): void }) {
+export function CommandPalette({ context, mm, onClose }: { context: ActionContext; mm: Metamodel; onClose(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
@@ -26,10 +29,10 @@ export function CommandPalette({ context, onClose }: { context: ActionContext; o
   useEffect(() => ref.current?.showModal(), []);
 
   const all = useMemo(
-    () => ACTIONS
+    () => [...ACTIONS, ...profileActions(mm, context)]
       .filter((a) => a.id !== 'palette.open' && isEnabled(a, context))
-      .map((action) => ({ action, group: action.group, label: labelOf(action, context), hint: hintOf(action) })),
-    [context],
+      .map((action) => ({ action, group: action.group, label: labelOf(action, context), detail: action.detail, hint: hintOf(action) })),
+    [context, mm],
   );
 
   const searching = query.trim() !== '';
@@ -41,7 +44,7 @@ export function CommandPalette({ context, onClose }: { context: ActionContext; o
     }
     return all
       .flatMap((e) => {
-        const m = fuzzyMatch(query, `${e.group}: ${e.label}`);
+        const m = fuzzyMatch(query, `${e.group}: ${e.label}${e.detail ? ` ${e.detail}` : ''}`);
         return m ? [{ ...e, indices: m.indices, score: m.score }] : [];
       })
       .sort((a, b) => b.score - a.score); // stable: ties keep the registry order
@@ -73,7 +76,10 @@ export function CommandPalette({ context, onClose }: { context: ActionContext; o
       onClick={() => run(e)}
     >
       {e.action.icon && <span className="palette-icon">{e.action.icon}</span>}
-      <span className="palette-label">{marked(e.label, e.indices, e.group.length + 2)}</span>
+      <span className="palette-label">
+        {marked(e.label, e.indices, e.group.length + 2)}
+        {e.detail && <span className="palette-detail">{marked(e.detail, e.indices, e.group.length + 2 + e.label.length + 1)}</span>}
+      </span>
       {searching && <span className="palette-group">{marked(e.group, e.indices, 0)}</span>}
       {e.hint && <kbd className="palette-hint">{e.hint}</kbd>}
     </li>

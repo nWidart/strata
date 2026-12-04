@@ -1,13 +1,14 @@
-// The creation dock at the bottom of the canvas (umlaut's CanvasDock): the element types used
-// last, every type in a popover grouped by layer, then note, group and connect. Every button
+// The creation dock at the bottom of the canvas (umlaut's CanvasDock): the element types and
+// specializations used last, the model's specializations and every type in a popover grouped by
+// layer, then note, group and connect. Every button
 // runs an action from the registry, so it does what the same key or palette entry does. Only
 // the element types the view's viewpoint allows are offered, as in Archi's palette.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { action, hintOf, isEnabled, type ActionContext } from './actions';
-import { GlyphTile, useDismissOutside } from './ElementPicker';
+import { GlyphTile, ProfileTile, useDismissOutside } from './ElementPicker';
 import { Chevron, ConnectIcon, GroupIcon, NoteIcon } from './icons';
-import type { Metamodel } from './model';
-import { useRecentTypes } from './recentTypes';
+import type { ElementType, Metamodel, ProfileData } from './model';
+import { parseKind, useRecentTypes } from './recentTypes';
 import { allowsElement } from './viewpoints';
 
 function DockButton({ icon, label, name, id, context, className }: { icon: ReactNode; label: string; name: string; id: string; context: ActionContext; className?: string }) {
@@ -33,6 +34,17 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
   const more = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const types = new Map(mm.elements.filter((t) => allowsElement(mm, context.view, t.name)).map((t) => [t.name as string, t]));
+  const profiles = context.profiles.filter((p) => types.has(p.conceptType));
+  /** A remembered kind: a type, or a specialization of it in this model (by name). */
+  const resolve = (key: string): { type: ElementType; profile?: ProfileData } | null => {
+    const { type, profile } = parseKind(key);
+    const t = types.get(type);
+    if (!t) return null;
+    if (profile === undefined) return { type: t };
+    const p = profiles.find((x) => x.conceptType === type && x.name.toLowerCase() === profile.toLowerCase());
+    return p ? { type: t, profile: p } : null;
+  };
+  const addProfile = (p: ProfileData) => context.app.addElement(types.get(p.conceptType)!.name, p.id);
 
   useEffect(() => {
     if (!open) return;
@@ -57,10 +69,16 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
 
   return (
     <div className="canvas-dock" role="toolbar" aria-label="Create">
-      {recent.map((name) => {
-        const t = types.get(name);
-        return t && (
-          <DockButton key={name} icon={<GlyphTile type={t} />} label={t.label} name={`New ${t.label}`} id={`create.type.${name}`} context={context} />
+      {recent.map((key) => {
+        const kind = resolve(key);
+        if (!kind) return null;
+        const { type: t, profile: p } = kind;
+        if (!p) return <DockButton key={key} icon={<GlyphTile type={t} />} label={t.label} name={`New ${t.label}`} id={`create.type.${t.name}`} context={context} />;
+        return (
+          <button key={key} className="dock-btn" aria-label={`New ${p.name}`} title={`New ${p.name} (${t.label})`} disabled={!isEnabled(action('create.element'), context)} onClick={() => addProfile(p)}>
+            <ProfileTile profile={p} type={t} />
+            <span className="dock-label">{p.name}</span>
+          </button>
         );
       })}
       <div className="dock-more" ref={more} onKeyDown={open ? onMenuKey : undefined} onBlur={(e) => { if (!more.current?.contains(e.relatedTarget)) setOpen(false); }}>
@@ -79,6 +97,27 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
         {open && (
           <div className="dock-popover" role="menu" aria-label="All element types">
             <div className="dock-popover-scroll">
+              {profiles.length > 0 && (
+                <section className="dock-layer" aria-label="Specializations">
+                  <h3 className="dock-layer-head">Specializations</h3>
+                  <div className="dock-popover-grid">
+                    {profiles.map((p) => (
+                      <button
+                        key={p.id}
+                        role="menuitem"
+                        title={`${p.name} (${types.get(p.conceptType)!.label})`}
+                        onClick={() => {
+                          setOpen(false);
+                          addProfile(p);
+                        }}
+                      >
+                        <ProfileTile profile={p} type={types.get(p.conceptType)!} />
+                        <span>{p.name}<span className="dock-spec-type">{types.get(p.conceptType)!.label}</span></span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               {mm.layers.map((layer) => {
                 const inLayer = mm.elements.filter((t) => t.layer === layer.id && types.has(t.name));
                 if (!inLayer.length) return null;

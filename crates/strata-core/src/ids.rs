@@ -34,6 +34,26 @@ impl IdGen {
         let lo = (self.next_u64() & !(0b11 << 62)) | (0b10 << 62);
         format!("id-{hi:016x}{lo:016x}")
     }
+
+    /// A name for an added image as Archi's `EcoreUtil.generateUUID` makes one: `_` and 128
+    /// random bits in 22 characters of URL-safe base64 (`_ad8YQI9BEfCZHKJivCqCyg`).
+    pub fn next_uuid(&mut self) -> String {
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let bits = (u128::from(self.next_u64()) << 64) | u128::from(self.next_u64());
+        let mut out = String::from("_");
+        // 22 six-bit digits cover 132 bits: the last digit holds the final 2 bits, shifted up.
+        for i in 0..22 {
+            let shift = 128i32 - 6 * (i + 1);
+            let digit = if shift >= 0 {
+                (bits >> shift) & 0x3f
+            } else {
+                (bits << -shift) & 0x3f
+            };
+            out.push(ALPHABET[digit as usize] as char);
+        }
+        out
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -79,5 +99,19 @@ mod tests {
         assert_ne!(g.next_id(), id);
         assert_eq!(IdGen::new(7).next_id(), id, "seeded: reproducible");
         assert_ne!(IdGen::new(8).next_id(), id);
+    }
+
+    #[test]
+    fn image_names_look_like_archis() {
+        let mut g = IdGen::new(7);
+        let uuid = g.next_uuid();
+        assert_eq!(uuid.len(), 23, "{uuid}");
+        assert!(uuid.starts_with('_'));
+        assert!(
+            uuid[1..]
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        );
+        assert_ne!(g.next_uuid(), uuid);
     }
 }
