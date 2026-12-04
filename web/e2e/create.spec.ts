@@ -216,3 +216,75 @@ test('⌘P with no match creates the element by that name', async ({ page }) => 
   await page.keyboard.press(`${mod}+z`);
   expect(await fileText(page)).toBe(CASES);
 });
+
+/** Opens Archisurance's Business Function View at 100%. */
+async function businessFunctions(page: Page) {
+  await openSample(page);
+  await openView(page, 'Business Function View');
+  await page.keyboard.press(`${mod}+1`);
+  await page.waitForTimeout(250);
+}
+
+test('a group drawn over objects goes behind them, and groups are opaque as in Archi', async ({ page }) => {
+  await businessFunctions(page);
+  // Right of "Customer" (3731, at 610,30 150x300), so the 400 px group covers its right half:
+  // it goes before it in the file and is drawn under it, as Archi would draw that file.
+  const b = (await page.locator('.react-flow__node[data-id="3731"]').boundingBox())!;
+  await page.mouse.move(b.x + b.width + 100, b.y + 60);
+  await page.keyboard.press('g');
+  await page.locator('.canvas-rename').press('Enter');
+  const group = (await state(page)).selection[0];
+  const text = await fileText(page);
+  expect(text.indexOf(`id="${group}"`)).toBeLessThan(text.indexOf('id="3731"'));
+  expect(text.indexOf(`id="${group}"`)).toBeGreaterThan(text.indexOf('id="3741"'));
+  const z = (id: string) => page.locator(`.react-flow__node[data-id="${id}"]`).evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(await z(group)).toBeLessThan(await z('3731'));
+  // What is on top is what is later in the file: Customer, not the group, takes the click.
+  const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.react-flow__node')?.getAttribute('data-id'), [b.x + b.width - 20, b.y + 100]);
+  expect(hit).toBe('3731');
+  // Groups are filled: nothing shows through them.
+  const fill = await page.locator(`.react-flow__node[data-id="${group}"] .am-group`).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(fill).toMatch(/^rgb\(/);
+  await page.keyboard.press(`${mod}+z`);
+  expect(await fileText(page)).toBe(ARCHISURANCE);
+});
+
+test('a note made at the canvas edge stays at the view origin, its field inside the canvas, and Esc keeps its text', async ({ page }) => {
+  await businessFunctions(page);
+  // 12 px right of the view's x = 0 (3741 is at x = 20): centred there, the note would start
+  // at x = -80; Archi puts a new object's corner at the click, never left of the origin.
+  const ref = (await page.locator('.react-flow__node[data-id="3741"]').boundingBox())!;
+  await page.mouse.move(ref.x - 8, ref.y + 380);
+  await page.keyboard.press('n');
+  const field = page.locator('.canvas-rename.note');
+  await expect(field).toBeVisible();
+  const f = (await field.boundingBox())!, s = (await page.locator('.canvas-surface').boundingBox())!;
+  expect(f.x).toBeGreaterThanOrEqual(s.x);
+  expect(f.y + f.height).toBeLessThanOrEqual(s.y + s.height);
+  // Esc after typing in a new note keeps the text, as clicking elsewhere does.
+  await field.fill('Ask legal');
+  await field.press('Escape');
+  await expect(field).toHaveCount(0);
+  const note = (await viewNodes(page)).find((n) => n.kind === 'note' && n.name === 'Ask legal')!;
+  expect(note.bounds.x).toBe(0);
+  expect(await fileText(page)).toMatch(/<child xsi:type="archimate:Note" id="id-[0-9a-f]{32}" textAlignment="1">\n {8}<bounds y="\d+" width="185" height="80"\/>\n {8}<content>Ask legal<\/content>/);
+  // Renaming something that existed, Esc gives up: the old text stays.
+  await page.locator(`.react-flow__node[data-id="${note.id}"]`).dblclick();
+  await field.fill('Changed');
+  await field.press('Escape');
+  expect((await viewNodes(page)).find((n) => n.id === note.id)!.name).toBe('Ask legal');
+});
+
+test('a rename field over an object at the canvas edge is moved inside the canvas', async ({ page }) => {
+  await businessFunctions(page);
+  // A group made at the right edge runs past it; its name field does not.
+  const s = (await page.locator('.canvas-surface').boundingBox())!;
+  await page.mouse.move(s.x + s.width - 30, s.y + 120);
+  await page.keyboard.press('g');
+  const field = page.locator('.canvas-rename');
+  await expect(field).toHaveValue('Group');
+  const f = (await field.boundingBox())!;
+  expect(f.x).toBeGreaterThanOrEqual(s.x);
+  expect(f.x + f.width).toBeLessThanOrEqual(s.x + s.width);
+  await field.press('Escape');
+});

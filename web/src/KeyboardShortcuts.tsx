@@ -31,7 +31,7 @@ const IN_LISTS: Row[] = [
   { what: 'Expand or collapse a folder', keys: ['ArrowRight', 'ArrowLeft'] },
   { what: 'Commit documentation', keys: ['Mod+Enter'] },
   { what: 'Move a property up or down', keys: ['Alt+ArrowUp', 'Alt+ArrowDown'] },
-  { what: 'Close, cancel or undo a field', keys: ['Escape'] },
+  { what: 'Close, cancel or undo a field (naming a new object, it keeps what you typed)', keys: ['Escape'] },
 ];
 
 /** Key bindings (shown as keys) and gestures (as words), "or" between them. */

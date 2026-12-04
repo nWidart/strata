@@ -131,7 +131,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
 
   const select = useCallback((id: string | undefined, fresh?: { useExisting(concept: string): Command }) => {
     if (!id) return;
-    store.set({ selection: [id], renaming: { id, where: 'canvas', fresh } });
+    store.set({ selection: [id], renaming: { id, where: 'canvas', fresh, created: true } });
   }, [store]);
 
   /** Creates an element of `type` at `p` (view coordinates), named right away. */

@@ -516,7 +516,9 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
 function RenameOverlay({ node, surface }: { node: ViewNode; surface: MutableRefObject<HTMLDivElement | null> }) {
   const { store, run, model, undo } = useWorkspace();
   const fresh = useStore(store, (s) => (s.renaming?.id === node.id ? s.renaming.fresh : undefined));
-  const [rect, setRect] = useState<DOMRect | null>(null);
+  const created = useStore(store, (s) => s.renaming?.id === node.id && !!s.renaming.created);
+  /** The object's box on the surface, and the surface's size. */
+  const [rect, setRect] = useState<{ x: number; y: number; width: number; height: number; areaW: number; areaH: number } | null>(null);
   const [text, setText] = useState(node.name);
   useEffect(() => {
     // A new object is drawn a frame or two after the command: wait for it.
@@ -526,7 +528,7 @@ function RenameOverlay({ node, surface }: { node: ViewNode; surface: MutableRefO
       const el = root?.querySelector(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`);
       if (root && el) {
         const r = el.getBoundingClientRect(), o = root.getBoundingClientRect();
-        return setRect(new DOMRect(r.left - o.left, r.top - o.top, r.width, r.height));
+        return setRect({ x: r.left - o.left, y: r.top - o.top, width: r.width, height: r.height, areaW: o.width, areaH: o.height });
       }
       if (++tries > 30 || !root) return store.set({ renaming: null });
       frame = requestAnimationFrame(find);
@@ -542,11 +544,17 @@ function RenameOverlay({ node, surface }: { node: ViewNode; surface: MutableRefO
   if (!rect) return null;
   const note = node.kind === 'note';
   // On the label line at the top of the object, as wide as the object (within limits), so a
-  // container's contents stay visible.
-  const width = note ? Math.max(rect.width, 220) : Math.min(Math.max(rect.width + 8, 180), 320);
+  // container's contents stay visible; always inside the canvas, never over the panes beside it
+  // (an object half off-screen gets its field moved in).
+  const M = 8;
+  const fit = (v: number, size: number, area: number) => Math.max(M, Math.min(v, area - size - M));
+  const width = Math.min(note ? Math.max(rect.width, 220) : Math.min(Math.max(rect.width + 8, 180), 320), rect.areaW - 2 * M);
+  const minHeight = note ? Math.min(Math.max(rect.height, 80), rect.areaH - 2 * M) : 28;
+  const left = fit(note ? rect.x : rect.x + rect.width / 2 - width / 2, width, rect.areaW);
+  const top = fit(note ? rect.y : rect.y - 4, minHeight, rect.areaH);
   const style = note
-    ? { left: rect.x, top: rect.y, width, minHeight: Math.max(rect.height, 80) }
-    : { left: rect.x + rect.width / 2 - width / 2, top: rect.y - 4, width };
+    ? { left, top, width, minHeight, maxHeight: rect.areaH - top - M }
+    : { left, top, width };
   const done = () => {
     store.set({ renaming: null });
     surface.current?.querySelector<HTMLElement>('.react-flow')?.focus();
@@ -576,6 +584,7 @@ function RenameOverlay({ node, surface }: { node: ViewNode; surface: MutableRefO
         style={style}
         value={node.name}
         multiline={note}
+        escapeKeeps={created}
         label={note ? 'Note text' : 'Name'}
         onCommit={(name) => { done(); run({ type: 'rename', id: node.id, name }); }}
         onCancel={done}

@@ -32,6 +32,8 @@ export interface Renaming {
   /** A new element named right after it was created: typing the name of an existing element
    *  of its type offers to use that one instead, with this command in place of the creation. */
   fresh?: { useExisting(concept: string): Command };
+  /** Named right after it was created (an element, note or group): Esc keeps what was typed. */
+  created?: boolean;
 }
 
 export interface Workspace {
