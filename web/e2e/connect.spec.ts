@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, fixture, mod, openFixture, openSample, openView, test } from './helpers';
+import { expect, fileText, fixture, mod, node, openFixture, openSample, openView, test } from './helpers';
 
 // Connecting (M4): the knob drag and R, dimming of what the rules do not allow, the popover
 // (only valid types, line previews, numbers, Enter, reverse, the disabled rest), refusals,
@@ -9,8 +9,6 @@ import { expect, fixture, mod, openFixture, openSample, openView, test } from '.
 const CASES = new TextDecoder().decode(new Uint8Array(fixture('viewer-cases')));
 const ARCHISURANCE = new TextDecoder().decode(new Uint8Array(fixture('archi/Archisurance')));
 
-const fileText = (page: Page) => page.evaluate(() => new TextDecoder().decode(window.__strata.model!()!.save()));
-const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 
 async function centre(page: Page, id: string) {
   const b = (await node(page, id).boundingBox())!;

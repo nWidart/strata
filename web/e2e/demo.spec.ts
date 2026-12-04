@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, expectInspectorTitle, fixture, mod, openSample, openView, test } from './helpers';
+import { expect, expectInspectorTitle, fileText, fixture, mod, node, openSample, openView, test } from './helpers';
 
 // The PoC's demo script (POC-PLAN.md §2), end to end in the browser: open Archisurance, browse
 // the tree, open views, move and resize, rename, edit documentation and properties, add an
@@ -13,8 +13,6 @@ const ORIGINAL = new TextDecoder().decode(new Uint8Array(fixture('archi/Archisur
 const REPO = new URL('../../', import.meta.url).pathname;
 const TYPES = ['Composition', 'Aggregation', 'Assignment', 'Realization', 'Serving', 'Access', 'Influence', 'Triggering', 'Flow', 'Specialization', 'Association'];
 
-const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
-const fileText = (page: Page) => page.evaluate(() => new TextDecoder().decode(window.__strata.model!()!.save()));
 
 /** Lines removed and added between two texts: the longest common subsequence of lines. */
 function lineDiff(before: string, after: string) {

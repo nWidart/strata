@@ -9,6 +9,7 @@ import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GroupIcon, Imag
 import type { ConceptData, ElementTypeName, ItemRef, Property, RelationshipTypeName, ViewConnection, ViewData, ViewNode } from './model';
 import { itemLabel, ItemIcon } from './ModelTree';
 import { RelationshipGlyph } from './RelationshipGlyph';
+import { FigurePreview } from './shapes';
 import { useStore } from './store';
 import { TextArea, TextInput } from './TextInput';
 import { useWorkspace } from './workspaceState';
@@ -28,6 +29,56 @@ function Section({ title, count, children, empty }: { title: string; count?: num
         {count !== undefined && count > 0 && <span className="insp-count">{count}</span>}
       </button>
       {open && (has ? <div className="insp-body">{children}</div> : <p className="insp-empty">{empty ?? 'None'}</p>)}
+    </section>
+  );
+}
+
+const FIGURES = [
+  { label: 'Box', title: 'Box with icon' },
+  { label: 'Alternate figure', title: 'Alternate figure' },
+];
+
+/** The figure of diagram objects, as Archi's Figure Type section offers it: the box with its
+ *  icon, or the element's alternate figure. Shown when every object shows an element of one type
+ *  that has an alternate figure. */
+function FigureSection({ nodes }: { nodes: ViewNode[] }) {
+  const { run, mm } = useWorkspace();
+  const type = nodes[0]?.kind === 'element' ? mm.elements.find((e) => e.name === nodes[0].type) : undefined;
+  if (!type?.alternateFigure || !nodes.every((n) => n.kind === 'element' && n.type === type.name)) return null;
+  const current = nodes.every((n) => n.figure === nodes[0].figure) ? nodes[0].figure : null;
+  const choose = (figure: number) => {
+    if (figure !== current) run({ type: 'setFigure', ids: nodes.map((n) => n.id), figure });
+  };
+  // Arrow keys move the choice, as in any radio group.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    const next = Math.min(1, Math.max(0, (current ?? 0) + step));
+    choose(next);
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')[next]?.focus();
+  };
+  return (
+    <section className="insp-section">
+      <div className="insp-figure">
+        <span className="insp-label" id="insp-figure-label">Figure</span>
+        <div className="insp-figure-options" role="radiogroup" aria-labelledby="insp-figure-label" onKeyDown={onKey}>
+          {FIGURES.map(({ label, title }, figure) => (
+            <button
+              key={figure}
+              role="radio"
+              aria-checked={current === figure}
+              aria-label={label}
+              title={title}
+              tabIndex={current === figure || (current === null && figure === 0) ? 0 : -1}
+              className={`insp-figure-option${current === figure ? ' on' : ''}`}
+              onClick={() => choose(figure)}
+            >
+              <FigurePreview type={type} figure={figure} width={60} height={34} />
+            </button>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }
@@ -231,7 +282,7 @@ function Header({ icon, kicker, name, edit, focus, placeholder = 'Unnamed', chil
   );
 }
 
-function ConceptPanel({ c, app, onFocus, view, focusName }: { c: ConceptData; app: AppCommands; onFocus(r: ItemRef): void; view: ViewData | null; focusName?: boolean }) {
+function ConceptPanel({ c, app, onFocus, view, node, focusName }: { c: ConceptData; app: AppCommands; onFocus(r: ItemRef): void; view: ViewData | null; node?: ViewNode; focusName?: boolean }) {
   const { mm } = useWorkspace();
   const t = mm.elements.find((e) => e.name === c.type);
   const r = mm.relationships.find((e) => e.name === c.type);
@@ -253,6 +304,7 @@ function ConceptPanel({ c, app, onFocus, view, focusName }: { c: ConceptData; ap
         )}
         <IdRow id={c.id} app={app} />
       </Header>
+      {node && <FigureSection nodes={[node]} />}
       {c.kind === 'relationship' && (
         <section className="insp-section">
           <div className="insp-ends">
@@ -474,9 +526,12 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
     const nodes = view.nodes.filter((n) => selection.includes(n.id));
     const conns = view.connections.filter((c) => selection.includes(c.id));
     body = (
-      <Header icon={<span className="insp-glyph neutral"><DiagramIcon /></span>} kicker={view.name} name={`${selection.length} selected`}>
-        <p className="insp-note">{nodes.length} object{nodes.length === 1 ? '' : 's'}, {conns.length} connection{conns.length === 1 ? '' : 's'}</p>
-      </Header>
+      <>
+        <Header icon={<span className="insp-glyph neutral"><DiagramIcon /></span>} kicker={view.name} name={`${selection.length} selected`}>
+          <p className="insp-note">{nodes.length} object{nodes.length === 1 ? '' : 's'}, {conns.length} connection{conns.length === 1 ? '' : 's'}</p>
+        </Header>
+        {conns.length === 0 && <FigureSection nodes={nodes} />}
+      </>
     );
   } else {
     const one = selection.length === 1 && view ? selection[0] : null;
@@ -484,7 +539,7 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
     const conn = one ? view!.connections.find((c) => c.id === one) : undefined;
     const conceptId = node?.concept ?? conn?.relationship ?? (!one && subject && (subject.kind === 'element' || subject.kind === 'relationship') ? subject.id : undefined);
     const concept = conceptId ? model.concept(conceptId) : null;
-    if (concept) body = <ConceptPanel c={concept} app={app} onFocus={focus} view={view} focusName={focusName} />;
+    if (concept) body = <ConceptPanel c={concept} app={app} onFocus={focus} view={view} node={node} focusName={focusName} />;
     else if ((node || conn) && view) body = <ObjectPanel node={node} conn={conn} view={view} app={app} focusName={focusName} />;
     else if (!one && subject?.kind === 'folder') {
       body = (

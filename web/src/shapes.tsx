@@ -3,6 +3,7 @@
 // take a width and height instead of measuring their text.
 import type { CSSProperties, ReactNode } from 'react';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
+import { AlternateFigure, alternateTextPad } from './figures';
 import { DiagramIcon, LinkIcon } from './icons';
 import type { ElementType } from './model';
 
@@ -17,11 +18,31 @@ interface Box {
 const boxStyle = ({ width = DEFAULT_SIZE.width, height = DEFAULT_SIZE.height }: Box, extra?: CSSProperties) =>
   ({ width, height, ...extra }) as CSSProperties;
 
-/** An element in box form: layer tint, glyph top-right, label centred, corners by aspect.
+/** An element in box form: layer tint, glyph top-right, label centred, corners by aspect; or,
+ *  with `figure` 1, as Archi's alternate figure (figures.tsx), label where Archi puts it.
  *  Grouping and Junction have no box form and draw as their own shapes. */
-export function ElementNode({ type, label, ...box }: { type: ElementType; label?: string } & Box) {
+export function ElementNode({ type, label, figure = 0, ...box }: { type: ElementType; label?: string; figure?: number } & Box) {
   if (type.name === 'Grouping') return <GroupingFrame type={type} label={label ?? type.label} {...box} />;
   if (type.name === 'Junction') return <JunctionNode type={type} label={label ?? type.label} />;
+  if (figure === 1 && type.alternateFigure) {
+    const { width = DEFAULT_SIZE.width, height = DEFAULT_SIZE.height } = box;
+    const pad = alternateTextPad(type.name, width, height);
+    return (
+      <div
+        className={`am-node alt-figure aspect-${type.aspect}`}
+        style={boxStyle(box, { '--layer': layerToken(type) } as CSSProperties)}
+        data-type={type.name}
+        data-layer={type.layer}
+      >
+        <AlternateFigure type={type.name} width={width} height={height} />
+        {label && (
+          <span className="am-label alt-label" style={{ padding: `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px` }}>
+            {label}
+          </span>
+        )}
+      </div>
+    );
+  }
   return (
     <div
       className={`am-node aspect-${type.aspect}`}
@@ -85,6 +106,17 @@ export function ViewReference({ label, ...box }: { label: string } & Box) {
       <span className="am-viewref-icon"><DiagramIcon /></span>
       <span className="am-label">{label}</span>
       <span className="am-viewref-link" title="Open view"><LinkIcon size={14} /></span>
+    </div>
+  );
+}
+
+/** A static picture of an element in box form (`figure` 0) or as its alternate figure (1), for the
+ *  notation sheet and the inspector's figure picker. Without a label unless one is given. */
+export function FigurePreview({ type, figure, width = 120, height = 55, label = '' }: { type: ElementType; figure: number; label?: string } & Box) {
+  const shown = figure === 1 && type.alternateFigure ? 1 : 0;
+  return (
+    <div className={`figure-preview${width < 90 ? ' small' : ''}`} data-preview-figure={shown} style={{ width, height }}>
+      <ElementNode type={type} label={label} figure={shown} width={width} height={height} />
     </div>
   );
 }

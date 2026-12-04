@@ -47,6 +47,22 @@ export async function openView(page: Page, name: string) {
   await expect(page.locator('.tab.active')).toContainText(name);
 }
 
+/** The bytes the core would save now, as text. */
+export const fileText = (page: Page) => page.evaluate(() => new TextDecoder().decode(window.__strata.model!()!.save()));
+
+/** A diagram object or connection on the canvas, by id. */
+export const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
+
+/** Lines that differ between two texts (removed, added), after the common prefix and suffix. */
+export function changed(before: string, after: string) {
+  const a = before.split('\n'), b = after.split('\n');
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+  return { removed: a.slice(pre, a.length - suf), added: b.slice(pre, b.length - suf) };
+}
+
 /** Drawn objects and connections on the canvas (anchor nodes excluded). */
 export const canvasNodes = (page: Page) => page.locator('.canvas-surface .react-flow__node:not(.react-flow__node-anchor)');
 export const canvasEdges = (page: Page) => page.locator('.canvas-surface .react-flow__edge');

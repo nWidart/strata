@@ -6,7 +6,7 @@ import { metamodel } from './core';
 import { BackIcon, LogoMark } from './icons';
 import type { ElementType, ElementTypeName, Layer, RelationshipType } from './model';
 import { ACCESS_TYPES, MarkerDefs, notationOf, RelationshipLine, type Head, type Notation, type RelationshipAttrs } from './relationships';
-import { ElementNode, GroupFrame, GroupingFrame, JunctionDisc, NoteShape, ViewReference } from './shapes';
+import { ElementNode, FigurePreview, GroupFrame, GroupingFrame, JunctionDisc, NoteShape, ViewReference } from './shapes';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './theme';
 
@@ -49,6 +49,26 @@ export function NotationSheet({ onBack }: { onBack?(): void }) {
               </div>
             </div>
           ))}
+        </Section>
+
+        <Section id="figures" title="Alternate figures" note="Each element in box form and as Archi's alternate figure (a diagram object's figure type 1), at 120 × 55. Junction has none.">
+          {layers.map((l) => {
+            const types = l.elements.filter((e) => e.alternateFigure);
+            if (!types.length) return null;
+            return (
+              <div className="layer-group" key={l.id} data-figure-group={l.id}>
+                <LayerHeading layer={l.id} label={l.label} count={types.length} />
+                <div className="canvas-panel figure-grid">
+                  {types.map((e) => (
+                    <div className="figure-pair" key={e.name} data-alt-figure={e.name}>
+                      <FigurePreview type={e} figure={0} label={e.label} />
+                      <FigurePreview type={e} figure={1} label={e.label} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </Section>
 
         <Section id="glyphs" title="Glyphs" note="16-unit grid, 1.6 stroke, round caps. Each at 32 px and at 16 px, the size on nodes and in the tree.">

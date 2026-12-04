@@ -219,6 +219,28 @@ button { font: inherit; cursor: pointer; }
 .am-glyph, .glyph-tile svg, .layer-swatch { color: color-mix(in oklab, var(--layer) var(--ink-mix), var(--ink-base)); }
 .am-label { position: relative; overflow-wrap: break-word; min-width: 0; }
 
+/* Alternate figures (figures.tsx): the element's own shape in the box's fill and border tokens,
+   clipped to the box as Archi clips it. The transparent box stays for selection, hits and the
+   label. */
+.am-node.alt-figure, .am-node.alt-figure.aspect-motivation { background: none; border: 0; border-radius: 0; clip-path: none; overflow: visible; }
+.am-node.alt-figure { --node-shade: color-mix(in oklab, var(--node-fill) 72%, var(--node-border)); }
+.am-node.alt-figure::before { content: none; }
+.am-figure { position: absolute; inset: 0; overflow: hidden; pointer-events: none; stroke-width: 1; stroke-linejoin: miter; }
+.am-figure .fig-body { fill: var(--node-fill); stroke: var(--node-border); }
+.am-figure .fig-fill { fill: var(--node-fill); stroke: none; }
+.am-figure .fig-line { fill: none; stroke: var(--node-border); }
+.am-figure .fig-dark { fill: var(--node-shade); stroke: var(--node-border); }
+.am-figure .fig-shade { fill: var(--node-shade); stroke: none; }
+.am-figure .fig-ink { fill: var(--node-border); stroke: none; }
+.am-node.alt-figure .alt-label { position: absolute; inset: 0; display: block; text-align: center; font: 500 12px/15px var(--sans); }
+/* Previews of the two forms (notation sheet, inspector): pictures, not controls. */
+.figure-preview { position: relative; flex: none; pointer-events: none; }
+.figure-preview > .am-node, .figure-preview > .am-frame { position: absolute; inset: 0; }
+.figure-preview.small .am-node { padding: 0; }
+.figure-preview.small .am-glyph { top: 2px; right: 2px; transform: scale(0.75); transform-origin: top right; }
+.figure-preview.small .am-frame-tab { height: 9px; padding: 0; width: 45%; }
+.figure-preview.small .am-grouping .am-frame-body { top: 8px; }
+
 /* Grouping: a dashed outline around a tab and a body, as in the standard. */
 .am-frame { position: relative; flex: none; font: 600 12px/15px var(--sans); color: var(--text-primary); }
 .am-grouping { --frame: color-mix(in srgb, var(--layer) 70%, var(--surface-node)); --frame-fill: color-mix(in srgb, var(--layer) 5%, var(--bg-canvas)); }
@@ -302,6 +324,8 @@ body { background: var(--bg-chrome); }
   border: 1px solid var(--border-subtle); border-radius: 10px; padding: 20px;
 }
 .node-grid { display: flex; flex-wrap: wrap; gap: 18px 16px; }
+.figure-grid { display: flex; flex-wrap: wrap; gap: 18px 28px; }
+.figure-pair { display: flex; gap: 10px; }
 
 .glyph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .glyph-tile {
@@ -378,7 +402,7 @@ kbd { font: 500 11px/1 var(--sans); color: var(--text-secondary); border: 1px so
 .icon-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
 .icon-btn.on { color: var(--text-primary); }
 .icon-btn:focus-visible, .btn:focus-visible, .search-btn:focus-visible, .kbd-btn:focus-visible, .problems-btn:focus-visible,
-.segmented button:focus-visible, .tab:focus-visible, .link-btn:focus-visible, .insp-link:focus-visible, .insp-rel:focus-visible,
+.segmented button:focus-visible, .insp-figure-option:focus-visible, .tab:focus-visible, .link-btn:focus-visible, .insp-link:focus-visible, .insp-rel:focus-visible,
 .insp-heading:focus-visible, .recent:focus-visible, .pick-list button:focus-visible, .problem:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
@@ -579,6 +603,14 @@ body.resizing * { pointer-events: none; }
 .insp-ends { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
 .insp-ends > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; font-size: 12.5px; }
 .insp-label { color: var(--text-secondary); font-size: 12px; }
+.insp-figure { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; padding-top: 10px; }
+.insp-figure-options { display: flex; gap: 8px; }
+.insp-figure-option {
+  display: grid; place-items: center; padding: 5px; border-radius: 7px; cursor: pointer;
+  background: var(--surface-sunken); border: 1px solid var(--border-subtle);
+}
+.insp-figure-option:hover { border-color: var(--border-strong); }
+.insp-figure-option.on { background: var(--surface-elevated); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .insp-sub { margin: 2px 0 2px; font-size: 11.5px; color: var(--text-tertiary); }
 .insp-rel-group + .insp-rel-group { margin-top: 8px; }
 .insp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
