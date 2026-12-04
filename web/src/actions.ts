@@ -78,6 +78,8 @@ export interface AppCommands {
   /** Creates an ArchiMate view in `folder` (when it is the Views folder or one in it, else in
    *  the Views folder), opens it and names it in the tree. */
   newView(folder?: string): void;
+  /** Opens a new relationship matrix tab. */
+  newMatrix(): void;
   /** The tree's Duplicate of elements and views. */
   duplicate(ids: string[]): void;
   /** Removes every bendpoint of the connections, so they run straight. */
@@ -333,6 +335,7 @@ export const ACTIONS: Action[] = [
     id: 'create.view', group: 'Create', label: 'New view',
     enabled: (c) => c.hasModel, run: (c) => c.app.newView(c.subject?.kind === 'folder' ? c.subject.id : undefined),
   },
+  { id: 'create.matrix', group: 'Create', label: 'New relationship matrix', enabled: (c) => c.hasModel, run: (c) => c.app.newMatrix() },
   { id: 'create.importSpecializations', group: 'Create', label: 'Import specializations…', enabled: (c) => c.hasModel, run: (c) => c.app.importSpecializations() },
 
   // Archi's View › Position, on the selection's primary object (the last selected).

@@ -1,7 +1,7 @@
 // The only caller of the wasm core. Call `initCore` once before anything else here.
 import init, * as wasm from './wasm/strata_wasm.js';
 import type {
-  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, FindHit, FindQuery, HistoryState, ImportResult, ItemRef, Masks, Metamodel, ModelSummary, NestedChoice, Outcome,
+  ArchiveImage, BendpointsOverride, BoundsOverride, Command, ConceptData, ConnectionEnd, ConnectOptions, DeleteImpact, FindHit, FindQuery, HistoryState, ImportResult, ItemRef, Masks, Matrix, MatrixQuery, Metamodel, ModelSummary, NestedChoice, Outcome,
   ProfileData, ProfilePick, Report, RouteUpdate, SearchHit, Snapshot, TreeItem, ViewData,
 } from './model';
 
@@ -68,6 +68,8 @@ export interface OpenModel {
   concept(id: string): ConceptData | null;
   search(query: string, limit: number): SearchHit[];
   find(query: FindQuery): FindHit[];
+  /** The relationship matrix `query` asks for: its rows, columns and filled cells. */
+  matrix(query: MatrixQuery): Matrix;
   /** Folder ids from the top level down to the one holding `id`; null when unknown. */
   locate(id: string): string[] | null;
   /** The validator's report on the model as it is now (computed here if an edit may have
@@ -260,6 +262,7 @@ function wrap(session: wasm.Session): OpenModel {
     concept: (id) => JSON.parse(session.concept(id)),
     search: (query, limit) => JSON.parse(session.search(query, limit)),
     find: (query) => JSON.parse(session.find(JSON.stringify(query))),
+    matrix: (query) => JSON.parse(session.matrix(JSON.stringify(query))),
     locate: (id) => JSON.parse(session.locate(id)),
     problems: () => {
       if (!problems || stale) refreshProblems();

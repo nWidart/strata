@@ -1,12 +1,14 @@
-// One tab per open view. Middle-click or × closes; ⌃Tab cycles; right-click for more.
+// One tab per open view or relationship matrix. Middle-click or × closes; ⌃Tab cycles; right-click for more.
 import { useEffect, useRef } from 'react';
-import { CloseIcon, DiagramIcon, PaperIcon } from './icons';
+import { CloseIcon, DiagramIcon, GridIcon, PaperIcon } from './icons';
+import { matrixTitle } from './matrix';
 import { useStore } from './store';
 import { useWorkspace } from './workspaceState';
 
 export function Tabs({ onActivate, onClose, onMenu }: { onActivate(id: string): void; onClose(id: string): void; onMenu(id: string, x: number, y: number): void }) {
-  const { model, store } = useWorkspace();
+  const { model, mm, store } = useWorkspace();
   const tabs = useStore(store, (s) => s.tabs);
+  const matrices = useStore(store, (s) => s.matrices);
   const active = useStore(store, (s) => s.active);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -17,7 +19,8 @@ export function Tabs({ onActivate, onClose, onMenu }: { onActivate(id: string): 
     <div className="tabs" role="tablist" aria-label="Open views" ref={strip}>
       {tabs.map((id) => {
         const v = model.view(id);
-        const name = v?.name || 'Unnamed view';
+        const matrix = matrices.get(id);
+        const name = matrix ? matrixTitle(matrix, mm, model) : v?.name || 'Unnamed view';
         return (
           <div
             key={id}
@@ -33,7 +36,7 @@ export function Tabs({ onActivate, onClose, onMenu }: { onActivate(id: string): 
             onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
             onContextMenu={(e) => { e.preventDefault(); onMenu(id, e.clientX, e.clientY); }}
           >
-            <span className="tab-icon">{v?.kind === 'archimate' ? <DiagramIcon /> : <PaperIcon />}</span>
+            <span className="tab-icon">{matrix ? <GridIcon /> : v?.kind === 'archimate' ? <DiagramIcon /> : <PaperIcon />}</span>
             <span className="tab-name">{name}</span>
             <button className="tab-close" aria-label={`Close ${name}`} title="Close (middle-click)" onClick={(e) => { e.stopPropagation(); onClose(id); }}>
               <CloseIcon size={12} />

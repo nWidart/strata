@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { card, expect, fixture, importFiles, open, test } from './helpers';
+import type { Page } from '@playwright/test';
+import { card, expect, fixture, importFiles, open, runFromPalette, test } from './helpers';
 
 // The gates on a large model: under 5 ms per command (PLAN.md §3) and its library card filling
 // in without blocking the page (§9, L1), on the synthetic 20 MB model. Opt-in, since they need
@@ -15,8 +16,8 @@ const MODEL = process.env.STRATA_PERF_MODEL;
 
 test.skip(!MODEL, 'set STRATA_PERF_MODEL to a large model to time it');
 
-test('commands on a large model stay under 5 ms', async ({ page }) => {
-  test.setTimeout(180_000);
+/** Opens the large model in the editor. */
+async function openPerfModel(page: Page) {
   const bytes = readFileSync(MODEL!);
   await page.route('**/perf-model.archimate', (route) => route.fulfill({ body: bytes, contentType: 'application/xml' }));
   await open(page);
@@ -25,6 +26,11 @@ test('commands on a large model stay under 5 ms', async ({ page }) => {
     await window.__strata.openBytes!('perf-model.archimate', new Uint8Array(await res.arrayBuffer()) as unknown as number[]);
   });
   await expect(page.locator('.ws-toolbar')).toBeVisible();
+}
+
+test('commands on a large model stay under 5 ms', async ({ page }) => {
+  test.setTimeout(180_000);
+  await openPerfModel(page);
   // The first view with an element, opened from the sidebar; its first object selected.
   await page.locator('.tree-row[data-kind="view"]').first().click();
   const first = page.locator('.canvas-surface .react-flow__node-element').first();
@@ -105,4 +111,47 @@ test('a large model’s card fills in without blocking the page', async ({ page 
   const worst = await page.evaluate(() => (window as unknown as { stopFrames: () => number }).stopFrames());
   console.log(`large card: filled in after ${Date.now() - t} ms; longest frame meanwhile ${worst.toFixed(1)} ms`);
   expect(worst).toBeLessThan(100);
+});
+
+// X1 (PLAN.md §10): a matrix of every element against every element opens within 200 ms, and
+// scrolls without frames of 50 ms or more.
+test('a matrix of all elements opens and scrolls fast on a large model', async ({ page }) => {
+  test.setTimeout(180_000);
+  await openPerfModel(page);
+  await runFromPalette(page, 'New relationship matrix');
+  await page.getByRole('button', { name: /^Rows/ }).click();
+  await page.locator('.matrix-pop:popover-open').getByRole('button', { name: 'All types' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Columns/ }).click();
+  const all = page.locator('.matrix-pop:popover-open').getByRole('button', { name: 'All types' });
+  await expect(all).toBeEnabled();
+
+  // From the click to the frame that shows the whole matrix.
+  const opened = await all.evaluate(async (button) => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+    const t = performance.now();
+    (button as HTMLButtonElement).click();
+    while (!document.querySelector('.matrix-count')?.textContent?.startsWith('24,000 × 24,000')) await frame();
+    await frame();
+    return performance.now() - t;
+  });
+  await page.keyboard.press('Escape');
+
+  // Scrolling down and right, one step a frame: the longest frame.
+  const worst = await page.locator('.matrix-scroll').evaluate(async (el) => {
+    const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
+    let last = await frame();
+    let worst = 0;
+    for (let i = 0; i < 120; i++) {
+      el.scrollTop += 280;
+      el.scrollLeft += 140;
+      const t = await frame();
+      worst = Math.max(worst, t - last);
+      last = t;
+    }
+    return worst;
+  });
+  console.log(`matrix 24,000 × 24,000: opened in ${opened.toFixed(0)} ms; longest frame scrolling ${worst.toFixed(1)} ms`);
+  expect(opened).toBeLessThan(200);
+  expect(worst).toBeLessThan(50);
 });
