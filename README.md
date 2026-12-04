@@ -29,6 +29,7 @@ The proof of concept is complete. Phase 1 (finish the editor) is in progress and
 - Edit fill colour, gradient, opacity, line colour, width and opacity, font, font colour and text
   alignment and position of objects and connections, one or many at once; Default removes the value.
 - Create elements, notes, groups and relationships (only those ArchiMate 3.2 allows).
+- Create views from ⌘K or the Views folders' menu in the tree, as Archi's New › ArchiMate View does.
 - Choose a view's viewpoint in the inspector: the dock, palette, picker and connect offer only what it allows, and objects it does not allow are ghosted, as in Archi.
 - Remove from a view or delete from the model, with undo and redo.
 - Copy, cut and paste diagram objects within a view, between views or between models, and duplicate elements and views, as Archi does.

@@ -151,6 +151,12 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
     }));
   }, [model, store]);
 
+  /** Whether a folder is the Views folder or one in it. */
+  const inViews = (folder: string) => {
+    const views = model.folderChildren(null)?.find((f) => f.type === 'diagrams')?.id;
+    return !!views && (folder === views || model.locate(folder)?.[0] === views);
+  };
+
   /** Switches the sidebar; the model tree opens on the focused concept. */
   const setMode = (m: 'views' | 'model') => {
     const s = store.get();
@@ -284,6 +290,16 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
       const [id] = o.created.concepts;
       const c = id ? model.concept(id) : null;
       if (c) store.set({ selection: [], subject: { id, kind: c.kind, name: c.name }, sidebarMode: 'model', treeReveal: { id, seq: ++seq.current } });
+    },
+    newView: (folder) => {
+      const o = run({ type: 'createView', folder: folder && inViews(folder) ? folder : undefined });
+      const [id] = o?.created?.views ?? [];
+      const v = id ? model.view(id) : null;
+      if (!v) return;
+      // It opens and is named in the tree, as Archi's NewDiagramCommand does.
+      openView(id);
+      sidebar.setPane((p) => ({ ...p, open: true }));
+      store.set({ subject: { id, kind: 'view', name: v.name }, selection: [], treeReveal: { id, seq: ++seq.current }, renaming: { id, where: 'tree' } });
     },
     align: (ids, alignment) => {
       if (ids.length) run({ type: 'align', ids, alignment });
@@ -419,6 +435,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
   };
 
   const onTreeMenu = (item: TreeItem, x: number, y: number) => {
+    // The Views folder itself has no row to rename: its menu is New view alone.
+    if (item.type === 'diagrams') return showMenu(['create.view'], x, y, { subject: subjectOf(item) });
+    if (item.kind === 'folder' && inViews(item.id)) return showMenu(MENUS.viewsFolder, x, y, { subject: subjectOf(item) }, item.name || undefined);
     if (item.kind === 'view') return showMenu(MENUS.tab.slice(0, 0).concat(['item.copyName', 'item.copyId']), x, y, { subject: subjectOf(item) }, item.name);
     showMenu(MENUS.tree, x, y, { subject: subjectOf(item) }, item.name || undefined);
   };
