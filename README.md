@@ -23,6 +23,7 @@ Milestone M5: the PoC is complete. See [POC-PLAN.md](POC-PLAN.md) for the plan a
 - Create elements, notes, groups and relationships (only those ArchiMate 3.2 allows).
 - Choose a view's viewpoint in the inspector: the dock, palette, picker and connect offer only what it allows, and objects it does not allow are ghosted, as in Archi.
 - Remove from a view or delete from the model, with undo and redo.
+- Copy, cut and paste diagram objects within a view, between views or between models, and duplicate elements and views, as Archi does.
 - Problems panel and `strata check` report what is wrong with a model.
 - Light and dark themes, a shortcut for everything (⌘/ lists them), and a macOS app.
 - Archi opens what strata saves and re-saves it unchanged.

@@ -146,6 +146,7 @@ fn images_no_longer_shown_are_dropped_and_none_left_saves_plain_xml() {
     let mut e = editor();
     e.execute(
         &Command::RemoveFromView {
+            cut: false,
             ids: vec![JPG_NOTE.into()],
         },
         0.0,
@@ -160,6 +161,7 @@ fn images_no_longer_shown_are_dropped_and_none_left_saves_plain_xml() {
     );
     e.execute(
         &Command::RemoveFromView {
+            cut: false,
             ids: PNG_NOTES.iter().map(|s| s.to_string()).collect(),
         },
         0.0,

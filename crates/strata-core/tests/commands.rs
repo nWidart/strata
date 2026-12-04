@@ -735,6 +735,7 @@ fn remove_from_view_takes_nested_objects_and_attached_connections() {
     let out = run(
         &mut e,
         Command::RemoveFromView {
+            cut: false,
             ids: vec!["d-group".into()],
         },
     );
@@ -789,6 +790,7 @@ fn removing_a_connection_that_others_end_on() {
     run(
         &mut e,
         Command::RemoveFromView {
+            cut: false,
             ids: vec!["c-assign".into()],
         },
     );
@@ -901,6 +903,7 @@ fn refused_commands_change_nothing() {
             text: "x".into(),
         },
         Command::RemoveFromView {
+            cut: false,
             ids: vec!["actor".into()],
         },
     ] {
@@ -955,7 +958,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(16) {
+            let command = match rand(18) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -989,9 +992,11 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                     },
                 },
                 5 if !conns.is_empty() => Command::RemoveFromView {
+                    cut: false,
                     ids: vec![id(pick(&conns, rand(conns.len())))],
                 },
                 6 => Command::RemoveFromView {
+                    cut: false,
                     ids: vec![id(pick(&objects, rand(objects.len())))],
                 },
                 7 => Command::DeleteFromModel {
@@ -1171,6 +1176,45 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                         view: id(pick(&views, rand(views.len()))),
                         viewpoint: vps.get(r).map_or("", |v| v.id).to_string(),
                     }
+                }
+                15 => {
+                    // Copy some objects of a view and paste them into a view.
+                    let o = pick(&objects, rand(objects.len()));
+                    let view = m.object(o).unwrap().view;
+                    let mut ids = vec![id(o)];
+                    for c in m.objects.iter().filter(|c| c.view == view) {
+                        if rand(3) == 0 {
+                            ids.push(id(c.node));
+                        }
+                    }
+                    let Some(snapshot) = m.copy_snapshot(&ids) else {
+                        continue;
+                    };
+                    let views: Vec<_> = m
+                        .views
+                        .iter()
+                        .filter(|v| v.kind == strata_core::model::ViewKind::Archimate)
+                        .map(|v| v.node)
+                        .collect();
+                    Command::Paste {
+                        view: id(pick(&views, rand(views.len()))),
+                        snapshot,
+                        offset: strata_core::commands::Point {
+                            x: rand(500) as i32 - 100,
+                            y: rand(500) as i32 - 100,
+                        },
+                    }
+                }
+                16 => {
+                    // Duplicate an element or a view.
+                    let elements: Vec<_> = m.elements.iter().map(|x| x.node).collect();
+                    let views: Vec<_> = m.views.iter().map(|v| v.node).collect();
+                    let n = if rand(2) == 0 {
+                        pick(&elements, rand(elements.len()))
+                    } else {
+                        pick(&views, rand(views.len()))
+                    };
+                    Command::Duplicate { ids: vec![id(n)] }
                 }
                 _ => {
                     // Edit or reorder the properties of something that has some.
@@ -1796,6 +1840,7 @@ fn putting_an_object_inside_draws_its_missing_nested_connections() {
     run(
         &mut e,
         Command::RemoveFromView {
+            cut: false,
             ids: vec!["c-write".into(), "c-assoc".into()],
         },
     );

@@ -10,6 +10,7 @@
 //!   relationship it shows.
 //! - [`create`]: create elements, relationships (checked against [`crate::rules`]), notes and
 //!   groups, and add existing concepts to a view.
+//! - [`paste`]: paste what [`Model::copy_snapshot`] copied, and duplicate elements and views.
 //!
 //! New attributes and elements follow [`crate::schema`], so they sit where Archi (EMF) would
 //! write them, and a value equal to EMF's default is removed rather than written, as EMF does.
@@ -18,6 +19,7 @@
 
 pub mod concepts;
 pub mod create;
+pub mod paste;
 pub mod properties;
 pub mod reconnect;
 pub mod views;
@@ -28,6 +30,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 pub use create::{NewEnd, Place};
+pub use paste::{Point, Snapshot};
 pub use reconnect::End;
 pub use views::StyleEdit;
 
@@ -149,8 +152,21 @@ pub enum Command {
         to: usize,
     },
     /// Remove diagram objects (with what they contain) and connections from their views, and
-    /// every connection attached to them.
+    /// every connection attached to them. `cut` labels it as the second half of a cut.
     RemoveFromView {
+        ids: Vec<String>,
+        #[serde(default)]
+        cut: bool,
+    },
+    /// Paste a [`Snapshot`] into an ArchiMate view (see [`paste`]), its objects moved by
+    /// `offset` from where they were copied.
+    Paste {
+        view: String,
+        snapshot: Snapshot,
+        offset: Point,
+    },
+    /// Duplicate elements and views in their folders, as the model tree's Duplicate does.
+    Duplicate {
         ids: Vec<String>,
     },
     /// Delete concepts or views from the model, with every relationship attached to them and
@@ -269,18 +285,22 @@ pub struct Change {
 }
 
 /// Items a command created (`Created` in `web/src/model.ts`): new diagram objects and
-/// connections, and new concepts, in the order they were made.
+/// connections, new concepts and new views, in the order they were made.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Created {
     pub objects: Vec<String>,
     pub connections: Vec<String>,
     pub concepts: Vec<String>,
+    pub views: Vec<String>,
 }
 
 impl Created {
     pub fn is_empty(&self) -> bool {
-        self.objects.is_empty() && self.connections.is_empty() && self.concepts.is_empty()
+        self.objects.is_empty()
+            && self.connections.is_empty()
+            && self.concepts.is_empty()
+            && self.views.is_empty()
     }
 }
 
@@ -329,7 +349,13 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
         } => properties::set(&mut tx, id, *index, key, value),
         Command::RemoveProperty { id, index } => properties::remove(&mut tx, id, *index),
         Command::MoveProperty { id, from, to } => properties::reorder(&mut tx, id, *from, *to),
-        Command::RemoveFromView { ids } => views::remove_from_view(&mut tx, ids),
+        Command::RemoveFromView { ids, cut } => views::remove_from_view(&mut tx, ids, *cut),
+        Command::Paste {
+            view,
+            snapshot,
+            offset,
+        } => paste::paste(&mut tx, view, snapshot, *offset),
+        Command::Duplicate { ids } => paste::duplicate(&mut tx, ids),
         Command::DeleteFromModel { ids } => concepts::delete_from_model(&mut tx, ids),
         Command::CreateElement {
             element_type,
@@ -448,33 +474,7 @@ impl<'a> Tx<'a> {
         name: &str,
         value: Option<&str>,
     ) -> Result<(), CommandError> {
-        let doc = self.doc();
-        let class = schema::class_of(doc, node);
-        let value = value.map(xml_safe);
-        let is_default = match (&value, class.and_then(|c| c.default(name))) {
-            (None, _) => true,
-            (Some(v), Some(d)) => v == d,
-            (Some(_), None) => false,
-        };
-        let current = doc.attr(node, name);
-        if is_default {
-            if current.is_some() {
-                let name = name.to_string();
-                self.run(move |d| d.plan_remove_attr(node, &name))?;
-            }
-            return Ok(());
-        }
-        let value = value.expect("not default").into_owned();
-        if current.as_deref() == Some(value.as_str()) {
-            return Ok(());
-        }
-        if current.is_some() {
-            let name = name.to_string();
-            return self.run(move |d| d.plan_set_attr(node, &name, &value));
-        }
-        let index = class.map(|c| schema::attribute_index(doc, node, c, name));
-        let name = name.to_string();
-        self.run(move |d| d.plan_add_attr(node, index, &name, &value))
+        self.run(|d| plan_put_attr(d, node, name, value))
     }
 
     /// Sets the text of a text-only child element (`documentation`, `content`, `purpose`):
@@ -606,6 +606,40 @@ impl<'a> Tx<'a> {
         self.detach(node)?;
         self.attach(parent, before, node)?;
         self.run(move |d| d.plan_reindent(node, &from))
+    }
+}
+
+/// Plans setting an attribute the way EMF writes it (see [`Tx::put_attr`]), in any document:
+/// a value equal to the schema default (or `None`) removes the attribute; a new attribute goes
+/// where the schema puts it; nothing when the value is already there.
+pub(crate) fn plan_put_attr(
+    doc: &mut Document,
+    node: NodeId,
+    name: &str,
+    value: Option<&str>,
+) -> Result<Vec<Edit>, EditError> {
+    let class = schema::class_of(doc, node);
+    let value = value.map(xml_safe);
+    let is_default = match (&value, class.and_then(|c| c.default(name))) {
+        (None, _) => true,
+        (Some(v), Some(d)) => v == d,
+        (Some(_), None) => false,
+    };
+    let current = doc.attr(node, name);
+    if is_default {
+        return match current {
+            Some(_) => doc.plan_remove_attr(node, name),
+            None => Ok(Vec::new()),
+        };
+    }
+    let value = value.expect("not default").into_owned();
+    match current {
+        Some(c) if c == value.as_str() => Ok(Vec::new()),
+        Some(_) => doc.plan_set_attr(node, name, &value),
+        None => {
+            let index = class.map(|c| schema::attribute_index(doc, node, c, name));
+            doc.plan_add_attr(node, index, name, &value)
+        }
     }
 }
 

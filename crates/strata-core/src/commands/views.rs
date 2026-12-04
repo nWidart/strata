@@ -799,7 +799,7 @@ pub fn remove_parts(tx: &mut Tx, removed: &BTreeSet<NodeId>) -> Result<(), Comma
 }
 
 /// Removes diagram objects and connections from their views (not from the model).
-pub fn remove_from_view(tx: &mut Tx, ids: &[String]) -> Result<(), CommandError> {
+pub fn remove_from_view(tx: &mut Tx, ids: &[String], cut: bool) -> Result<(), CommandError> {
     let mut nodes = Vec::new();
     for id in ids {
         let node = node_of(tx.m, id)?;
@@ -811,12 +811,14 @@ pub fn remove_from_view(tx: &mut Tx, ids: &[String]) -> Result<(), CommandError>
     if nodes.is_empty() {
         return Ok(());
     }
-    let label = match nodes.as_slice() {
-        [one] => format!("Remove {} from view", label_name(tx.m, *one, false)),
-        many => format!(
+    let label = match (nodes.as_slice(), cut) {
+        ([one], false) => format!("Remove {} from view", label_name(tx.m, *one, false)),
+        (many, false) => format!(
             "Remove {} from view",
             plural(many.len(), "element", "elements")
         ),
+        ([one], true) => format!("Cut {}", label_name(tx.m, *one, false)),
+        (many, true) => format!("Cut {}", plural(many.len(), "element", "elements")),
     };
     let removed = removal_set(tx, &nodes);
     remove_parts(tx, &removed)?;
