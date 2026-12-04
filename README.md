@@ -17,6 +17,9 @@ The proof of concept is complete. Phase 1 (finish the editor) is in progress and
 - Give a concept a specialization in the inspector, create new ones there or in the
   specializations manager (rename, change the image, delete, select its uses), create them from
   the dock, the picker and ⌘K, and show «specialization» in a label in one click.
+- Create Azure, AWS, Google Cloud, Kubernetes and generic kinds from the bundled packs: the
+  specialization is added on first use, with the vendor type id, fill and label as defaults; or
+  import chosen specializations from a pack or another model (⌘K › Import specializations…).
 - Browse views and concepts; move, resize, rename, edit documentation and properties.
 - Add, move and remove a connection's bendpoints with Archi's handles, or remove them all.
 - Drag a connection's end onto another object or connection; the relationship and its other views follow, as in Archi.
@@ -82,6 +85,7 @@ fixtures/archi/      Archi's test models (MIT), the round-trip corpus
 fixtures/            extra cases: viewer-cases, azure-aks, problems, specializations, specialization-problems
 web/                 React app: start screen, model tree, tabs, xyflow canvas, inspector
 desktop/             Tauri 2 app wrapping web/: file watching, recent files, menus
+presets/packs/       specialization packs: manifests, icons and the built .archimate files
 ```
 
 ## How it works
@@ -152,6 +156,8 @@ cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D wa
 - `STRATA_PERF_MODEL=/tmp/big.archimate npm run test:e2e -- perf` times commands in the browser.
 - `scripts/gen-schema`, `scripts/gen-rules` and `scripts/gen-viewpoints` regenerate the core's
   tables; `cargo test` fails while any is stale.
+- `scripts/build-packs` rebuilds the specialization packs from their manifests and icons;
+  `cargo test` fails while a built pack is stale. See [presets/packs/README.md](presets/packs/README.md).
 - Canvas performance (500 objects, 800 connections, 60 fps) is measured by hand on a production
   build (`npm run build && npx vite preview`) with `/tmp/dense.archimate`.
 
@@ -169,3 +175,7 @@ STRATA_REQUIRE_ORACLE=1 cargo test -p strata-core --test oracle -- --nocapture
 
 MIT, see [LICENSE](LICENSE). ArchiMate is a registered trademark of The Open Group. strata is
 compatible with ArchiMate 3.2 and Archi files and is not certified.
+
+The Azure, AWS and Kubernetes icons in the specialization packs (`presets/packs`) are not covered
+by the MIT licence; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and
+[presets/packs/README.md](presets/packs/README.md#vendor-icon-licences).

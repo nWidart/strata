@@ -740,12 +740,12 @@ normal Archi model, so Archi users can open it too, and any model can serve as a
   `scripts/build-packs` writes `presets/packs/<pack>.archimate`; a test fails when a built pack is
   stale, as with `gen-schema`.
 - Icons: vendor icon sets have their own terms. Microsoft, AWS and Google publish architecture
-  icons for diagrams; whether a desktop app may redistribute them inside packs is checked per
-  vendor before S3. Microsoft allows its icons "in architectural diagrams, training materials, or
-  documentation"; bundling them in an app is a different use. Fallback (decision 2 of 2026-12-04):
-  packs ship names and types with strata-drawn monoline icons in the layer colour, and a pack's
-  images can come from an icon folder the user chooses, matched by file name, so users bring the
-  official set themselves.
+  icons for diagrams. Decided in S3 (decision 13 of 2026-12-04): the Azure and AWS packs bundle
+  the official icons under their diagram-use terms, resized only; the Kubernetes pack bundles the
+  Kubernetes Icons Set under CC BY 4.0; Google Cloud's icons are not bundled, and its pack ships
+  strata-drawn monoline icons. In every pack, the user can bring the vendor's set (a folder or the
+  vendor's ZIP), matched by file name. The terms and attributions are in
+  `presets/packs/README.md` and `THIRD-PARTY-NOTICES.md`.
 - Icon size: PNGs at 24–32 px, so they look right in Archi, which draws images at pixel size;
   strata draws them smoothed at the glyph's size.
 - Names: human-readable ("Lambda Function"), with the vendor type id as a default property
@@ -1044,3 +1044,9 @@ Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3
     and read back from there when it opens. The user is told once, when the save changes the
     file's form. An archive that loses all its images stays an archive, unlike Archi (which then
     saves plain XML); Archi reads it either way.
+13. Pack icons: the Azure and AWS packs bundle the official icons (Azure_Public_Service_Icons,
+    AWS Architecture Icons) under their diagram-use terms, unmodified except resized to 24 px PNG;
+    Google Cloud icons are not bundled (no licence; brand approval needed), so that pack has
+    strata-drawn icons; the Kubernetes pack uses the Kubernetes Icons Set under CC BY 4.0, with
+    attribution. These icons are not covered by strata's MIT licence. Every pack accepts icons the
+    user brings (a folder or the vendor's ZIP). Replaces decision 2 for Azure and AWS.
