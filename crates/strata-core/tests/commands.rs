@@ -695,7 +695,7 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                 .collect();
             let conns: Vec<_> = m.connections.iter().map(|c| c.node).collect();
             let pick = |v: &[strata_core::NodeId], r: usize| v[r % v.len()];
-            let command = match rand(10) {
+            let command = match rand(12) {
                 0 | 1 => {
                     let o = pick(&objects, rand(objects.len()));
                     set_bounds(vec![bounds(
@@ -751,6 +751,41 @@ fn random_command_sequences_undo_to_the_original_bytes() {
                     Command::SetFigure {
                         ids: vec![id(pick(&with, rand(with.len())))],
                         figure: rand(2) as i32,
+                    }
+                }
+                9 => {
+                    let c = pick(&conns, rand(conns.len()));
+                    let n = m.bendpoints(c).len();
+                    Command::CreateBendpoint {
+                        id: id(c),
+                        index: rand(n + 1),
+                        x: rand(900) as i32,
+                        y: rand(600) as i32,
+                    }
+                }
+                10 => {
+                    let with: Vec<_> = conns
+                        .iter()
+                        .copied()
+                        .filter(|&c| !m.bendpoints(c).is_empty())
+                        .collect();
+                    if with.is_empty() {
+                        continue;
+                    }
+                    let c = pick(&with, rand(with.len()));
+                    let n = m.bendpoints(c).len();
+                    match rand(3) {
+                        0 => Command::MoveBendpoint {
+                            id: id(c),
+                            index: rand(n),
+                            x: rand(900) as i32,
+                            y: rand(600) as i32,
+                        },
+                        1 => Command::DeleteBendpoint {
+                            id: id(c),
+                            index: rand(n),
+                        },
+                        _ => Command::DeleteBendpoints { ids: vec![id(c)] },
                     }
                 }
                 _ => {
@@ -824,7 +859,7 @@ fn drag_routes_match_the_routes_after_the_move() {
                 height: None,
             })
             .collect();
-        let live = e.model().routes(view, &overrides);
+        let live = e.model().routes(view, &overrides, &[]);
         assert!(!live.is_empty(), "{view}: some connection moves");
         let before = e.model().view(view).unwrap();
         run(
@@ -852,5 +887,264 @@ fn drag_routes_match_the_routes_after_the_move() {
                 );
             }
         }
+    }
+}
+
+fn route_of(e: &Editor, view: &str, connection: &str) -> Vec<Point> {
+    let v = e.model().view(view).unwrap();
+    v.connections
+        .iter()
+        .find(|c| c.id == connection)
+        .unwrap()
+        .points
+        .clone()
+}
+
+#[test]
+fn a_new_bendpoint_is_one_line_and_the_route_passes_through_it() {
+    let mut e = editor(CASES);
+    let before = text(&e);
+    // c-directed is self-closing: it opens to hold the bendpoint.
+    let out = run(
+        &mut e,
+        Command::CreateBendpoint {
+            id: "c-directed".into(),
+            index: 0,
+            x: 500,
+            y: 30,
+        },
+    );
+    let (old, new) = changed(&before, &text(&e));
+    assert_eq!(old.len(), 1);
+    assert!(old[0].contains(r#"id="c-directed""#) && old[0].ends_with("/>\n"));
+    assert_eq!(new.len(), 3, "{new:?}");
+    assert!(new[1].trim_start().starts_with("<bendpoint startX="));
+    assert!(new[2].trim() == "</sourceConnection>");
+    assert_eq!(
+        route_of(&e, "v-cases", "c-directed")[1],
+        Point::new(500.0, 30.0)
+    );
+    assert_eq!(out.delta.upserted, ["c-directed"]);
+    assert!(!out.delta.tree);
+    assert_eq!(out.delta.focus.as_deref(), Some("v-cases"));
+    assert_eq!(
+        out.history.undo.as_deref(),
+        Some("Add a bendpoint to Association relationship")
+    );
+    assert_index_current(&e);
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn bendpoints_are_added_moved_and_removed_by_index() {
+    let mut e = editor(ARCHISURANCE);
+    // 3757 has one bendpoint. Add one before it, nearer the source.
+    let first = route_of(&e, "3722", "3757")[1];
+    run(
+        &mut e,
+        Command::CreateBendpoint {
+            id: "3757".into(),
+            index: 0,
+            x: 540,
+            y: 300,
+        },
+    );
+    let route = route_of(&e, "3722", "3757");
+    assert_eq!(route.len(), 4);
+    assert_eq!(route[1], Point::new(540.0, 300.0));
+    assert_eq!(route[2], first, "the old bendpoint stays where it was");
+    let text_with_two = text(&e);
+    // Move the second: only its line changes.
+    run(
+        &mut e,
+        Command::MoveBendpoint {
+            id: "3757".into(),
+            index: 1,
+            x: 480,
+            y: 420,
+        },
+    );
+    let (old, new) = changed(&text_with_two, &text(&e));
+    assert_eq!((old.len(), new.len()), (1, 1));
+    assert!(old[0].contains(r#"startX="-107""#) && new[0].contains("<bendpoint "));
+    assert_eq!(route_of(&e, "3722", "3757")[2], Point::new(480.0, 420.0));
+    // Moving it where it is changes nothing.
+    let moved = text(&e);
+    run(
+        &mut e,
+        Command::MoveBendpoint {
+            id: "3757".into(),
+            index: 1,
+            x: 480,
+            y: 420,
+        },
+    );
+    assert_eq!(text(&e), moved);
+    // Remove the first: the route keeps the second.
+    run(
+        &mut e,
+        Command::DeleteBendpoint {
+            id: "3757".into(),
+            index: 0,
+        },
+    );
+    let route = route_of(&e, "3722", "3757");
+    assert_eq!(route.len(), 3);
+    assert_eq!(route[1], Point::new(480.0, 420.0));
+    assert_index_current(&e);
+    assert_undo_redo(&mut e, ARCHISURANCE);
+}
+
+#[test]
+fn a_bendpoint_on_the_source_centre_writes_no_start_offsets() {
+    let mut e = editor(ARCHISURANCE);
+    // 3732 (the source of 3757) is at 610,360, 150 × 120: its centre is 685,420.
+    run(
+        &mut e,
+        Command::MoveBendpoint {
+            id: "3757".into(),
+            index: 0,
+            x: 685,
+            y: 420,
+        },
+    );
+    let t = text(&e);
+    let line = t.lines().find(|l| l.contains("<bendpoint ")).unwrap();
+    assert!(
+        !line.contains("startX") && !line.contains("startY") && line.contains("endX="),
+        "{line}"
+    );
+}
+
+#[test]
+fn delete_bendpoints_straightens_connections() {
+    let mut e = editor(CASES);
+    run(
+        &mut e,
+        Command::CreateBendpoint {
+            id: "c-directed".into(),
+            index: 0,
+            x: 500,
+            y: 30,
+        },
+    );
+    let out = run(
+        &mut e,
+        Command::DeleteBendpoints {
+            ids: vec!["c-special".into(), "c-directed".into(), "c-assign".into()],
+        },
+    );
+    assert_eq!(
+        out.history.undo.as_deref(),
+        Some("Remove the bendpoints of 2 connections")
+    );
+    let v = e.model().view("v-cases").unwrap();
+    for id in ["c-special", "c-directed"] {
+        let c = v.connections.iter().find(|c| c.id == id).unwrap();
+        assert!(c.bendpoints.is_empty() && c.points.len() == 2, "{id}");
+    }
+    assert_eq!(
+        e.execute(
+            &Command::DeleteBendpoints {
+                ids: vec!["c-assign".into()],
+            },
+            0.0,
+        )
+        .unwrap_err()
+        .to_string(),
+        "no bendpoints to remove"
+    );
+    assert_index_current(&e);
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn bendpoints_on_a_connection_that_ends_on_a_connection() {
+    let mut e = editor(CASES);
+    // c-assoc ends on c-assign: its target reference is the centre of c-assign's route.
+    run(
+        &mut e,
+        Command::CreateBendpoint {
+            id: "c-assoc".into(),
+            index: 0,
+            x: 250,
+            y: 200,
+        },
+    );
+    assert_eq!(
+        route_of(&e, "v-cases", "c-assoc")[1],
+        Point::new(250.0, 200.0)
+    );
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
+fn bendpoint_commands_are_refused_where_archi_refuses_them() {
+    let create = |id: &str, index| Command::CreateBendpoint {
+        id: id.into(),
+        index,
+        x: 0,
+        y: 0,
+    };
+    let mut e = editor(CASES);
+    for (command, why) in [
+        (create("d-actor", 0), "not a connection"),
+        (create("c-directed", 1), "has 0 bendpoints"),
+        (
+            Command::MoveBendpoint {
+                id: "c-special".into(),
+                index: 1,
+                x: 0,
+                y: 0,
+            },
+            "no bendpoint 1",
+        ),
+    ] {
+        let err = e.execute(&command, 0.0).unwrap_err().to_string();
+        assert!(err.contains(why), "{command:?}: {err}");
+    }
+    assert!(e.save() == CASES);
+    // A view with the Manhattan router routes its connections itself.
+    let manhattan = String::from_utf8(CASES.to_vec()).unwrap().replacen(
+        r#"id="v-cases""#,
+        r#"id="v-cases" connectionRouterType="2""#,
+        1,
+    );
+    let mut e = editor(manhattan.as_bytes());
+    let err = e.execute(&create("c-directed", 0), 0.0).unwrap_err();
+    assert!(err.to_string().contains("Manhattan"), "{err}");
+}
+
+/// The routes the canvas asks for while a bendpoint is dragged equal the routes once the
+/// command is made, including connections that end on the dragged one.
+#[test]
+fn bendpoint_drag_routes_match_the_routes_after_the_command() {
+    use strata_core::view::BendpointsOverride;
+    let mut e = editor(CASES);
+    let at = Point::new(130.0, 260.0);
+    let live = e.model().routes(
+        "v-cases",
+        &[],
+        &[BendpointsOverride {
+            id: "c-assign".into(),
+            points: vec![at],
+        }],
+    );
+    let ids: Vec<&str> = live.iter().map(|r| r.id.as_str()).collect();
+    assert!(
+        ids.contains(&"c-assign") && ids.contains(&"c-assoc"),
+        "{ids:?}"
+    );
+    run(
+        &mut e,
+        Command::CreateBendpoint {
+            id: "c-assign".into(),
+            index: 0,
+            x: 130,
+            y: 260,
+        },
+    );
+    for r in &live {
+        assert_eq!(r.points, route_of(&e, "v-cases", &r.id), "{}", r.id);
     }
 }

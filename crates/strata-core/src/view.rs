@@ -168,6 +168,14 @@ pub struct BoundsOverride {
     pub height: Option<i32>,
 }
 
+/// Bendpoints that replace a connection's stored ones while one is dragged, added or removed
+/// (`BendpointsOverride` in `web/src/model.ts`): absolute view coordinates, first to last.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct BendpointsOverride {
+    pub id: String,
+    pub points: Vec<Point>,
+}
+
 /// A connection's new route (`RouteUpdate` in `web/src/model.ts`).
 #[derive(Debug, Clone, Serialize)]
 pub struct RouteUpdate {
@@ -242,7 +250,7 @@ impl Model {
                 .map(|d| d.into_owned())
                 .unwrap_or_default(),
             properties: self.property_list(view),
-            router: int_attr(self, view, "connectionRouterType").unwrap_or(0),
+            router: self.router(view),
             nodes: Vec::new(),
             connections: Vec::new(),
             extent: Rect::new(0.0, 0.0, 0.0, 0.0),
@@ -263,15 +271,7 @@ impl Model {
         }
 
         // Connections, routed in dependency order (an end on a connection needs its route).
-        let conn_nodes: Vec<NodeId> = doc
-            .descendants(view)
-            .filter(|&n| doc.name(n) == "sourceConnection")
-            .collect();
-        let conn_index: HashMap<String, usize> = conn_nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, &n)| self.id(n).map(|id| (id.into_owned(), i)))
-            .collect();
+        let (conn_nodes, conn_index) = self.connections_in(view);
         let mut routes: Vec<Option<Vec<Point>>> = vec![None; conn_nodes.len()];
         let mut hidden: Vec<Option<bool>> = vec![None; conn_nodes.len()];
         let ctx = Ctx {
@@ -280,6 +280,7 @@ impl Model {
             index: &index,
             conns: &conn_nodes,
             conn_index: &conn_index,
+            bends: &HashMap::new(),
         };
         for i in 0..conn_nodes.len() {
             ctx.route(i, &mut routes, 0);
@@ -431,15 +432,21 @@ impl Model {
         (objs, index)
     }
 
-    /// The routes of a view's connections while objects are dragged or resized: the view laid out
-    /// with `moved` bounds (relative to the parent, a missing field unchanged), and every
-    /// connection whose route depends on a moved object (or on one nested in it, or on such a
-    /// connection) routed as [`Model::view`] would. The canvas calls this every frame of a drag.
-    pub fn routes(&self, id: &str, moved: &[BoundsOverride]) -> Vec<RouteUpdate> {
+    /// The routes of a view's connections while objects are dragged or resized, or a
+    /// connection's bendpoints are: the view laid out with `moved` bounds (relative to the
+    /// parent, a missing field unchanged) and `bent` connections' bendpoints, and every
+    /// connection whose route depends on them (an end on a moved object, on one nested in it,
+    /// or on such a connection) routed as [`Model::view`] would. The canvas calls this every
+    /// frame of a drag.
+    pub fn routes(
+        &self,
+        id: &str,
+        moved: &[BoundsOverride],
+        bent: &[BendpointsOverride],
+    ) -> Vec<RouteUpdate> {
         let Some(view) = self.by_id(id) else {
             return Vec::new();
         };
-        let doc = self.doc();
         let overrides: HashMap<&str, BoundsOverride> =
             moved.iter().map(|m| (m.id.as_str(), m.clone())).collect();
         let (objs, index) = self.layout(view, &overrides);
@@ -451,14 +458,10 @@ impl Model {
                 .is_some_and(|id| overrides.contains_key(id.as_ref()));
             shifted[i] = own || o.parent.is_some_and(|p| shifted[p]);
         }
-        let conn_nodes: Vec<NodeId> = doc
-            .descendants(view)
-            .filter(|&n| doc.name(n) == "sourceConnection")
-            .collect();
-        let conn_index: HashMap<String, usize> = conn_nodes
+        let (conn_nodes, conn_index) = self.connections_in(view);
+        let bends: HashMap<usize, &[Point]> = bent
             .iter()
-            .enumerate()
-            .filter_map(|(i, &n)| self.id(n).map(|id| (id.into_owned(), i)))
+            .filter_map(|b| Some((*conn_index.get(&b.id)?, b.points.as_slice())))
             .collect();
         let ctx = Ctx {
             m: self,
@@ -466,9 +469,14 @@ impl Model {
             index: &index,
             conns: &conn_nodes,
             conn_index: &conn_index,
+            bends: &bends,
         };
-        // Affected connections: an end on a shifted object, or on an affected connection.
+        // Affected connections: bent ones, and those with an end on a shifted object or on an
+        // affected connection.
         let mut affected = vec![false; conn_nodes.len()];
+        for &i in bends.keys() {
+            affected[i] = true;
+        }
         let mut changed = true;
         while changed {
             changed = false;
@@ -504,6 +512,47 @@ impl Model {
             }
         }
         out
+    }
+
+    /// The reference points of a connection's ends, which its stored bendpoints are offsets
+    /// from: the centres of the objects (or of the routes of the connections) it joins. `None`
+    /// when `connection` is not a connection in a view or an end is missing.
+    pub fn connection_references(&self, connection: NodeId) -> Option<(Point, Point)> {
+        let view = self.connection(connection)?.view;
+        let (objs, index) = self.layout(view, &HashMap::new());
+        let (conn_nodes, conn_index) = self.connections_in(view);
+        let ctx = Ctx {
+            m: self,
+            objs: &objs,
+            index: &index,
+            conns: &conn_nodes,
+            conn_index: &conn_index,
+            bends: &HashMap::new(),
+        };
+        let i = conn_nodes.iter().position(|&c| c == connection)?;
+        let mut routes = vec![None; conn_nodes.len()];
+        let (s, t) = ctx.ends(i, &mut routes, 0)?;
+        Some((s.reference(), t.reference()))
+    }
+
+    /// A view's connections in document order, and their indexes by id.
+    fn connections_in(&self, view: NodeId) -> (Vec<NodeId>, HashMap<String, usize>) {
+        let doc = self.doc();
+        let nodes: Vec<NodeId> = doc
+            .descendants(view)
+            .filter(|&n| doc.name(n) == "sourceConnection")
+            .collect();
+        let index = nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &n)| self.id(n).map(|id| (id.into_owned(), i)))
+            .collect();
+        (nodes, index)
+    }
+
+    /// A view's `connectionRouterType`: 0 manual (bendpoints), 2 Manhattan.
+    pub fn router(&self, view: NodeId) -> i32 {
+        int_attr(self, view, "connectionRouterType").unwrap_or(0)
     }
 
     fn default_size(&self, node: NodeId, kind: ObjectKind) -> (i32, i32) {
@@ -601,6 +650,9 @@ struct Ctx<'a> {
     index: &'a HashMap<String, usize>,
     conns: &'a [NodeId],
     conn_index: &'a HashMap<String, usize>,
+    /// Bendpoints that replace stored ones, by connection index, in absolute coordinates (a
+    /// drag in progress).
+    bends: &'a HashMap<usize, &'a [Point]>,
 }
 
 enum Ref {
@@ -649,10 +701,13 @@ impl Ctx<'_> {
         }
     }
 
-    fn route(&self, i: usize, routes: &mut [Option<Vec<Point>>], depth: usize) {
-        if routes[i].is_some() || depth > 64 {
-            return;
-        }
+    /// What connection `i` joins, with the routes of connections it ends on.
+    fn ends(
+        &self,
+        i: usize,
+        routes: &mut [Option<Vec<Point>>],
+        depth: usize,
+    ) -> Option<(End, End)> {
         let node = self.conns[i];
         let end = |attr: &str, routes: &mut [Option<Vec<Point>>]| -> Option<End> {
             match self.end(node, attr)? {
@@ -667,15 +722,32 @@ impl Ctx<'_> {
                 Ref::Conn(_) => None,
             }
         };
-        let (Some(s), Some(t)) = (end("source", routes), end("target", routes)) else {
+        Some((end("source", routes)?, end("target", routes)?))
+    }
+
+    fn route(&self, i: usize, routes: &mut [Option<Vec<Point>>], depth: usize) {
+        if routes[i].is_some() || depth > 64 {
+            return;
+        }
+        let node = self.conns[i];
+        let Some((s, t)) = self.ends(i, routes, depth) else {
             return;
         };
-        let bends: Vec<_> = self
-            .m
-            .bendpoints(node)
-            .iter()
-            .map(|b| (b.start_x, b.start_y, b.end_x, b.end_y))
-            .collect();
+        let bends: Vec<_> = match self.bends.get(&i) {
+            Some(points) => {
+                let (sref, tref) = (s.reference(), t.reference());
+                points
+                    .iter()
+                    .map(|&p| geometry::offsets(p, sref, tref))
+                    .collect()
+            }
+            None => self
+                .m
+                .bendpoints(node)
+                .iter()
+                .map(|b| (b.start_x, b.start_y, b.end_x, b.end_y))
+                .collect(),
+        };
         routes[i] = Some(geometry::route(&s, &t, &bends));
     }
 

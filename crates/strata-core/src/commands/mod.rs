@@ -2,7 +2,8 @@
 //! and applied through [`Model::apply_edit`], so the index stays current and every command can
 //! be undone to the exact previous bytes.
 //!
-//! - [`views`]: move and resize diagram objects, choose their figure, remove from view.
+//! - [`views`]: move and resize diagram objects, choose their figure, add, move and remove
+//!   bendpoints, remove from view.
 //! - [`concepts`]: rename, documentation, delete from the model with its cascade.
 //! - [`properties`]: add, edit, remove and reorder properties.
 //! - [`create`]: create elements, relationships (checked against [`crate::rules`]), notes and
@@ -51,6 +52,30 @@ pub enum Command {
     SetFigure {
         ids: Vec<String>,
         figure: i32,
+    },
+    /// Add a bendpoint at `index` (0 is nearest the source) to a connection, at `x`, `y` in
+    /// absolute view coordinates. Refused in a view drawn with the Manhattan router, as in Archi.
+    CreateBendpoint {
+        id: String,
+        index: usize,
+        x: i32,
+        y: i32,
+    },
+    /// Move a connection's bendpoint `index` to `x`, `y` in absolute view coordinates.
+    MoveBendpoint {
+        id: String,
+        index: usize,
+        x: i32,
+        y: i32,
+    },
+    /// Remove a connection's bendpoint `index`.
+    DeleteBendpoint {
+        id: String,
+        index: usize,
+    },
+    /// Remove every bendpoint of connections, so they run straight (Archi's Delete Bendpoints).
+    DeleteBendpoints {
+        ids: Vec<String>,
     },
     /// Rename a concept, view, folder, group or note (its text). A diagram object or connection
     /// renames what it shows; a view reference renames its view.
@@ -215,6 +240,14 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
     let result = match command {
         Command::SetBounds { items, nudge } => views::set_bounds(&mut tx, items, *nudge),
         Command::SetFigure { ids, figure } => views::set_figure(&mut tx, ids, *figure),
+        Command::CreateBendpoint { id, index, x, y } => {
+            views::create_bendpoint(&mut tx, id, *index, *x, *y)
+        }
+        Command::MoveBendpoint { id, index, x, y } => {
+            views::move_bendpoint(&mut tx, id, *index, *x, *y)
+        }
+        Command::DeleteBendpoint { id, index } => views::delete_bendpoint(&mut tx, id, *index),
+        Command::DeleteBendpoints { ids } => views::delete_bendpoints(&mut tx, ids),
         Command::Rename { id, name } => concepts::rename(&mut tx, id, name),
         Command::SetDocumentation { id, text } => concepts::set_documentation(&mut tx, id, text),
         Command::AddProperty {

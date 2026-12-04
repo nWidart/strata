@@ -232,6 +232,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, onT
         .map((n) => ({ id: n.id, x: n.bounds.x + dx, y: n.bounds.y + dy }));
       if (items.length) run({ type: 'setBounds', items, nudge: true });
     },
+    deleteBendpoints: (ids) => {
+      if (ids.length) run({ type: 'deleteBendpoints', ids });
+    },
     removeFromView: (ids) => {
       if (ids.length) run({ type: 'removeFromView', ids });
     },

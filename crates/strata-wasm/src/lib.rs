@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use strata_core::archive::DosTime;
-use strata_core::view::BoundsOverride;
+use strata_core::view::{BendpointsOverride, BoundsOverride};
 use strata_core::{Command, Editor, Model};
 use wasm_bindgen::prelude::*;
 
@@ -186,9 +186,11 @@ impl Session {
     }
 
     /// Routes of the connections that move while objects (`BoundsOverride[]`) are dragged or
-    /// resized in a view (`RouteUpdate[]`). Called every frame of a drag.
-    pub fn routes(&self, view: &str, moved: &str) -> Result<String, JsError> {
+    /// resized in a view, or connections' bendpoints (`BendpointsOverride[]`) are
+    /// (`RouteUpdate[]`). Called every frame of a drag.
+    pub fn routes(&self, view: &str, moved: &str, bent: &str) -> Result<String, JsError> {
         let moved: Vec<BoundsOverride> = serde_json::from_str(moved).map_err(error)?;
-        Ok(json(&self.model().routes(view, &moved)))
+        let bent: Vec<BendpointsOverride> = serde_json::from_str(bent).map_err(error)?;
+        Ok(json(&self.model().routes(view, &moved, &bent)))
     }
 }

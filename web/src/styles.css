@@ -1082,6 +1082,15 @@ dialog.confirm::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, t
 /* Over a box, connections let the pointer through except near their line (Canvas.tsx). */
 .canvas-surface.prefer-nodes .react-flow__edge { pointer-events: none; }
 
+/* Bendpoint handles on a selected connection: solid on a bendpoint, hollow where one can be
+   dragged out. They always take the pointer, even over a box. */
+.canvas-surface .bend-handle { pointer-events: all; cursor: move; stroke: var(--accent); }
+.canvas-surface .bend-handle.move { fill: var(--accent); }
+.canvas-surface .bend-handle.create { fill: var(--surface-elevated); cursor: copy; }
+.canvas-surface .bend-handle:hover { fill: var(--accent); }
+.canvas-surface.bending, .canvas-surface.bending * { cursor: move !important; }
+.canvas-surface.bending .bend-handle.create { opacity: 0; }
+
 /* "Use existing" under the name of a new element. */
 .use-existing {
   position: absolute; z-index: 41; list-style: none; margin: 0; padding: 4px; box-sizing: border-box;

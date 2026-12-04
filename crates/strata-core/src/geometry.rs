@@ -25,10 +25,10 @@
 //! - **Routing** is Draw2d's `BendpointConnectionRouter`: the source anchor aims at the first
 //!   bendpoint (or the target's reference point), the target anchor at the last bendpoint.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A point in absolute view coordinates.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub x: f64,
     pub y: f64,
@@ -113,7 +113,7 @@ pub enum End {
 
 impl End {
     /// The anchor's reference point: the centre of the figure's bounds (`ChopboxAnchor`).
-    fn reference(&self) -> Point {
+    pub fn reference(&self) -> Point {
         match self {
             End::Object { bounds, .. } => bounds.center(),
             End::Line(points) => Rect::around(points).center(),
@@ -167,6 +167,19 @@ pub fn bendpoint(
     let y = (source.y + start.1 as f64) * (1.0 - w) + w * (target.y + end.1 as f64);
     // PrecisionPoint to Point: `PrecisionGeometry.doubleToInteger` floors.
     Point::new((x + 1e-9).floor(), (y + 1e-9).floor())
+}
+
+/// The stored form of a bendpoint at `p`, as Archi's `ManualBendpointEditPolicy` makes it:
+/// `(startX, startY, endX, endY)`, its offsets from the source and target reference points.
+/// [`bendpoint`] gives `p` back from them, whatever its index.
+pub fn offsets(p: Point, source: Point, target: Point) -> (i32, i32, i32, i32) {
+    let (x, y) = (p.x.round(), p.y.round());
+    (
+        (x - source.x) as i32,
+        (y - source.y) as i32,
+        (x - target.x) as i32,
+        (y - target.y) as i32,
+    )
 }
 
 /// The points of a connection: source anchor, bendpoints, target anchor.

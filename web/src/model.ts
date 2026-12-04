@@ -369,6 +369,13 @@ export type Command =
   /** Box form (0) or Archi's alternate figure (1); objects showing an element other than a
    *  Junction only. */
   | { type: 'setFigure'; ids: string[]; figure: number }
+  /** A bendpoint at `index` (0 nearest the source), at `x`, `y` in absolute view coordinates.
+   *  Refused in a view with the Manhattan router (`router` 2), as in Archi. */
+  | { type: 'createBendpoint'; id: string; index: number; x: number; y: number }
+  | { type: 'moveBendpoint'; id: string; index: number; x: number; y: number }
+  | { type: 'deleteBendpoint'; id: string; index: number }
+  /** Every bendpoint of the connections; refused when none has any. */
+  | { type: 'deleteBendpoints'; ids: string[] }
   | { type: 'rename'; id: string; name: string }
   | { type: 'setDocumentation'; id: string; text: string }
   | { type: 'addProperty'; id: string; index?: number; key: string; value: string }
@@ -446,6 +453,12 @@ export interface DeleteImpact {
 
 /** Bounds used instead of the stored ones while a drag or resize is in progress. */
 export type BoundsOverride = BoundsChange;
+
+/** A connection's bendpoints while one is dragged, added or removed: absolute, first to last. */
+export interface BendpointsOverride {
+  id: string;
+  points: Point[];
+}
 
 /** A connection's route while objects move (`Session.routes`). */
 export interface RouteUpdate {
