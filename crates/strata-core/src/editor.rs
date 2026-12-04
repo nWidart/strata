@@ -17,6 +17,7 @@ use crate::commands::{self, Command, CommandError, Created, Delta, NewProfile};
 use crate::history::{History, HistoryState};
 use crate::ids::IdGen;
 use crate::model::{LoadError, Model};
+use crate::template;
 use crate::validate::{Report, may_change_report};
 use crate::xml::Edit;
 
@@ -80,6 +81,44 @@ impl Editor {
         let model = Model::load(xml).map_err(|e| LoadError::InArchive(Box::new(e)))?;
         let mut editor = Editor::new(model);
         editor.archive = Some(archive);
+        Ok(editor)
+    }
+
+    /// A new empty model, as Archi's File › New › Empty Model makes it (see
+    /// [`crate::template`]). `seed` seeds its ids and every id made later.
+    pub fn new_model(seed: u64) -> Editor {
+        let mut ids = IdGen::new(seed);
+        let model = Model::load(template::empty_model(&mut ids)).expect("an empty model loads");
+        let mut editor = Editor::new(model);
+        editor.ids = ids;
+        editor
+    }
+
+    /// A copy of a model file (a starter) as Archi copies a template: new ids for everything
+    /// that has one, version 5.0.0, the images kept. The copy is unsaved and clean.
+    pub fn copy_of(bytes: Vec<u8>, seed: u64) -> Result<Editor, LoadError> {
+        Editor::renewed(bytes, seed, None)
+    }
+
+    /// A new model from an Archi template (`.architemplate`), as Archi's File › New › Model
+    /// from Template makes it: the template's model (plain or an archive with images) with new
+    /// ids, version 5.0.0 and "(new) " before its name.
+    pub fn from_template(bytes: Vec<u8>, seed: u64) -> Result<Editor, LoadError> {
+        let t = template::read_template(bytes).map_err(LoadError::Template)?;
+        Editor::renewed(t.model, seed, Some(template::TEMPLATE_PREFIX))
+            .map_err(|e| LoadError::InTemplate(Box::new(e)))
+    }
+
+    fn renewed(bytes: Vec<u8>, seed: u64, prefix: Option<&str>) -> Result<Editor, LoadError> {
+        let source = Editor::load(bytes)?;
+        let mut ids = IdGen::new(seed);
+        let xml = template::renew_ids(source.model.doc(), &mut ids, prefix).into_bytes();
+        let bytes = match &source.archive {
+            Some(a) => a.write(&xml, &source.model.image_paths(), &[], None),
+            None => xml,
+        };
+        let mut editor = Editor::load(bytes)?;
+        editor.ids = ids;
         Ok(editor)
     }
 

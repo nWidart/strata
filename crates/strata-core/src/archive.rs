@@ -518,16 +518,24 @@ impl Archive {
     /// A new archive, as Archi's `saveModelToArchiveFile` writes one: `model.xml`, then each
     /// image, deflated, dated `now` (1980-01-01 when not given).
     pub fn create(xml: &[u8], images: &[(&str, &[u8])], now: Option<DosTime>) -> Vec<u8> {
-        let time = now.unwrap_or(DosTime::new(1980, 1, 1, 0, 0, 0));
-        let mut out = Vec::with_capacity(xml.len() / 4);
-        let mut central = Vec::new();
-        java_entry(&mut out, &mut central, MODEL_ENTRY, xml, time);
-        for (name, data) in images {
-            java_entry(&mut out, &mut central, name, data, time);
-        }
-        finish(&mut out, &central, 1 + images.len(), &[]);
-        out
+        let mut entries = vec![(MODEL_ENTRY, xml)];
+        entries.extend_from_slice(images);
+        zip(&entries, now)
     }
+}
+
+/// A ZIP file of these entries, in this order, as Java's `ZipOutputStream` writes one (as
+/// Archi writes its archives and `.architemplate` files), dated `now` (1980-01-01 when not
+/// given).
+pub fn zip(entries: &[(&str, &[u8])], now: Option<DosTime>) -> Vec<u8> {
+    let time = now.unwrap_or(DosTime::new(1980, 1, 1, 0, 0, 0));
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    for (name, data) in entries {
+        java_entry(&mut out, &mut central, name, data, time);
+    }
+    finish(&mut out, &central, entries.len(), &[]);
+    out
 }
 
 /// Appends one deflated entry as `java.util.zip.ZipOutputStream` writes it (version 20, UTF-8
