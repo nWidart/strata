@@ -32,9 +32,26 @@ function remember(type: RelationshipTypeName) {
 
 export interface ConnectRequest {
   at: { x: number; y: number };
+  /** What the popover must not cover (the target, or where the new element goes), on the
+   *  canvas surface. */
+  avoid?: { x: number; y: number; width: number; height: number };
   source: string;
   target: string;
   masks: Masks;
+}
+
+/** Where the popover goes: beside what it must not cover (right of it, else left, else below or
+ *  above), else next to the drop point; always inside the canvas. */
+function place({ at, avoid }: ConnectRequest, bounds: { width: number; height: number }): { left: number; top: number } {
+  const clampX = (x: number) => Math.max(8, Math.min(x, bounds.width - WIDTH - 8));
+  if (!avoid) return { left: clampX(at.x + 8), top: at.y + 8 };
+  const GAP = 12;
+  const right = avoid.x + avoid.width + GAP, left = avoid.x - GAP - WIDTH;
+  if (right + WIDTH + 8 <= bounds.width) return { left: right, top: avoid.y };
+  if (left >= 8) return { left, top: avoid.y };
+  // No room on either side: below (or above, when the canvas ends first).
+  const below = avoid.y + avoid.height + GAP;
+  return { left: clampX(avoid.x), top: below + 120 <= bounds.height ? below : Math.max(8, avoid.y - GAP - 260) };
 }
 
 export function ConnectPopover({ request, bounds, onPick, onClose }: {
@@ -78,8 +95,8 @@ export function ConnectPopover({ request, bounds, onPick, onClose }: {
     onPick(t.name, reverse);
   };
   const [from, to] = reverse ? [request.target, request.source] : [request.source, request.target];
-  const left = Math.max(8, Math.min(request.at.x + 8, bounds.width - WIDTH - 8));
-  const top = useFit(ref, request.at.y + 8, bounds.height, 260);
+  const { left, top: y } = place(request, bounds);
+  const top = useFit(ref, y, bounds.height, 260);
   return (
     <div
       ref={ref}

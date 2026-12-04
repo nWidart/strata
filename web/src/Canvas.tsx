@@ -65,7 +65,9 @@ const snap = (v: number) => Math.round(v / GRID) * GRID;
 const MIN_SIZE = 10;
 
 /** Fitting a view leaves the bottom clear of the creation dock and viewport pill. */
-const FIT_PADDING = { top: '24px', left: '24px', right: '24px', bottom: '72px' } as const;
+/** The canvas chrome along the bottom (the viewport pill and the dock) and its margin. */
+const CHROME_HEIGHT = 64;
+const FIT_PADDING = { top: '24px', left: '24px', right: '24px', bottom: `${CHROME_HEIGHT + 8}px` } as const;
 
 /** Viewports by view, so a tab opens where it was left. */
 const viewports = new Map<string, Viewport>();
@@ -372,6 +374,39 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     // Only a new request moves the viewport, not a redraw of the same view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal, flow]);
+
+  // When the canvas gets shorter or taller (the problems panel opens or closes), lay the diagram
+  // out again: one that was wholly in view (clear of the chrome along the bottom) is fitted
+  // again, so the dock never covers it; otherwise the middle of what was shown stays in the
+  // middle, instead of the bottom sliding under the dock and the panel.
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  useEffect(() => {
+    const el = surface.current;
+    if (!el) return;
+    let last = el.clientHeight;
+    const clear = (height: number) => {
+      const tops = viewNow.current.nodes.filter((n) => !n.parent).map((n) => n.absolute);
+      if (!tops.length) return false;
+      const { x, y, zoom } = flow.getViewport();
+      const x0 = Math.min(...tops.map((r) => r.x)), y0 = Math.min(...tops.map((r) => r.y));
+      const x1 = Math.max(...tops.map((r) => r.x + r.width)), y1 = Math.max(...tops.map((r) => r.y + r.height));
+      return x + x0 * zoom >= 0 && y + y0 * zoom >= 0 && x + x1 * zoom <= el.clientWidth && y + y1 * zoom <= height - CHROME_HEIGHT;
+    };
+    const ro = new ResizeObserver(() => {
+      const h = el.clientHeight, before = last;
+      if (h === before || !h || !before) return void (last = h);
+      last = h;
+      if (clear(before)) {
+        if (!clear(h)) void fit(150);
+        return;
+      }
+      const vp = flow.getViewport();
+      void flow.setViewport({ ...vp, y: vp.y + (h - before) / 2 });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [flow, fit]);
 
   // Hovering an object fades the connections that do not touch it (umlaut's `.dimmed`). Done on
   // the DOM, not in React state, so a hover never re-renders the canvas; skipped while the view

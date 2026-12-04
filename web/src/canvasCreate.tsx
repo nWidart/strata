@@ -267,6 +267,16 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     setHint(`Connecting from “${nameOf(source)}”: ${mode === 'drag' ? 'release on' : 'click'} a target, or empty canvas for a new element · Esc to cancel`);
   }, [model, toast, centreOf, mark, nameOf]);
 
+  /** A drop target's box on the surface: an object's, or a small one around the drop point on a
+   *  connection. */
+  const boxOf = useCallback((id: string, at: Point) => {
+    const root = surface.current;
+    const el = root?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
+    if (!root || !el) return { x: at.x - 16, y: at.y - 16, width: 32, height: 32 };
+    const r = el.getBoundingClientRect(), o = root.getBoundingClientRect();
+    return { x: r.left - o.left, y: r.top - o.top, width: r.width, height: r.height };
+  }, [surface]);
+
   /** Ends the gesture at a point: the popover on a target, the picker on empty canvas. */
   const finish = useCallback((client: Point) => {
     const c = connecting.current;
@@ -287,7 +297,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
         return;
       }
       setPopover({
-        request: { at, source: nameOf(c.source), target: nameOf(target), masks: masks! },
+        request: { at, avoid: boxOf(target, at), source: nameOf(c.source), target: nameOf(target), masks: masks! },
         pick: (type, reverse) => {
           setPopover(null);
           const o = run({ type: 'connect', view: v.id, source: reverse ? target : c.source, target: reverse ? c.source : target, relationshipType: type });
@@ -316,11 +326,15 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
         setPicker(null);
         const masks = picked.concept ? model.relationshipsBetween(sourceConcept!, picked.concept)! : c.options.newElement[picked.type];
         const label = picked.concept ? picked.name : mm.elements.find((e) => e.name === picked.type)!.label;
+        const size = defaultSize(picked.type), z = flow.getZoom();
         setPopover({
-          request: { at, source: nameOf(c.source), target: label, masks },
+          request: {
+            at,
+            avoid: { x: at.x - (size.width * z) / 2, y: at.y - (size.height * z) / 2, width: size.width * z, height: size.height * z },
+            source: nameOf(c.source), target: label, masks,
+          },
           pick: (type, reverse) => {
             setPopover(null);
-            const size = defaultSize(picked.type);
             const { parent, x, y } = placeAt(p, size);
             const newEnd: NewEnd = picked.concept ? { concept: picked.concept, parent, x, y } : { elementType: picked.type, parent, x, y };
             const o = run({ type: 'connect', view: v.id, ...(reverse ? { target: c.source } : { source: c.source }), newEnd, relationshipType: type });
@@ -339,7 +353,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
       },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unmark, partAt, toast, nameOf, run, store, flow, model, mm, placeAt, select]);
+  }, [unmark, partAt, toast, nameOf, run, store, flow, model, mm, placeAt, select, boxOf]);
 
   // The line follows the pointer; the target under it is ringed. Pointer and key listeners on
   // the window, while a gesture is on.

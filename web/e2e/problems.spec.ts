@@ -59,3 +59,31 @@ test('a valid model has no problems and says what was checked', async ({ page })
   await page.locator('.problems-btn').click();
   await expect(page.locator('.problems-none')).toHaveText('No problems. 176 relationships checked against ArchiMate 3.2.');
 });
+
+test('opening the panel lays the diagram out again: nothing it showed goes under the dock', async ({ page }) => {
+  await openSample(page);
+  await page.locator('.tree-row[data-kind="view"]', { hasText: 'Layered View' }).first().click();
+  await page.keyboard.press(`${mod}+0`);
+  await page.waitForTimeout(400);
+  const lowest = () => page.locator('.canvas-surface .react-flow__node:not(.react-flow__node-anchor)').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().bottom)));
+  const chromeTop = () => page.locator('.canvas-chrome .canvas-dock, .canvas-chrome .viewport-pill').evaluateAll((els) => Math.min(...els.map((e) => e.getBoundingClientRect().top)));
+  expect(await lowest()).toBeLessThanOrEqual(await chromeTop());
+  await page.locator('.problems-btn').click();
+  await expect(page.getByRole('region', { name: 'Problems' })).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await lowest()).toBeLessThanOrEqual(await chromeTop());
+});
+
+test('a toast follows the theme: dark on the dark theme', async ({ page }) => {
+  await openSample(page);
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  // A refused open keeps the model and says why in a toast.
+  await page.evaluate(() => window.__strata.openBytes!('broken.archimate', [...new TextEncoder().encode('<not a model')]));
+  const toast = page.locator('.app-toast');
+  await expect(toast).toContainText('Could not open broken.archimate');
+  const lightness = await toast.evaluate((el) => {
+    const [r, g, b] = getComputedStyle(el).backgroundColor.match(/\d+/g)!.map(Number);
+    return (Math.max(r, g, b) + Math.min(r, g, b)) / 510;
+  });
+  expect(lightness).toBeLessThan(0.3);
+});

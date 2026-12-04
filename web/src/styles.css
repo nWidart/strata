@@ -46,6 +46,7 @@
   --canvas-dot: #cbd5e1;
   --toast-bg: #1e293b;
   --toast-text: #f8fafc;
+  --toast-border: #1e293b;
   --backdrop: rgba(15, 23, 42, 0.35);
   --shadow-node: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
   --shadow-node-hover: 0 1px 2px rgba(15, 23, 42, 0.08), 0 6px 16px -2px rgba(15, 23, 42, 0.1);
@@ -105,8 +106,10 @@
   --package-fill-2: rgba(167, 139, 250, 0.055);
   --package-tab: #1e293b;
   --canvas-dot: #1e293b;
-  --toast-bg: #e2e8f0;
-  --toast-text: #0f172a;
+  /* Dark like the rest of the chrome, raised by its border (a light toast glares here). */
+  --toast-bg: var(--surface-elevated);
+  --toast-text: var(--text-primary);
+  --toast-border: var(--border-strong);
   --backdrop: rgba(2, 6, 23, 0.6);
   --shadow-node: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px -2px rgba(0, 0, 0, 0.4);
   --shadow-node-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px -2px rgba(0, 0, 0, 0.5);
@@ -399,7 +402,7 @@ body.resizing * { pointer-events: none; }
 
 .toast.app-toast {
   position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 2000; max-width: min(560px, calc(100vw - 32px));
-  font-size: 13px; color: var(--toast-text); background: var(--toast-bg); padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow-pop);
+  font-size: 13px; color: var(--toast-text); background: var(--toast-bg); border: 1px solid var(--toast-border); padding: 7px 13px; border-radius: 8px; box-shadow: var(--shadow-pop);
 }
 /* Above the canvas's creation dock. */
 .workspace ~ .toast.app-toast { bottom: 92px; }

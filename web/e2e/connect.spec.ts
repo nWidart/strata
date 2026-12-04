@@ -261,3 +261,19 @@ test('in a dense view a press near a crossing line grabs the box under it', asyn
   await page.mouse.click(at!.line.x, at!.line.y);
   expect((await page.evaluate(() => window.__strata.state!()!)).selection).toEqual(['3745']);
 });
+
+test('the relationship popover sits beside the target, never over it', async ({ page }) => {
+  await openCases(page);
+  const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  await dragKnob(page, 'd-actor', await centre(page, 'd-role'));
+  await page.mouse.up();
+  const pop = page.getByRole('dialog', { name: 'Choose a relationship' });
+  await expect(pop).toBeVisible();
+  const p = (await pop.boundingBox())!;
+  expect(overlaps(p, (await node(page, 'd-role').boundingBox())!)).toBe(false);
+  // Inside the canvas.
+  const s = (await page.locator('.canvas-surface').boundingBox())!;
+  expect(p.x >= s.x && p.y >= s.y && p.x + p.width <= s.x + s.width && p.y + p.height <= s.y + s.height).toBe(true);
+  await pop.press('Escape');
+});
