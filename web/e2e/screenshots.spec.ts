@@ -1,4 +1,4 @@
-import { expect, expectInspectorTitle, fixture, mod, open, openFixture, openSample, openView, test } from './helpers';
+import { expect, expectInspectorTitle, fixture, mod, open, openFixture, openSample, openView, runFromPalette, test } from './helpers';
 
 // Writes the viewer's screenshots to docs/ for review: STRATA_SCREENSHOTS=1 npm run test:e2e
 test.skip(!process.env.STRATA_SCREENSHOTS, 'set STRATA_SCREENSHOTS=1 to write docs/viewer-*.png');
@@ -235,5 +235,28 @@ for (const theme of ['light', 'dark'] as const) {
     await page.evaluate((b) => window.__strata.openBytes!('compatibility_test2.archimate', b), fixture('archi/compatibility_test2'));
     await expect(page.locator('.start-error.warn')).toBeVisible();
     await page.screenshot({ path: `../docs/polish-error-old-${theme}.png` });
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`matrix screenshot, ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('strata.theme', t), theme);
+    await openSample(page);
+    await runFromPalette(page, 'New relationship matrix');
+    // Business functions against each other, both ways, one cell selected.
+    for (const axis of ['Rows', 'Columns']) {
+      await page.getByRole('button', { name: new RegExp(`^${axis}`) }).click();
+      const pop = page.locator('.matrix-pop:popover-open');
+      await pop.getByRole('button', { name: 'All types' }).click();
+      await pop.getByLabel('Business Actor').check();
+      await pop.getByLabel('Business Role').check();
+      await pop.getByLabel('Business Function').check();
+      await page.keyboard.press('Escape');
+    }
+    await page.getByRole('button', { name: 'Both directions' }).click();
+    await page.locator('.matrix-cell').nth(6).click();
+    await page.mouse.move(2, 600);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `../docs/matrix-${theme}.png` });
   });
 }

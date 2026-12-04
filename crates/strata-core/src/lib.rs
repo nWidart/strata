@@ -1,6 +1,6 @@
 //! strata core: the lossless `.archimate` document ([`xml`]), the semantic index over it
 //! ([`model`]), the ArchiMate 3.2 metamodel, EMF's serialization order ([`schema`]), the
-//! read-only queries the app makes ([`query`], [`view`]), Archi's diagram geometry
+//! read-only queries the app makes ([`query`], [`view`], the relationship [`matrix`]), Archi's diagram geometry
 //! ([`geometry`]), Archi's ZIP [`archive`] format, and editing: [`commands`], the undo
 //! [`history`] and the [`editor`] that holds a model with its history; ArchiMate's
 //! relationship [`rules`], Archi's [`viewpoints`] and the [`validate`] report; new models,
@@ -13,6 +13,7 @@ pub mod find;
 pub mod geometry;
 pub mod history;
 pub mod ids;
+pub mod matrix;
 pub mod metamodel;
 pub mod model;
 pub mod nesting;

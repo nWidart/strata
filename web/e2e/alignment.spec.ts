@@ -1,5 +1,4 @@
-import type { Page } from '@playwright/test';
-import { changed, expect, fileText, fixture, mod, node, openSample, openView, test } from './helpers';
+import { changed, expect, fileText, fixture, mod, node, openSample, openView, runFromPalette, test } from './helpers';
 
 // The alignment tools, Archi's View › Position (GEF's AlignmentAction and MatchSizeAction,
 // Archi's DefaultEditPartSizeAction): the last object selected is the primary selection, which
@@ -8,12 +7,6 @@ import { changed, expect, fileText, fixture, mod, node, openSample, openView, te
 const ARCHISURANCE = new TextDecoder().decode(new Uint8Array(fixture('archi/Archisurance')));
 
 // Actor Cooperation view: 4196 at 850,74 120×60; 4194 at 700,204 120×60; 4195 at 850,204 139×60.
-
-async function runFromPalette(page: Page, label: string) {
-  await page.keyboard.press(`${mod}+k`);
-  await page.getByRole('combobox', { name: 'Search actions' }).fill(label);
-  await page.getByRole('option', { name: new RegExp(`^${label}`) }).click();
-}
 
 test('align left lines the selection up with the object selected last', async ({ page }) => {
   await openSample(page);

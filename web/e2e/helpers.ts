@@ -41,6 +41,13 @@ export async function importFiles(page: Page, files: { name: string; buffer: Buf
 export const card = (page: Page, name: string) =>
   page.locator('.card', { has: page.locator('.card-name', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
 
+/** Runs an action from the command palette (⌘K), by the start of its label. */
+export async function runFromPalette(page: Page, label: string) {
+  await page.keyboard.press(`${mod}+k`);
+  await page.getByRole('combobox', { name: 'Search actions' }).fill(label);
+  await page.getByRole('option', { name: new RegExp(`^${label}`) }).click();
+}
+
 /** Back to the library from an open model. */
 export const closeModel = (page: Page) => page.evaluate(() => window.__strata.hostEvent!('command', 'close-model'));
 

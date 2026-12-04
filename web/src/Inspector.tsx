@@ -7,7 +7,8 @@ import type { AppCommands, Subject } from './actions';
 import { AppearanceSection } from './Appearance';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { InlineEdit } from './InlineEdit';
-import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GroupIcon, ImageIcon, NoteIcon, PaperIcon, PlusIcon, RevealIcon } from './icons';
+import { relationshipLabel } from './matrix';
+import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GridIcon, GroupIcon, ImageIcon, NoteIcon, PaperIcon, PlusIcon, RevealIcon } from './icons';
 import { SPECIALIZATION_LABEL, type ConceptData, type ElementTypeName, type ItemRef, type Property, type RelationshipTypeName, type ViewConnection, type ViewData, type ViewNode } from './model';
 import { itemLabel, ItemIcon, SpecializationImage, useProfiles } from './ModelTree';
 import { RelationshipGlyph } from './RelationshipGlyph';
@@ -611,11 +612,12 @@ function ModelPanel() {
 }
 
 export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subject, reveal: boolean): void }) {
-  const { model, store } = useWorkspace();
+  const { model, mm, store } = useWorkspace();
   const selection = useStore(store, (s) => s.selection);
   const subject = useStore(store, (s) => s.subject);
   const active = useStore(store, (s) => s.active);
   const renaming = useStore(store, (s) => s.renaming);
+  const group = useStore(store, (s) => (s.active && s.matrices.has(s.active) ? s.group : null));
   const view = active ? model.view(active) : null;
   // A connection is renamed here (it has no box to edit on the canvas).
   const focusName = renaming?.where === 'canvas' && !!view?.connections.some((c) => c.id === renaming.id);
@@ -626,7 +628,22 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
   const focus = (r: ItemRef) => onFocus({ id: r.id, kind: r.kind, name: r.name }, true);
 
   let body: ReactNode;
-  if (selection.length > 1 && view) {
+  if (group && !subject) {
+    // A matrix cell with several relationships: each one, to inspect.
+    const rels = group.map((id) => model.concept(id)).filter((c) => !!c);
+    body = (
+      <>
+        <Header icon={<span className="insp-glyph neutral"><GridIcon /></span>} kicker="Matrix cell" name={`${rels.length} relationships`} />
+        <Section title="Relationships">
+          <ul className="insp-list">
+            {rels.map((c) => (
+              <li key={c.id}><RefLink item={{ id: c.id, kind: c.kind, name: c.name || `${relationshipLabel(mm, c.type as RelationshipTypeName)}: ${c.source?.name ?? '?'} → ${c.target?.name ?? '?'}`, type: c.type }} onFocus={focus} /></li>
+            ))}
+          </ul>
+        </Section>
+      </>
+    );
+  } else if (selection.length > 1 && view) {
     const nodes = view.nodes.filter((n) => selection.includes(n.id));
     const conns = view.connections.filter((c) => selection.includes(c.id));
     body = (

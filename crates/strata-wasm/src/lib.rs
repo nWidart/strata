@@ -265,6 +265,12 @@ impl Session {
         json(&self.model().search(query, limit))
     }
 
+    /// The relationship matrix `query` (a JSON `MatrixQuery`) asks for (`Matrix`).
+    pub fn matrix(&self, query: &str) -> Result<String, JsError> {
+        let query: strata_core::matrix::MatrixQuery = serde_json::from_str(query).map_err(error)?;
+        Ok(json(&self.model().matrix(&query)))
+    }
+
     /// The names a find matches (`query`: a JSON `FindQuery`), in tree or view order
     /// (`FindHit[]`).
     pub fn find(&self, query: &str) -> Result<String, JsError> {

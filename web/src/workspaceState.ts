@@ -2,12 +2,17 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { Subject } from './actions';
 import type { OpenModel } from './core';
+import type { MatrixSettings } from './matrix';
 import type { Command, Metamodel, Outcome } from './model';
 import { createStore, type Store } from './store';
 
 export interface WorkspaceState {
-  /** Open views, in tab order. */
+  /** Open views and matrices (`matrix-…`), in tab order. */
   tabs: string[];
+  /** The settings of each open matrix tab. */
+  matrices: ReadonlyMap<string, MatrixSettings>;
+  /** The relationships of a selected matrix cell when it has several: the inspector lists them. */
+  group: string[] | null;
   active: string | null;
   /** Selected diagram objects and connections in the active view. */
   selection: string[];
@@ -50,6 +55,8 @@ export interface Workspace {
 export function createWorkspaceStore(): Store<WorkspaceState> {
   return createStore<WorkspaceState>({
     tabs: [],
+    matrices: new Map(),
+    group: null,
     active: null,
     selection: [],
     subject: null,

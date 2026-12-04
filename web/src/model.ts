@@ -415,6 +415,54 @@ export interface SearchHit {
   score: number;
 }
 
+// ---- Relationship matrix (crates/strata-core/src/matrix.rs) ----
+
+/** The elements on one axis: of these types (empty: every type), inside `folder` (and its
+ *  subfolders) when given. */
+export interface MatrixAxis {
+  types: ElementTypeName[];
+  folder?: string;
+}
+
+/** Which relationships a cell shows: row to column, column to row, or both. */
+export type MatrixDirection = 'forward' | 'reverse' | 'both';
+
+export interface MatrixQuery {
+  rows: MatrixAxis;
+  columns: MatrixAxis;
+  /** Relationship types shown; empty shows every type. */
+  relationshipTypes: RelationshipTypeName[];
+  direction: MatrixDirection;
+}
+
+export interface MatrixElement {
+  id: string;
+  name: string;
+  type: ElementTypeName;
+}
+
+export interface MatrixRelationship {
+  id: string;
+  type: RelationshipTypeName;
+  name: string;
+  /** Runs from the column's element to the row's. */
+  reverse: boolean;
+}
+
+export interface MatrixCell {
+  row: number;
+  column: number;
+  relationships: MatrixRelationship[];
+}
+
+export interface Matrix {
+  /** By name. */
+  rows: MatrixElement[];
+  columns: MatrixElement[];
+  /** Only the cells with a relationship, by row then column. */
+  cells: MatrixCell[];
+}
+
 // ---- Validation (crates/strata-core/src/validate.rs) ----
 
 export type Severity = 'error' | 'warning' | 'info';

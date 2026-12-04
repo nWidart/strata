@@ -528,6 +528,10 @@ Sizes are relative (S/M/L), not dates.
   product. Planned in section 8. coArchi is dropped for now (decision 7 of 2026-12-04).
 - *(Status: on hold until strata shows adoption, share links included (decision 19).)*
 
+**Relationship matrix (next)**
+- Elements × elements with the relationships between them, filtered by type, folder and
+  relationship type, and editable. Planned in section 10.
+
 **Library (alongside Phase 2)**
 - A library of models in place of the start screen: folders, model cards with thumbnails,
   stars, status and owner, and search across every model. Planned in section 9.
@@ -1149,7 +1153,93 @@ cached `overview`, extended with element and view names and types, so search nev
 | Property names clash with a team's own (`Status` already used) | Shown as they are; a team setting for the keys comes later if asked |
 | Browser storage is cleared by the user or the browser | Said in the sidebar ("Saved in this browser"); Download on every model |
 
-## 10. Open questions and risks
+## 10. The relationship matrix
+
+Archi shows relationships only on views and in the Analysis tab of one concept at a time. "Which
+applications support which processes?" means opening view after view. A matrix answers it on one
+screen: rows of elements, columns of elements, and in each cell the relationships between the two.
+Sparx EA (Relationship Matrix) and Bizzdesign (cross-reference tables) offer this, and architects
+use it for coverage and gap checks: an empty row is an application that supports nothing, an empty
+column is a process that nothing supports. Archi has no matrix; this is the differentiator in
+section 6.
+
+**Demo script:** on Archisurance, open a new matrix from ⌘K; rows are Application Components,
+columns Application Services; the cells show each relationship's glyph (CRM System realizes
+CIS); "Hide empty" leaves only what is connected; selecting a cell shows its relationships in
+the inspector; clicking an empty cell offers the relationship types the rules allow from row to
+column, and choosing Realization adds the relationship to the model; undo removes it; Delete on
+a filled cell deletes its relationships from the model, after asking when a view shows them;
+the saved file differs by the added relationship's lines only.
+
+### Design
+
+- **A matrix is a tab** in the workspace beside the views, with a grid icon. ⌘K "New
+  relationship matrix" opens one, Application Components × Application Services to start. A
+  model can have several matrix tabs open.
+- **Not stored in the file.** Archi has nowhere to keep a matrix, and the file stays Archi's. A
+  matrix's settings (rows, columns, relationship types, direction, hide empty) are kept by the
+  app per model (by the model's id), so reopening the model restores its open matrices.
+- **Axes:** each axis is a set of element types and, optionally, one folder (its subfolders
+  included). The axis bar shows them as chips, each with a picker grouped by layer. Rows and
+  columns swap with one button. Elements sort by name; rows and columns are virtualized, so a
+  model with 24,000 elements scrolls without stalling.
+- **Relationship types:** all by default; a chip set narrows them. **Direction:** row to column
+  (the default), column to row, or both, shown with an arrow in the corner.
+- **Cells:** the relationship's glyph (`RelationshipGlyph`), pointing from row to column or
+  mirrored when it runs from column to row; with several, the first one's glyph and their
+  count. A hover lists them by type and name. Rows and columns with no relationship are
+  dimmed, or hidden with "Hide empty".
+- **Selection:** a cell, row header or column header is selected with the mouse or the arrow
+  keys. A cell's relationships show in the inspector (one, or the multi-selection view); a header
+  shows its element. ↵ on a header goes to the element in the tree. A cell with several
+  relationships lists them in the inspector, each one a link to it.
+- **Editing:** ↵ or a click on an empty cell opens the connect popover's type list, limited to
+  the types the rules allow from the row's element to the column's (`relationshipsBetween`). The
+  new relationship goes into the Relations folder and on no view, through a new core command,
+  `CreateRelationship { source, target, relationshipType }`. Delete on a cell deletes its
+  relationships from the model with `DeleteFromModel`, asking first when a view shows one, as
+  Archi does. Every edit is one undo step.
+- **Performance:** a core query, `matrix(rows, columns, types, direction)`, returns the axis
+  elements and the filled cells only (sparse), computed in the core from its relationship index,
+  so the web app never walks the model.
+
+Derived relationships in cells come with Phase 5. CSV and XLSX export of a matrix come with
+Phase 4.
+
+### Milestones
+
+**X1 — Read the matrix (M)**
+- `matrix()` in the core and wasm; the matrix tab, axis and type pickers, direction, hide empty,
+  virtualized grid, selection and inspector, settings kept per model.
+- *Accepted when:* Rust tests check cells and direction on a fixture; on the 20 MB synthetic
+  model a matrix of all elements × all elements opens within 200 ms and scrolls without frames
+  over 50 ms; the read part of the demo script runs in Playwright; screenshots in both themes.
+- *(Status: done. `Model::matrix` (`crates/strata-core/src/matrix.rs`) returns the axes by name
+  and the filled cells only, with Rust tests on Archisurance for cells, direction, swapped axes,
+  types, folders and a relationship to itself. The tab is `MatrixPane.tsx`: pickers in
+  popovers, a grid that renders only the rows and columns in view under sticky headers, arrow
+  keys, and the inspector following the selection; open matrices are kept in localStorage by
+  the model's id (`matrix.ts`). `web/e2e/matrix.spec.ts` runs the read part of the demo script;
+  the opt-in gate in `perf.spec.ts` opens 24,000 × 24,000 on the synthetic model in 59 ms and
+  scrolls it with frames at 17 ms; `docs/matrix-*.png` show it in both themes. Departures: no
+  model tree entry (matrices are not in the file, so the tree has nowhere to list them), and
+  no specialization image in cells.)*
+
+**X2 — Edit in the matrix (S)**
+- `CreateRelationship`; the type list on empty cells; delete with the views warning; undo.
+- *Accepted when:* creating then undoing gives the original bytes; a created relationship changes
+  only its own lines in `git diff`; the oracle has Archi re-save a model with matrix-made
+  relationships unchanged; the whole demo script runs in Playwright.
+
+### Risks and questions
+
+| Risk or question | Plan |
+|---|---|
+| A large axis (thousands of elements) is unreadable even when fast | Folder filter and "Hide empty"; a search box on each axis |
+| A relationship on no view surprises Archi users | It is ordinary in Archi's model tree; the inspector's Analysis lists it, and the tree shows it in Relations |
+| Matrix settings lost when the app's storage is cleared | Only the layout is lost, never model data; saving a matrix in the file is not planned |
+
+## 11. Open questions and risks
 
 Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3 have their own in sections 7 and 8.
 
