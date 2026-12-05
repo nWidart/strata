@@ -37,9 +37,10 @@ The proof of concept is complete. Phase 1 (finish the editor) is in progress and
 - Remove from a view or delete from the model, with undo and redo.
 - Copy, cut and paste diagram objects within a view, between views or between models, and duplicate elements and views, as Archi does.
 - Find and replace names in a view or across the model (⌘F), as Archi's Find/Replace does.
-- Lay out a view automatically (⇧⌘L) with elkjs: ArchiMate layers in bands, groups and nested
-  elements sized to hold their children, right-angled lines; written as bounds and bendpoints, in
-  one undo step.
+- Lay out a view, a selection or a container's contents automatically (⇧⌘L, or the layout button
+  beside zoom) with elkjs: layered with ArchiMate layers in bands, tree, organic or grid, in any
+  direction, with right-angled, polyline or straight lines; groups and nested elements sized to
+  hold their children; written as bounds and bendpoints, in one undo step.
 - Align objects with the last one selected, match its width or height, or give them their default size, as Archi's Position tools do.
 - In the desktop app, each model opens in its own window; opening a model that is already open brings its window to the front.
 - Problems panel and `strata check` report what is wrong with a model; specialization problems
@@ -112,7 +113,8 @@ presets/starters/    starter models: sources, the built .archimate files and the
   asks the core for routes every frame (under 1 ms for 500 objects).
 - **Creating** (`commands/create.rs`) writes what Archi writes for the same action: default folder,
   name, id format, size and placement. New groups go behind the first object they overlap.
-- **Auto-layout** (`web/src/layout.ts`): elkjs's layered algorithm runs in a worker; the core's
+- **Auto-layout** (`web/src/layout.ts`): elkjs runs in a worker, with the options kept per model
+  in the browser (not in the file); the core's
   `ApplyLayout` writes its result as bounds and bendpoints, stored as Archi stores them, in one
   undo step. Values that do not change are not written.
 - **Relationship rules** live only in the core. `rules.rs` is Archi's `relationships.xml` compiled

@@ -1585,6 +1585,12 @@ opens it and draws the same picture.
   Manhattan router (`router` 2) no bendpoints are sent: the core refuses them there, as it does
   for a drag, and Archi routes those lines itself. A2 adds "Straight lines", which clears the
   bendpoints of every routed connection instead.
+- **Where it lives (decided 2026-12-05).** A split button in the viewport pill, after Fit, as in
+  umlaut: the button lays out the selection when two or more objects of one container are
+  selected, else the view; its chevron opens the options popover above the pill. The top toolbar
+  holds model-wide controls and the creation dock creates, so neither takes it. "Lay out
+  selection" and "Lay out contents" are also in the object's menu, "Lay out view" in the canvas
+  menu, all three in ⌘K, and ⇧⌘L lays out the view.
 - **Algorithms and options (A2).** A popover from the command, remembered per model by the app
   (not in the file), as matrix settings are:
   - *Layered* (`layered`, the default): direction down, right, up or left. With "Keep ArchiMate
@@ -1596,6 +1602,11 @@ opens it and draws the same picture.
   - *Tree* (`mrtree`): for composition and aggregation hierarchies such as capability maps.
   - *Organic* (`stress`): for dense views with no direction.
   - *Grid* (`rectpacking`): for views with few or no lines, such as an application landscape.
+  - *Lines* (layered only; decided 2026-12-05): orthogonal (the default), polyline (diagonal
+    segments) or straight (no bendpoints). The other algorithms route no lines, so they always
+    make them straight. ELK's splines are left out: Archi stores bendpoints, not curves. Switching
+    a view to Archi's Manhattan router (`connectionRouterType`) needs a core command and is not
+    part of A2.
   - *Spacing*: compact, normal or roomy (24, 36 or 48 px between objects).
 - **Off the main thread.** elkjs runs in its own Web Worker (`elk-worker.min.js`, about 1.5 MB),
   loaded on the first layout, so the canvas keeps responding. While it runs, a pill on the canvas
@@ -1645,6 +1656,18 @@ opens it and draws the same picture.
   and that above every Technology object on Archisurance's Layered View; laying out a selection
   moves only the selected objects and keeps their top-left; each algorithm runs on a fixture
   view in Playwright; screenshots of a laid-out view in both themes in `docs/`.
+- *(Status: done. `web/src/layout.ts` takes `LayoutOptions` (kept per model in localStorage,
+  `strata.layout.<model id>`) and a scope: the selection's outermost objects, all in one
+  container, or a container's children, laid out with what they hold at their old top-left; the
+  containers around them grow (never shrink) to hold them, and lines to a moved object that ELK
+  did not route are made straight. Tree, organic and grid run one container at a time, innermost
+  first, sizing each container from its children: ELK's `mrtree` reports a graph too short when
+  its objects differ in height, and `stress` lets objects overlap, so `sporeOverlap` follows it.
+  `web/e2e/layout.spec.ts` runs each algorithm on the Layered View (no overlapping siblings,
+  children inside parents, one undo back to the original bytes), straight lines, the kept
+  options, and selection and contents moving only those objects at their top-left;
+  `docs/layout-*.png` show the popover in both themes. Not done: laying out flow and triggering
+  chains as rows of their own, see the risks.)*
 
 ### Tests
 

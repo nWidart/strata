@@ -2,6 +2,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { Subject } from './actions';
 import type { OpenModel } from './core';
+import { DEFAULT_LAYOUT, type LayoutOptions } from './layout';
 import type { MatrixSettings } from './matrix';
 import type { Command, Metamodel, Outcome } from './model';
 import { createStore, type Store } from './store';
@@ -31,6 +32,8 @@ export interface WorkspaceState {
   renaming: Renaming | null;
   /** The view being laid out (`layout.ts`), while ELK runs. */
   layingOut: string | null;
+  /** The layout options, remembered per model (`layout.ts`). */
+  layout: LayoutOptions;
 }
 
 export interface Renaming {
@@ -69,6 +72,7 @@ export function createWorkspaceStore(): Store<WorkspaceState> {
     canvasReveal: null,
     renaming: null,
     layingOut: null,
+    layout: DEFAULT_LAYOUT,
   });
 }
 

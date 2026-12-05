@@ -260,3 +260,20 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ path: `../docs/matrix-${theme}.png` });
   });
 }
+
+// Auto-layout (A2): the Layered View laid out with the default options, the options open above
+// the viewport pill.
+for (const theme of ['light', 'dark'] as const) {
+  test(`layout screenshot, ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('strata.theme', t), theme);
+    await openSample(page);
+    await openView(page, 'Layered View');
+    await runFromPalette(page, 'Lay out view');
+    await expect(page.locator('.layout-pill')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.__strata.model!()!.history().undo)).toBe('Lay out “Layered View”');
+    await page.getByRole('button', { name: 'Layout options' }).click();
+    await page.mouse.move(2, 600);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `../docs/layout-${theme}.png` });
+  });
+}

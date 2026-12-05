@@ -16,7 +16,7 @@ import type { OpenedFile } from './host';
 import { ElementPicker } from './ElementPicker';
 import { BackIcon, CheckCircleIcon, DiagramIcon, ErrorIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
 import { Inspector } from './Inspector';
-import { layoutView } from './layout';
+import { keepLayoutOptions, layoutView, loadLayoutOptions, topOf } from './layout';
 import { defaultMatrix, folderName, isMatrixTab, keepOpenMatrices, loadMatrices, matrixTitle, newMatrixId, type MatrixSettings } from './matrix';
 import { MatrixPane } from './MatrixPane';
 import { viewpointName } from './viewpoints';
@@ -65,9 +65,11 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
       const open = loadMatrices(model.summary.id);
       s.set({ tabs: open.map(([id]) => id), matrices: new Map(open) });
     }
+    s.set({ layout: loadLayoutOptions(model.summary.id) });
     return s;
   }, [model, restore]);
   useEffect(() => keepOpenMatrices(store, model.summary.id), [model, store]);
+  useEffect(() => keepLayoutOptions(store, model.summary.id), [model, store]);
   const seq = useRef(0);
   useModelRev(model);
 
@@ -335,7 +337,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
     align: (ids, alignment) => {
       if (ids.length) run({ type: 'align', ids, alignment });
     },
-    layoutView: () => {
+    layoutView: (scope) => {
       const id = store.get().active;
       const v = id ? model.view(id) : null;
       // The action checks the view; one layout runs at a time.
@@ -343,14 +345,14 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
       const running = new AbortController();
       layout.current = running;
       store.set({ layingOut: v.id });
-      layoutView(v, mm, running.signal)
+      layoutView(v, mm, store.get().layout, scope, running.signal)
         .then((command) => {
           // `view()` returns the same object until the view changes.
           if (model.view(v.id) !== v) return base.toast('The view changed while it was being laid out, so nothing moved');
           if (!run(command)) return;
-          // Bring the laid-out view into view.
-          const ids = model.view(v.id)?.nodes.filter((n) => !n.parent).map((n) => n.id) ?? [];
-          store.set({ canvasReveal: { ids, seq: ++seq.current } });
+          // Bring what was laid out into view.
+          const laid = model.view(v.id);
+          if (laid) store.set({ canvasReveal: { ids: topOf(laid, scope), seq: ++seq.current } });
         }, (e) => {
           if (!running.signal.aborted) base.toast(`The view could not be laid out: ${e instanceof Error ? e.message : String(e)}`);
         })
