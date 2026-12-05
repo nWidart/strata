@@ -19,7 +19,7 @@ export function ThemeToggle() {
           className="opt"
           aria-pressed={setting === value}
           aria-label={label}
-          title={value === 'system' ? 'Auto: follow the system' : `${label} theme`}
+          data-tip={value === 'system' ? 'Auto: follow the system' : `${label} theme`}
           onClick={() => setThemeSetting(value)}
         >
           <Icon />

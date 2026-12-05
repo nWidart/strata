@@ -229,7 +229,7 @@ export function ExportDialog({ view, selection, theme, host, onDone, onClose }: 
           <Destination host={host} folder={remembered.folder} name={name} onChange={changeFolder} />
         )}
         <div className="export-actions">
-          {status.kind === 'ready' && <kbd className="export-again" title="Export again">{keyLabel('Shift+Mod+E')} repeats</kbd>}
+          {status.kind === 'ready' && <kbd className="export-again" data-tip="Export again">{keyLabel('Shift+Mod+E')} repeats</kbd>}
           <button className="btn" onClick={cancel}>Cancel</button>
           {!busy && (
             <button className="btn primary export-go" onClick={() => void go()} disabled={scope === 'views' ? !views.length : !view}>
@@ -246,7 +246,7 @@ function Destination({ host, folder, name, onChange }: { host: Host; folder: str
   if (!host.pickFolder) return <div className="export-dest">Downloads <code>{name}</code></div>;
   return (
     <div className="export-dest">
-      {folder ? <>Saves to <code title={`${folder}/${name}`}>{`${baseName(folder)}/${name}`}</code></> : <>Asks where to save <code>{name}</code></>}
+      {folder ? <>Saves to <code data-tip={`${folder}/${name}`}>{`${baseName(folder)}/${name}`}</code></> : <>Asks where to save <code>{name}</code></>}
       <button className="link-btn" onClick={onChange}>{folder ? 'Change…' : 'Choose folder…'}</button>
     </div>
   );

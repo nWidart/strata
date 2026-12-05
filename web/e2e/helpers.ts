@@ -123,7 +123,7 @@ export function labelReport(page: Page) {
     const cut: string[] = [];
     for (const label of document.querySelectorAll<HTMLElement>('.canvas-surface .dn-label')) {
       const text = [...label.querySelector('.dn-flow')!.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
-      if (label.title) cut.push(label.title);
+      if (label.dataset.tip) cut.push(label.dataset.tip);
       if (!text?.textContent) continue;
       const s = text.textContent;
       const range = document.createRange();

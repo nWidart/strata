@@ -18,7 +18,7 @@ export function NotationSheet({ onBack }: { onBack?(): void }) {
     <div className="sheet-page">
       <header className="toolbar sheet-toolbar">
         {onBack && (
-          <button className="icon-btn back" onClick={onBack} aria-label="Back" title="Back">
+          <button className="icon-btn back" onClick={onBack} aria-label="Back" data-tip="Back">
             <BackIcon />
           </button>
         )}

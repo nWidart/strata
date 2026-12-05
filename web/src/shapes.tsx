@@ -105,7 +105,7 @@ export function ViewReference({ label, ...box }: { label: string } & Box) {
     <div className="am-viewref" style={boxStyle(box)} data-shape="view-reference">
       <span className="am-viewref-icon"><DiagramIcon /></span>
       <span className="am-label">{label}</span>
-      <span className="am-viewref-link" title="Open view"><LinkIcon size={14} /></span>
+      <span className="am-viewref-link" data-tip="Open view"><LinkIcon size={14} /></span>
     </div>
   );
 }

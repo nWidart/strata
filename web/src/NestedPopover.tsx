@@ -67,7 +67,7 @@ export function NestedPopover({ request, bounds, onDone }: {
       <div className="nested-title">{one ? 'New relationship' : 'New relationships'}</div>
       {one ? (
         <>
-          <div className="connect-ends" title={`${parent} → ${one.name}`}>
+          <div className="connect-ends" data-tip={`${parent} → ${one.name}`}>
             <span className="connect-end">{parent}</span>
             <ArrowRightIcon />
             <span className="connect-end">{one.name}</span>
@@ -100,7 +100,7 @@ export function NestedPopover({ request, bounds, onDone }: {
           <ul className="nested-rows">
             {children.map((c, i) => (
               <li key={c.id} className="nested-row">
-                <span className="nested-child" title={c.name}>{c.name}</span>
+                <span className="nested-child" data-tip={c.name}>{c.name}</span>
                 <select
                   aria-label={`Relationship to “${c.name}”`}
                   value={chosen[i] ?? ''}

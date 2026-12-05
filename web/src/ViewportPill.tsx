@@ -17,20 +17,20 @@ export function ViewportPill({ context }: { context: ActionContext }) {
   const tip = (label: string, id: string) => `${label} (${hintOf(id)})`;
   return (
     <div className="viewport-pill" role="toolbar" aria-label="Zoom">
-      <button aria-label="Zoom out" title={tip('Zoom out', 'view.zoomOut')} onClick={() => zoomOut({ duration: 150 })}><ZoomOutIcon /></button>
-      <button className="zoom-level" aria-label={`Zoom ${percent}, reset to 100%`} title={tip('Actual size', 'view.actualSize')} onClick={() => zoomTo(1, { duration: 150 })}>
+      <button aria-label="Zoom out" data-tip={tip('Zoom out', 'view.zoomOut')} onClick={() => zoomOut({ duration: 150 })}><ZoomOutIcon /></button>
+      <button className="zoom-level" aria-label={`Zoom ${percent}, reset to 100%`} data-tip={tip('Actual size', 'view.actualSize')} onClick={() => zoomTo(1, { duration: 150 })}>
         {percent}
       </button>
-      <button aria-label="Zoom in" title={tip('Zoom in', 'view.zoomIn')} onClick={() => zoomIn({ duration: 150 })}><ZoomInIcon /></button>
+      <button aria-label="Zoom in" data-tip={tip('Zoom in', 'view.zoomIn')} onClick={() => zoomIn({ duration: 150 })}><ZoomInIcon /></button>
       <span className="pill-sep" />
-      <button aria-label={labelOf(fit, context)} title={tip(labelOf(fit, context), 'view.fit')} onClick={() => fit.run(context)}><FitIcon /></button>
+      <button aria-label={labelOf(fit, context)} data-tip={tip(labelOf(fit, context), 'view.fit')} onClick={() => fit.run(context)}><FitIcon /></button>
       <LayoutButton context={context} />
       {context.theme === 'dark' && (
         <button
           className={context.paper ? 'on' : undefined}
           aria-pressed={context.paper}
           aria-label="Paper"
-          title="Paper: show this view light, with its exact colours"
+          data-tip="Paper: show this view light, with its exact colours"
           disabled={!isEnabled(paper, context)}
           onClick={() => paper.run(context)}
         >
@@ -60,14 +60,14 @@ function LayoutButton({ context }: { context: ActionContext }) {
   };
   return (
     <div className="layout-split" ref={box}>
-      <button aria-label={label} title={key ? `${label} (${key})` : label} disabled={!enabled} onClick={() => run.run(context)}>
+      <button aria-label={label} data-tip={key ? `${label} (${key})` : label} disabled={!enabled} onClick={() => run.run(context)}>
         <LayoutIcon />
       </button>
       <button
         ref={trigger}
         className={`layout-more${open ? ' on' : ''}`}
         aria-label="Layout options"
-        title="Layout options"
+        data-tip="Layout options"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -112,7 +112,7 @@ function LayoutPopover({ context, label, enabled, onRun, onClose }: { context: A
             className={options[key] === v ? 'on' : undefined}
             aria-pressed={options[key] === v}
             aria-label={key === 'direction' ? TIPS[v] : undefined}
-            title={TIPS[v]}
+            data-tip={TIPS[v]}
             disabled={!on}
             onClick={() => set({ [key]: v })}
           >

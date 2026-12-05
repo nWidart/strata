@@ -204,8 +204,8 @@ export function ImportSpecializationsDialog({ onImport, onClose }: {
               {source.pack && (
                 <>
                   <span className="import-tools-gap" />
-                  <button className="btn small" title="Use the icons of the vendor's icon set you downloaded, matched by file name" onClick={() => void bringIcons(source.pack!, false)}>Icons from a folder…</button>
-                  <button className="btn small" title="Use the icons of the vendor's icon set you downloaded, matched by file name" onClick={() => void bringIcons(source.pack!, true)}>Icons from a ZIP…</button>
+                  <button className="btn small" data-tip="Use the icons of the vendor's icon set you downloaded, matched by file name" onClick={() => void bringIcons(source.pack!, false)}>Icons from a folder…</button>
+                  <button className="btn small" data-tip="Use the icons of the vendor's icon set you downloaded, matched by file name" onClick={() => void bringIcons(source.pack!, true)}>Icons from a ZIP…</button>
                 </>
               )}
             </div>

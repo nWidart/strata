@@ -249,7 +249,7 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
               style={{ top: i * ROW, paddingLeft: 8 + depth * 16 }}
               data-id={item.id}
               data-kind={item.kind}
-              title={!item.used ? `${label || 'Unnamed'} — not shown in any view` : label || undefined}
+              data-tip={!item.used ? `${label || 'Unnamed'} — not shown in any view` : label || undefined}
               draggable={item.kind === 'element' || item.kind === 'relationship' || (item.kind === 'view' && item.type === 'ArchimateDiagramModel')}
               onDragStart={(e) => {
                 // Dropped on a view, a concept is shown there (a view becomes a reference).

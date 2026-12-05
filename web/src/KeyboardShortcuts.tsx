@@ -102,7 +102,7 @@ export function KeyboardShortcuts({ onClose }: { onClose(): void }) {
         <h2 id="shortcuts-title">Keyboard shortcuts</h2>
         <span className="muted">Every action is also in the command palette, <kbd>{keyLabel('Mod+K')}</kbd></span>
         <span className="spacer" />
-        <button className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose} autoFocus><CloseIcon size={14} /></button>
+        <button className="icon-btn" aria-label="Close" data-tip="Close (Esc)" onClick={onClose} autoFocus><CloseIcon size={14} /></button>
       </header>
       <div className="sc-body">
         {groups.map(([group, actions]) => (

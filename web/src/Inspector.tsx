@@ -72,7 +72,7 @@ function FigureSection({ nodes }: { nodes: ViewNode[] }) {
               role="radio"
               aria-checked={current === figure}
               aria-label={label}
-              title={title}
+              data-tip={title}
               tabIndex={current === figure || (current === null && figure === 0) ? 0 : -1}
               className={`insp-figure-option${current === figure ? ' on' : ''}`}
               onClick={() => choose(figure)}
@@ -238,7 +238,7 @@ function Properties({ id, props }: { id: string; props: Property[] }) {
             <span
               className="prop-grip"
               draggable
-              title="Drag to reorder (⌥↑ / ⌥↓)"
+              data-tip="Drag to reorder (⌥↑ / ⌥↓)"
               aria-hidden="true"
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = 'move';
@@ -251,7 +251,7 @@ function Properties({ id, props }: { id: string; props: Property[] }) {
               onBlur={(e) => { if (leaving(e)) commitRow(row(e.currentTarget), i); }} onKeyDown={keys(i)} />
             <TextInput className="prop-value" role="cell" defaultValue={p.value} placeholder="Value" aria-label={`Value of property ${i + 1}`} spellCheck={false}
               onBlur={(e) => { if (leaving(e)) commitRow(row(e.currentTarget), i); }} onKeyDown={keys(i)} />
-            <button className="icon-btn prop-remove" aria-label={`Remove property ${p.key || i + 1}`} title="Remove property" onClick={() => run({ type: 'removeProperty', id, index: i })}>
+            <button className="icon-btn prop-remove" aria-label={`Remove property ${p.key || i + 1}`} data-tip="Remove property" onClick={() => run({ type: 'removeProperty', id, index: i })}>
               <CloseIcon size={12} />
             </button>
           </div>
@@ -277,8 +277,8 @@ function Properties({ id, props }: { id: string; props: Property[] }) {
 function IdRow({ id, app }: { id: string; app: AppCommands }) {
   return (
     <div className="insp-id">
-      <span className="mono" title={id}>{id}</span>
-      <button className="icon-btn" aria-label="Copy id" title="Copy id" onClick={() => app.copy(id, 'Id')}><CopyIcon /></button>
+      <span className="mono" data-tip={id}>{id}</span>
+      <button className="icon-btn" aria-label="Copy id" data-tip="Copy id" onClick={() => app.copy(id, 'Id')}><CopyIcon /></button>
     </div>
   );
 }
@@ -286,7 +286,7 @@ function IdRow({ id, app }: { id: string; app: AppCommands }) {
 function RefLink({ item, onFocus }: { item: ItemRef | null | undefined; onFocus(r: ItemRef): void }) {
   if (!item) return <span className="muted">missing</span>;
   return (
-    <button className="insp-link" onClick={() => onFocus(item)} title={`Show ${item.name || 'it'}`}>
+    <button className="insp-link" onClick={() => onFocus(item)} data-tip={`Show ${item.name || 'it'}`}>
       <ItemIcon kind={item.kind} type={item.type} />
       <span>{item.name || <em>Unnamed</em>}</span>
     </button>
@@ -319,7 +319,7 @@ function ConceptPanel({ c, app, onFocus, view, node, conn, focusName }: { c: Con
     <>
       <Header icon={icon} kicker={<>{t?.label ?? `${r?.label ?? c.type} relationship`}{layer && <span className="insp-layer"> · {layer.label}</span>}</>} name={c.name} edit={c.id} focus={focusName}>
         {c.folders.length > 0 && (
-          <div className="insp-path" title="Folder">
+          <div className="insp-path" data-tip="Folder">
             <FolderIcon size={12} />
             {c.folders.map((f) => f.name).join(' / ')}
           </div>
@@ -353,7 +353,7 @@ function ConceptPanel({ c, app, onFocus, view, node, conn, focusName }: { c: Con
             <ul className="insp-list">
               {(list as ConceptData['relations']).map((x) => (
                 <li key={x.id + x.direction}>
-                  <button className="insp-rel" onClick={() => onFocus({ id: x.id, kind: 'relationship', name: x.name, type: x.type })} title={`${mm.relationships.find((m) => m.name === x.type)?.label ?? x.type}${x.name ? `: ${x.name}` : ''}`}>
+                  <button className="insp-rel" onClick={() => onFocus({ id: x.id, kind: 'relationship', name: x.name, type: x.type })} data-tip={`${mm.relationships.find((m) => m.name === x.type)?.label ?? x.type}${x.name ? `: ${x.name}` : ''}`}>
                     <RelationshipGlyph type={x.type} />
                     <span className="insp-rel-type">{mm.relationships.find((m) => m.name === x.type)?.label ?? x.type}</span>
                   </button>
@@ -368,7 +368,7 @@ function ConceptPanel({ c, app, onFocus, view, node, conn, focusName }: { c: Con
         <ul className="insp-list">
           {c.views.map((v) => (
             <li key={v.id}>
-              <button className={`insp-link${v.id === view?.id ? ' current' : ''}`} onClick={() => app.revealInView(c.id, v.id)} title={`Reveal in ${v.name}`}>
+              <button className={`insp-link${v.id === view?.id ? ' current' : ''}`} onClick={() => app.revealInView(c.id, v.id)} data-tip={`Reveal in ${v.name}`}>
                 <span className="item-icon view"><DiagramIcon /></span>
                 <span>{v.name || <em>Unnamed view</em>}</span>
                 {v.id === view?.id && <span className="insp-badge">open</span>}
@@ -427,11 +427,11 @@ function SpecializationRow({ concept: c, app, parts }: { concept: ConceptData; a
                 {ofType.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 <option value={NEW}>New specialization…</option>
               </select>
-              <button className="link-btn" onClick={() => app.toggleSpecializations(true)} title="Manage the model’s specializations">Manage</button>
+              <button className="link-btn" onClick={() => app.toggleSpecializations(true)} data-tip="Manage the model’s specializations">Manage</button>
             </span>
           )}
           {list.slice(1).map((p) => (
-            <span key={p.id} className="insp-spec-item muted" title="Archi uses only the first specialization">
+            <span key={p.id} className="insp-spec-item muted" data-tip="Archi uses only the first specialization">
               {p.image && <SpecializationImage path={p.image} />}also {p.name}
             </span>
           ))}
@@ -450,7 +450,7 @@ function SpecializationLabel({ parts }: { parts: (ViewNode | ViewConnection)[] }
   const on = parts.every((p) => p.labelExpression === SPECIALIZATION_LABEL);
   const other = parts.find((p) => p.labelExpression && p.labelExpression !== SPECIALIZATION_LABEL)?.labelExpression;
   return (
-    <label className="insp-spec-label" title={other ? `Replaces the label expression ${other}` : 'Name «Specialization», as Archi’s label expression'}>
+    <label className="insp-spec-label" data-tip={other ? `Replaces the label expression ${other}` : 'Name «Specialization», as Archi’s label expression'}>
       <input
         type="checkbox"
         checked={on}
@@ -527,7 +527,7 @@ export function ImageSection({ path }: { path: string }) {
     <Section title="Image">
       <div className="insp-image">
         {url ? <img className="insp-image-thumb" src={url} alt="" /> : <ImageIcon />}
-        <span className="mono" title={path}>{name}</span>
+        <span className="mono" data-tip={path}>{name}</span>
         {image && <span className="insp-image-size">{formatBytes(image.size)}</span>}
       </div>
       <p className="insp-sub">

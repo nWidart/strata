@@ -117,13 +117,13 @@ export function MatrixPane({ settings, onChange, onFocus }: {
     <div className="matrix" ref={pane}>
       <div className="matrix-bar" role="toolbar" aria-label="Matrix">
         <AxisPicker label="Rows" axis={rows} folders={folders} value={labels.rows} onChange={(rows) => update({ rows })} />
-        <button className="icon-btn" aria-label="Swap rows and columns" title="Swap rows and columns" onClick={() => update({ rows: columns, columns: rows, direction: SWAPPED[direction] })}>⇄</button>
+        <button className="icon-btn" aria-label="Swap rows and columns" data-tip="Swap rows and columns" onClick={() => update({ rows: columns, columns: rows, direction: SWAPPED[direction] })}>⇄</button>
         <AxisPicker label="Columns" axis={columns} folders={folders} value={labels.columns} onChange={(columns) => update({ columns })} />
         <span className="toolbar-sep" />
         <TypesPicker types={relationshipTypes} onChange={(relationshipTypes) => update({ relationshipTypes })} />
         <div className="segmented" role="group" aria-label="Direction">
           {DIRECTIONS.map((d) => (
-            <button key={d.id} className={direction === d.id ? 'on' : ''} aria-pressed={direction === d.id} title={d.label} aria-label={d.label} onClick={() => update({ direction: d.id })}>{d.arrow}</button>
+            <button key={d.id} className={direction === d.id ? 'on' : ''} aria-pressed={direction === d.id} data-tip={d.label} aria-label={d.label} onClick={() => update({ direction: d.id })}>{d.arrow}</button>
           ))}
         </div>
         <label className="matrix-check">
@@ -347,7 +347,7 @@ const Cell = memo(function Cell({ cell }: { cell: MatrixCell }) {
   const [first] = cell.relationships;
   const title = cell.relationships.map((r) => `${r.reverse ? '← ' : ''}${relationshipLabel(mm, r.type)}${r.name ? ` “${r.name}”` : ''}`).join('\n');
   return (
-    <div className="matrix-cell" data-row={cell.row} data-column={cell.column} title={title} style={{ left: cell.column * CELL, top: cell.row * CELL }}>
+    <div className="matrix-cell" data-row={cell.row} data-column={cell.column} data-tip={title} style={{ left: cell.column * CELL, top: cell.row * CELL }}>
       <span className={first.reverse ? 'reverse' : undefined}><ItemIcon kind="relationship" type={first.type} /></span>
       {cell.relationships.length > 1 && <span className="matrix-n">{cell.relationships.length}</span>}
     </div>
@@ -361,7 +361,7 @@ function Head({ el, axis, active, state, dim, style, onClick }: { el: MatrixElem
   return (
     <div id={active?.id} role={axis === 'row' ? 'rowheader' : 'columnheader'} aria-label={active?.label ?? el.name}
       className={['matrix-head', axis === 'row' ? 'row' : 'col', state, dim && 'dim'].filter(Boolean).join(' ')} style={style}
-      title={`${el.name || 'Unnamed'} · ${mm.elements.find((e) => e.name === el.type)?.label ?? el.type}`} data-id={el.id} onClick={onClick}>
+      data-tip={`${el.name || 'Unnamed'} · ${mm.elements.find((e) => e.name === el.type)?.label ?? el.type}`} data-id={el.id} onClick={onClick}>
       <ItemIcon kind="element" type={el.type} />
       <span className="matrix-head-name">{el.name || <em>Unnamed</em>}</span>
     </div>
@@ -401,7 +401,7 @@ function Dropdown({ label, value, children }: { label: string; value: string; ch
   }, []);
   return (
     <>
-      <button ref={button} className="matrix-pick" popoverTarget={id} title={`${label}: ${value}`}>
+      <button ref={button} className="matrix-pick" popoverTarget={id} data-tip={`${label}: ${value}`}>
         <span className="matrix-pick-label">{label}</span>
         <span className="matrix-pick-value">{value}</span>
         <Chevron open />
