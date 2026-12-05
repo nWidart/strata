@@ -427,6 +427,7 @@ kbd { font: 500 11px/1 var(--sans); color: var(--text-secondary); border: 1px so
 .link-btn:hover { text-decoration: underline; }
 .section-label { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
 body.resizing { cursor: col-resize; user-select: none; }
+body.resizing.rows { cursor: row-resize; }
 body.resizing * { pointer-events: none; }
 
 /* Toasts (toast.tsx): newest at the bottom, up to three at once. */
@@ -476,6 +477,8 @@ body.resizing * { pointer-events: none; }
 .ws-canvas { flex: 1; position: relative; min-height: 0; }
 .splitter { flex: none; width: 1px; cursor: col-resize; background: var(--border-subtle); position: relative; z-index: 10; touch-action: none; }
 .splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: -4px; right: -4px; }
+.splitter.rows { width: auto; height: 1px; cursor: row-resize; }
+.splitter.rows::after { top: -4px; bottom: -4px; left: 0; right: 0; }
 .splitter:hover, body.resizing .splitter { background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 @media (prefers-reduced-motion: no-preference) { .splitter { transition: background-color 0.1s, box-shadow 0.1s; } }
 
@@ -625,7 +628,10 @@ body.resizing * { pointer-events: none; }
 .pick-meta { font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; }
 
 /* Problems panel */
-.problems { flex: none; max-height: 220px; display: flex; flex-direction: column; background: var(--bg-chrome); border-top: 1px solid var(--border-subtle); }
+/* Bottom panels (BottomPanel in Splitter.tsx): the height the user drags, never more than half the
+   canvas column. The splitter above draws the top border. */
+.bottom-panel { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 50%; }
+.problems { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-chrome); }
 .problems-head { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border-subtle); }
 .problems-head .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .problems-none { margin: 0; padding: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 8px; }
@@ -1597,7 +1603,6 @@ button.hit:hover { background: var(--surface-sunken); }
 .dock-spec-type { margin-left: 6px; color: var(--text-tertiary); font-size: 11px; }
 
 /* The specializations manager: docked under the canvas like the problems. */
-.problems.specs { max-height: 300px; }
 .specs-list { overflow: auto; padding: 4px 8px 8px; }
 .specs-layer-head { margin: 8px 4px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
 .specs-type-head { display: flex; align-items: center; gap: 6px; padding: 4px; font-size: 12px; color: var(--text-secondary); }

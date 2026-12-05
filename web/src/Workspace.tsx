@@ -33,7 +33,7 @@ import { overlayOpen } from './overlay';
 import { ProblemsPanel } from './Problems';
 import { pickImageFile, SpecializationsPanel } from './Specializations';
 import { ImportSpecializationsDialog } from './ImportSpecializations';
-import { usePane, Splitter } from './Splitter';
+import { usePane, Splitter, BottomPanel } from './Splitter';
 import { useStore } from './store';
 import { Tabs } from './Tabs';
 import { ThemeToggle } from './ThemeToggle';
@@ -755,7 +755,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
               />
             </aside>
           )}
-          <Splitter side="left" pane={sidebar.pane} setPane={sidebar.setPane} toggle={sidebar.toggle} min={220} max={480} label="sidebar" />
+          {sidebar.pane.open && (
+            <Splitter side="left" size={sidebar.pane.width} setSize={sidebar.resize} hide={sidebar.toggle} min={220} max={480} label="sidebar" />
+          )}
           <main className="ws-main">
             <Tabs
               onActivate={(id) => store.set((s) => ({ active: id, selection: s.active === id ? s.selection : [] }))}
@@ -800,14 +802,24 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
                 />
               )}
             </div>
-            {problemsOpen && <ProblemsPanel report={report} onReveal={revealProblem} onFix={fixProblem} onClose={() => setProblemsOpen(false)} />}
-            {specsOpen && <SpecializationsPanel onChooseImage={(id) => void chooseProfileImage(id)} onSelectUses={selectUses} onClose={() => setSpecsOpen(false)} />}
+            {problemsOpen && (
+              <BottomPanel storageKey="strata.problems.height" height={220} label="problems" onClose={() => setProblemsOpen(false)}>
+                <ProblemsPanel report={report} onReveal={revealProblem} onFix={fixProblem} onClose={() => setProblemsOpen(false)} />
+              </BottomPanel>
+            )}
+            {specsOpen && (
+              <BottomPanel storageKey="strata.specializations.height" height={300} label="specializations" onClose={() => setSpecsOpen(false)}>
+                <SpecializationsPanel onChooseImage={(id) => void chooseProfileImage(id)} onSelectUses={selectUses} onClose={() => setSpecsOpen(false)} />
+              </BottomPanel>
+            )}
           </main>
-          <Splitter side="right" pane={inspector.pane} setPane={inspector.setPane} toggle={inspector.toggle} min={260} max={520} label="inspector" />
           {inspector.pane.open && (
-            <div className="inspector-wrap" style={{ width: inspector.pane.width }}>
-              <Inspector app={commands} onFocus={focus} />
-            </div>
+            <>
+              <Splitter side="right" size={inspector.pane.width} setSize={inspector.resize} hide={inspector.toggle} min={260} max={520} label="inspector" />
+              <div className="inspector-wrap" style={{ width: inspector.pane.width }}>
+                <Inspector app={commands} onFocus={focus} />
+              </div>
+            </>
           )}
         </div>
         {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
