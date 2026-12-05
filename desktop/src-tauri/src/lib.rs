@@ -191,6 +191,29 @@ fn read_image(path: PathBuf, image: String) -> Response {
     Response::new(images::read(&path, &image).unwrap_or_default())
 }
 
+/// Writes an export (a picture, or a ZIP of pictures): the bytes raw in the body, the target in
+/// the `path` header. Written atomically, replacing a file of that name: "Export again" writes
+/// over the last export.
+#[tauri::command]
+async fn write_export(request: Request<'_>) -> Result<(), String> {
+    let path = header(&request, "path")
+        .map(PathBuf::from)
+        .ok_or("Could not export: no file name was given.")?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(format!(
+            "Could not write {}: the export did not arrive as bytes.",
+            path.display()
+        ));
+    };
+    save::write_atomic(&path, bytes).map_err(|e| format!("Could not write {}: {e}", path.display()))
+}
+
+/// Shows a file (an export) in Finder (Explorer, the file manager).
+#[tauri::command]
+fn reveal_file(path: PathBuf) -> Result<(), String> {
+    library::reveal(&path).map_err(|e| e.to_string())
+}
+
 /// A request header sent URI-encoded (`encodeURIComponent`), decoded.
 fn header(request: &Request<'_>, name: &str) -> Option<String> {
     request
@@ -492,6 +515,13 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item("save", "Save", Some("CmdOrCtrl+S"))?)
         .item(&item("save-as", "Save As…", Some("CmdOrCtrl+Shift+S"))?)
         .separator()
+        .item(&item("action:file.export", "Export…", None)?)
+        .item(&item(
+            "action:file.exportAgain",
+            "Export Again",
+            Some("CmdOrCtrl+Shift+E"),
+        )?)
+        .separator()
         .item(&item("close-model", "Close Model", None)?)
         .item(&item("close", "Close Window", Some("CmdOrCtrl+W"))?);
     // Quit goes through the exit request, which asks about unsaved changes (the predefined Quit
@@ -734,6 +764,8 @@ pub fn run() {
             beside_git,
             write_image,
             read_image,
+            write_export,
+            reveal_file,
             library_list,
             library_set_root,
             library_create_folder,

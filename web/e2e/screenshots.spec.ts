@@ -277,3 +277,16 @@ for (const theme of ['light', 'dark'] as const) {
     await page.screenshot({ path: `../docs/layout-${theme}.png` });
   });
 }
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`export screenshot, ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('strata.theme', t), theme);
+    await openSample(page);
+    await openView(page, 'Business Process View');
+    await runFromPalette(page, 'Export…');
+    const dialog = page.getByRole('dialog', { name: 'Export' });
+    await expect(dialog.getByText(/\d+(\.\d)? KB/)).toBeVisible();
+    await page.mouse.move(2, 600);
+    await page.screenshot({ path: `../docs/export-${theme}.png` });
+  });
+}

@@ -4,10 +4,10 @@
 // the app. The layout and behaviour follow umlaut's library page (LibraryPage.tsx there); the
 // unit here is a model, a whole `.archimate` file, which a card shows by its cover view.
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
-import { hintOf, isMac, isTyping } from './actions';
+import { hintOf, isTyping } from './actions';
 import { ContextMenu, type MenuItem, type MenuState } from './ContextMenu';
 import { coreVersion, metamodel } from './core';
-import { download, readFile, type Host, type OpenedFile } from './host';
+import { download, readFile, revealLabel, type Host, type OpenedFile } from './host';
 import {
   Chevron, CloseIcon, DiagramIcon, DropIcon, FileIcon, FolderIcon, GridIcon, HomeIcon, ImportIcon, LibraryIcon, ListIcon, LogoMark, MoreIcon, OpenIcon, PlusIcon, SampleIcon, SearchIcon, StarIcon,
 } from './icons';
@@ -292,7 +292,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
     { label: 'Rename…', action: () => setDialog({ kind: 'rename', entry: e }) },
     { label: 'Move to…', action: () => setDialog({ kind: 'move', entry: e }), disabled: !folders.length && !parentOf(e.path) },
     ...(e.kind === 'model' ? [{ label: 'Duplicate', action: () => duplicate(e) }] : []),
-    ...(lib.reveal ? [{ label: isMac ? 'Reveal in Finder' : 'Show in folder', action: () => void lib.reveal!(e.path).catch((err) => toast(String(err))) }] : []),
+    ...(lib.reveal ? [{ label: revealLabel, action: () => void lib.reveal!(e.path).catch((err) => toast(String(err))) }] : []),
     ...(e.kind === 'model' && host.kind === 'browser' ? [{ label: 'Download', action: () => void lib.read(e.path).then((b) => download(baseName(e.path), b), (err) => toast(String(err))) }] : []),
     { separator: true },
     { label: lib.trash ? 'Move to Trash' : 'Delete…', danger: true, action: () => remove(e) },

@@ -155,3 +155,36 @@ test('a matrix of all elements opens and scrolls fast on a large model', async (
   expect(opened).toBeLessThan(200);
   expect(worst).toBeLessThan(50);
 });
+
+test('the largest view exports as PNG in under 2 s', async ({ page }) => {
+  test.setTimeout(180_000);
+  await openPerfModel(page);
+  // The view with the most objects and connections, opened from Go to.
+  const largest = await page.evaluate(() => {
+    const m = window.__strata.model!()!;
+    let best = { name: '', size: -1 };
+    const walk = (folder: string | null) => {
+      for (const item of m.folderChildren(folder) ?? []) {
+        if (item.kind === 'folder') walk(item.id);
+        else if (item.kind === 'view') {
+          const v = m.view(item.id)!;
+          const size = v.nodes.length + v.connections.length;
+          if (size > best.size) best = { name: v.name, size };
+        }
+      }
+    };
+    walk(null);
+    return best;
+  });
+  await page.locator('.tree-row[data-kind="view"]', { hasText: largest.name }).first().click();
+  await expect(page.locator('.canvas-surface .react-flow__node').first()).toBeVisible();
+  await runFromPalette(page, 'Export…');
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await expect(dialog.getByText(/about \d+/)).toBeVisible({ timeout: 30_000 });
+  const start = Date.now();
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export' }).click()]);
+  const ms = Date.now() - start;
+  const size = readFileSync((await download.path())!).length;
+  console.log(`“${largest.name}” (${largest.size} objects and connections) exported as a ${Math.round(size / 1024)} KB PNG at 200 % in ${ms} ms`);
+  expect(ms).toBeLessThan(2000);
+});

@@ -125,6 +125,24 @@ export function openZip(bytes: Uint8Array): { names: string[]; file(name: string
   };
 }
 
+/** The local date and time as the core dates ZIP entries: year, month (from 1), day, hour,
+ *  minute, second. */
+function localNow(): Uint32Array {
+  const d = new Date();
+  return new Uint32Array([d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]);
+}
+
+/** A ZIP file of these entries, in order, written by the core (`archive::zip`), dated now. */
+export function writeZip(entries: { name: string; bytes: Uint8Array }[]): Uint8Array {
+  const zip = new wasm.ZipWriter();
+  try {
+    for (const e of entries) zip.add(e.name, e.bytes);
+    return zip.finish(localNow());
+  } finally {
+    zip.free();
+  }
+}
+
 /** How a file's bytes open: the file itself, a copy with new ids (a starter) or a new model
  *  from an Archi template (`.architemplate`). A copy and a template's model are unsaved. */
 export type OpenAs = 'file' | 'copy' | 'template';
@@ -296,8 +314,7 @@ function wrap(session: wasm.Session): OpenModel {
     save: () => {
       // An archive's rewritten model.xml is dated with the save time, in local time, as Archi's
       // ZipOutputStream dates it.
-      const d = new Date();
-      return session.save(new Uint32Array([d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]));
+      return session.save(localNow());
     },
     rev: () => rev,
     subscribe: (l) => {

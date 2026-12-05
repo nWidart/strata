@@ -64,6 +64,13 @@ export interface AppCommands {
   redo(): void;
   save(): void;
   saveAs(): void;
+  /** Opens the Export dialog. */
+  openExport(): void;
+  /** Repeats the last export with its settings, on the active view; opens Export the first time. */
+  exportAgain(): void;
+  /** Puts the selection (or else the active view) on the clipboard as a PNG, with the PNG
+   *  export's settings. */
+  copyImage(): void;
   /** Starts an inline rename: of the one selected object on the canvas, else of the subject in
    *  the tree; a connection's name is edited in the inspector. */
   rename(c: ActionContext): void;
@@ -286,6 +293,9 @@ export const ACTIONS: Action[] = [
   { id: 'file.close', group: 'File', label: 'Close model', enabled: (c) => c.hasModel, run: (c) => c.app.closeModel() },
   { id: 'file.save', group: 'File', label: 'Save', keys: ['Mod+S'], whileTyping: true, enabled: (c) => c.hasModel, run: (c) => c.app.save() },
   { id: 'file.saveAs', group: 'File', label: 'Save as…', keys: ['Shift+Mod+S'], whileTyping: true, enabled: (c) => c.hasModel, run: (c) => c.app.saveAs() },
+  { id: 'file.export', group: 'File', label: 'Export…', enabled: (c) => c.hasModel, run: (c) => c.app.openExport() },
+  { id: 'file.exportAgain', group: 'File', label: 'Export again', keys: ['Shift+Mod+E'], enabled: (c) => c.hasModel, run: (c) => c.app.exportAgain() },
+  { id: 'edit.copyImage', group: 'Edit', label: 'Copy as image', keys: ['Shift+Mod+C'], enabled: hasView, run: (c) => c.app.copyImage() },
 
   {
     id: 'edit.undo', group: 'Edit', keys: ['Mod+Z'], name: 'Undo',
@@ -567,7 +577,7 @@ const POSITION: MenuSpec = {
 export const MENUS = {
   node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', POSITION, 'view.layoutSelection', 'view.layoutContents', '-', 'item.copyName', 'item.copyId'],
   edge: ['edit.rename', 'create.connect', 'item.revealInTree', '-', 'edit.deleteBendpoints', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
-  pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'edit.paste', '-', 'view.layout', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
+  pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'edit.paste', '-', 'view.layout', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper', '-', 'edit.copyImage', 'file.export'],
   tree: [
     'edit.rename',
     'item.revealInView',
