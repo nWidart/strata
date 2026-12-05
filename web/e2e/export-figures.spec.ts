@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, mod, open, openView, runFromPalette, settleCanvas, test } from './helpers';
 
@@ -6,7 +6,9 @@ import { expect, mod, open, openView, runFromPalette, settleCanvas, test } from 
 // object, in Paper colours and in both themes. The model is written here from the metamodel, so
 // a new element type is covered without a fixture to update.
 
-test.use({ viewport: { width: 2200, height: 1500 } });
+// Linux draws the page's text with LCD (coloured) anti-aliasing and an image's in grey; grey on
+// both compares the drawing, not the text rasterizer.
+test.use({ viewport: { width: 2200, height: 1500 }, launchOptions: { args: ['--disable-lcd-text'] } });
 
 const RELATIONSHIPS = ['Composition', 'Aggregation', 'Assignment', 'Realization', 'Serving', 'Access', 'Influence', 'Triggering', 'Flow', 'Specialization', 'Association'];
 
@@ -177,6 +179,13 @@ for (const c of CASES) {
     // Text and dashes are rasterized a little differently in an image; anything drawn in the
     // wrong place, colour or shape differs by far more.
     const worst = report.objects.filter((r) => r.diff > 0.015).map((r) => `${r.name} (${r.id}): ${(r.diff * 100).toFixed(1)} %`);
+    // A failure keeps both pictures in its results, to see it from CI.
+    if (worst.length || report.whole >= 0.005) {
+      for (const [name, body] of [['export.png', png], ['canvas.png', shot]] as const) {
+        writeFileSync(test.info().outputPath(name), body);
+        await test.info().attach(name, { path: test.info().outputPath(name), contentType: 'image/png' });
+      }
+    }
     expect(worst, 'objects whose export differs from the canvas').toEqual([]);
     expect(report.objects.length).toBeGreaterThan(types.length * 2);
     // The connections and their labels too.
