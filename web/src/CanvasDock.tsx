@@ -3,12 +3,15 @@
 // bundled packs' kinds grouped by pack in a popover, then note, group and connect. Every button
 // runs an action from the registry, so it does what the same key or palette entry does. Only
 // the element types the view's viewpoint allows are offered, as in Archi's palette.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Menu } from '@base-ui/react/menu';
+import type { BaseUIEvent } from '@base-ui/react/types';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { action, hintOf, isEnabled, matchesKey, type ActionContext } from './actions';
-import { GlyphTile, KindTile, ProfileTile, useDismissOutside } from './ElementPicker';
+import { GlyphTile, KindTile, ProfileTile } from './ElementPicker';
+import { useFinalFocus } from './overlay';
 import { ChevronUpIcon, ConnectIcon, GroupIcon, NoteIcon } from './icons';
 import type { ElementType, ElementTypeName, Metamodel, ProfileData } from './model';
-import { inModel, kindNamed, usePacks, type PackKind } from './packs';
+import { inModel, kindNamed, usePacks, type Pack, type PackKind } from './packs';
 import { parseKind, useRecentTypes } from './recentTypes';
 import { allowsElement } from './viewpoints';
 
@@ -93,11 +96,9 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
   const recent = useRecentTypes();
   const [open, setOpen] = useState(false);
   const dock = useRef<HTMLDivElement>(null);
-  const popover = useRef<HTMLDivElement>(null);
-  useInsideCanvas(popover, open);
+  const dockMenu = useRef<HTMLDivElement>(null);
+  const { closed, finalFocus } = useFinalFocus();
   useDockFit(dock, `${recent.join('\n')}\n${context.theme}`);
-  const more = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const types = new Map(mm.elements.filter((t) => allowsElement(mm, context.view, t.name)).map((t) => [t.name as string, t]));
   const profiles = context.profiles.filter((p) => types.has(p.conceptType));
   const packs = usePacks();
@@ -115,39 +116,25 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
   };
   const addProfile = (p: ProfileData) => context.app.addElement(types.get(p.conceptType)!.name, p.id);
   const addKind = (k: PackKind) => context.app.addElement(k.conceptType as ElementTypeName, undefined, k);
-  /** Each pack's kinds the view allows and the model does not have yet. */
-  const packKinds = packs
-    .map((pack) => ({ pack, kinds: pack.kinds.filter((k) => types.has(k.conceptType) && !inModel(k, profiles)) }))
-    .filter((p) => p.kinds.length);
 
-  useEffect(() => {
-    if (!open) return;
-    more.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [open]);
-  useDismissOutside(more, () => setOpen(false), open);
-
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
-  const onMenuKey = (e: KeyboardEvent) => {
-    e.stopPropagation(); // single-key shortcuts must not fire while the menu has focus
-    if (e.key === 'Escape') return close();
-    // The footer's hint: the picker's key leaves the menu for the picker.
+  /** The grid moves by row with ↑ and ↓; the picker's key leaves the menu for the picker. */
+  const onMenuKey = (e: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) => {
     const pick = action('create.element');
     if (pick.keys?.some((k) => matchesKey(e.nativeEvent, k))) {
+      e.preventBaseUIHandler();
       e.preventDefault();
+      closed('item-press');
       setOpen(false);
       return pick.run(context);
     }
-    const items = [...(more.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLElement);
     const step = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 } as Record<string, number>)[e.key];
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const i = items.indexOf(document.activeElement as HTMLElement);
     if (step === undefined || i < 0) return;
+    e.preventBaseUIHandler();
     e.preventDefault();
     items[Math.min(items.length - 1, Math.max(0, i + step))].focus();
   };
-
   return (
     <div className="canvas-dock" ref={dock} role="toolbar" aria-label="Create">
       {recent.map((key) => {
@@ -163,101 +150,88 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
           </button>
         );
       })}
-      <div className="dock-more" ref={more} onKeyDown={open ? onMenuKey : undefined} onBlur={(e) => { if (!more.current?.contains(e.relatedTarget)) setOpen(false); }}>
-        <button
-          ref={trigger}
-          className="dock-btn dock-more-btn"
+      <Menu.Root
+        open={open}
+        onOpenChange={(o, e) => { if (!o) closed(e.reason); setOpen(o); }}
+        // Open, the first type has focus, however the menu was opened.
+        onOpenChangeComplete={(o) => { if (o) dockMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(); }}
+        modal={false}
+      >
+        <Menu.Trigger
+          className="dock-btn"
           aria-label="All element types"
           data-tip="All element types"
-          aria-haspopup="menu"
-          aria-expanded={open}
           disabled={!isEnabled(action('create.element'), context)}
-          onClick={() => setOpen((o) => !o)}
         >
           <ChevronUpIcon />
           <span className="dock-label">More</span>
-        </button>
-        {open && (
-          <div className="dock-popover" ref={popover} role="menu" aria-label="All element types">
-            <div className="dock-popover-scroll">
-              {profiles.length > 0 && (
-                <section className="dock-layer" aria-label="Specializations">
-                  <h3 className="dock-layer-head">Specializations</h3>
-                  <div className="dock-popover-grid">
-                    {profiles.map((p) => (
-                      <button
-                        key={p.id}
-                        role="menuitem"
-                        data-tip={`${p.name} (${types.get(p.conceptType)!.label})`}
-                        onClick={() => {
-                          setOpen(false);
-                          addProfile(p);
-                        }}
-                      >
-                        <ProfileTile profile={p} type={types.get(p.conceptType)!} />
-                        <span>{p.name}<span className="dock-spec-type">{types.get(p.conceptType)!.label}</span></span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-              {mm.layers.map((layer) => {
-                const inLayer = mm.elements.filter((t) => t.layer === layer.id && types.has(t.name));
-                if (!inLayer.length) return null;
-                return (
-                  <section key={layer.id} className="dock-layer" aria-label={layer.label}>
-                    <h3 className="dock-layer-head">{layer.label}</h3>
-                    <div className="dock-popover-grid">
-                      {inLayer.map((t) => (
-                        <button
-                          key={t.name}
-                          role="menuitem"
-                          onClick={() => {
-                            setOpen(false);
-                            action(`create.type.${t.name}`).run(context);
-                          }}
-                        >
-                          <GlyphTile type={t} />
-                          <span>{t.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                );
-              })}
-              {packKinds.map(({ pack, kinds }) => (
-                <section key={pack.id} className="dock-layer" data-pack={pack.id} aria-label={pack.manifest.name}>
-                  <h3 className="dock-layer-head">{pack.manifest.name}</h3>
-                  <div className="dock-popover-grid">
-                    {kinds.map((k) => (
-                      <button
-                        key={`${k.conceptType}|${k.name}`}
-                        role="menuitem"
-                        data-tip={`${k.name} (${types.get(k.conceptType)!.label})`}
-                        onClick={() => {
-                          setOpen(false);
-                          addKind(k);
-                        }}
-                      >
-                        <KindTile kind={k} type={types.get(k.conceptType)!} />
-                        <span>{k.name}<span className="dock-spec-type">{types.get(k.conceptType)!.label}</span></span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-            <div className="dock-popover-foot">
-              Or press <kbd>{hintOf('create.element')}</kbd> and type: “bp” finds Business Process
-            </div>
-          </div>
-        )}
-      </div>
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner
+            className="dock-positioner"
+            side="top"
+            sideOffset={10}
+            collisionBoundary={(open && dock.current?.closest('.canvas-surface')) || undefined}
+            collisionPadding={16}
+          >
+            <Menu.Popup ref={dockMenu} className="dock-popover" aria-label="All element types" finalFocus={finalFocus} onKeyDown={onMenuKey}>
+              <DockMenuItems context={context} mm={mm} types={types} profiles={profiles} packs={packs} addProfile={addProfile} addKind={addKind} />
+              <div className="dock-popover-foot">
+                Or press <kbd>{hintOf('create.element')}</kbd> and type: “bp” finds Business Process
+              </div>
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
       <span className="dock-sep" />
       <DockButton icon={<NoteIcon size={18} />} label="Note" name="Add note" id="create.note" context={context} />
       <DockButton icon={<GroupIcon size={18} />} label="Group" name="Add group" id="create.group" context={context} />
       <span className="dock-sep" />
       <DockButton icon={<ConnectIcon size={18} />} label="Connect" name="Connect" id="create.connect" context={context} />
+    </div>
+  );
+}
+
+/** The dock menu's types by group: specializations, the layers, then the packs' kinds the model
+ *  does not have yet. Its own component, so nothing is built while the menu is closed. */
+function DockMenuItems({ context, mm, types, profiles, packs, addProfile, addKind }: {
+  context: ActionContext;
+  mm: Metamodel;
+  /** The types the view allows, by name. */
+  types: Map<string, ElementType>;
+  profiles: ProfileData[];
+  packs: Pack[];
+  addProfile(p: ProfileData): void;
+  addKind(k: PackKind): void;
+}) {
+  /** A type, or a kind of one (with its type's name after it). */
+  const item = (key: string, tile: ReactNode, name: string, run: () => void, of?: string) => (
+    <Menu.Item key={key} className="dock-item" data-tip={of && `${name} (${of})`} onClick={run}>
+      {tile}
+      <span>{name}{of && <span className="dock-spec-type">{of}</span>}</span>
+    </Menu.Item>
+  );
+  const group = (key: string, label: string, items: ReactNode[], pack?: string) => (
+    <section key={key} className="dock-layer" data-pack={pack} aria-label={label}>
+      <h3 className="dock-layer-head">{label}</h3>
+      <div className="dock-popover-grid">{items}</div>
+    </section>
+  );
+  const typeOf = (conceptType: string) => types.get(conceptType)!;
+  return (
+    <div className="dock-popover-scroll">
+      {profiles.length > 0 && group('profiles', 'Specializations', profiles.map((p) =>
+        item(p.id, <ProfileTile profile={p} type={typeOf(p.conceptType)} />, p.name, () => addProfile(p), typeOf(p.conceptType).label)))}
+      {mm.layers.map((layer) => {
+        const inLayer = mm.elements.filter((t) => t.layer === layer.id && types.has(t.name));
+        return inLayer.length > 0 && group(layer.id, layer.label, inLayer.map((t) =>
+          item(t.name, <GlyphTile type={t} />, t.label, () => action(`create.type.${t.name}`).run(context))));
+      })}
+      {packs.map((pack) => {
+        const kinds = pack.kinds.filter((k) => types.has(k.conceptType) && !inModel(k, profiles));
+        return kinds.length > 0 && group(pack.id, pack.manifest.name, kinds.map((k) =>
+          item(`${k.conceptType}|${k.name}`, <KindTile kind={k} type={typeOf(k.conceptType)} />, k.name, () => addKind(k), typeOf(k.conceptType).label)), pack.id);
+      })}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { About } from './About';
 import { action, actionForKey, addTypeActions, isEnabled, isTyping, type ActionContext, type AppCommands } from './actions';
 import { CommandPalette } from './CommandPalette';
 import { isTemplate, metamodel, openModel, type OpenModel } from './core';
-import { ChangedOnDiskDialog, modalOpen, UnsavedDialog, type UnsavedChoice } from './Dialog';
+import { ChangedOnDiskDialog, UnsavedDialog, type UnsavedChoice } from './Dialog';
 import { baseName, type Host, type HostEvents, type OpenedFile } from './host';
 import type { HistoryState } from './model';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
@@ -16,6 +16,7 @@ import { EXTENSION, fileStem } from './library';
 import { LibraryPage, libraryFolder } from './LibraryPage';
 import { NewModelDialog } from './NewModelDialog';
 import type { OpenError } from './openError';
+import { overlayOpen } from './overlay';
 import { SAMPLE, exampleFile, makeModel, type Example, type Starter } from './starters';
 import { setThemeSetting, useTheme } from './theme';
 import { useToast } from './toast';
@@ -311,7 +312,7 @@ export function App({ host }: { host: Host }) {
   // marked `whileTyping`; open dialogs and menus handle their own keys.
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
-    if (e.defaultPrevented || modalOpen() || document.querySelector('.ctx-menu')) return;
+    if (e.defaultPrevented || overlayOpen()) return;
     // Enter on a focused button presses it.
     if (e.key === 'Enter' && e.target instanceof HTMLButtonElement) return;
     const c = context();

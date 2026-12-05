@@ -7,7 +7,8 @@ headless logic for virtual lists and tables. This document maps each hand-rolled
 component that replaces it, in the order to do it. Every step is its own branch, under the usual
 rules in AGENTS.md.
 
-Done so far: tooltips (`web/src/Tooltip.tsx`) and dialogs (`Modal` in `web/src/Dialog.tsx`).
+Done so far: tooltips (`web/src/Tooltip.tsx`), dialogs (`Modal` in `web/src/Dialog.tsx`) and menus
+(`web/src/ContextMenu.tsx`, the dock's menu in `web/src/CanvasDock.tsx`).
 
 ## What stays as it is
 
@@ -25,8 +26,8 @@ Done so far: tooltips (`web/src/Tooltip.tsx`) and dialogs (`Modal` in `web/src/D
 | --- | --- | --- | --- |
 | Tooltips | native `title` | Base UI Tooltip | Done: `data-tip` on any element, one tooltip, one delegated listener. |
 | Confirmations (`Dialog.tsx`), shortcuts, about, new model, import specializations, export, library | native `<dialog>` | Base UI Alert Dialog, Dialog | Done: one `Modal`; confirmations are alert dialogs, which a press outside does not answer. Focus goes back to where it was. |
-| Context menu (`ContextMenu.tsx`) | positioned `div`, own keys | Base UI Context Menu | Submenus and typeahead come with it. |
-| Dock "More" menu (`CanvasDock.tsx`) | own menu, `useDismissOutside` | Base UI Menu | The grid of types stays as items in groups. |
+| Context menu (`ContextMenu.tsx`) | positioned `div`, own keys | Base UI Menu at the pointer | Done: a Menu anchored where the right-click was, since each target builds its own items (Base UI's Context Menu wants one trigger area). Submenus and typeahead come with it. |
+| Dock "More" menu (`CanvasDock.tsx`) | own menu, `useDismissOutside` | Base UI Menu | Done: the grid of types stays as items in groups; ↑ and ↓ move by row, and the picker's key still leaves for the picker. |
 | Connect, nested-relationship and element pickers (`ConnectPopover`, `NestedPopover`, `ElementPicker`) | positioned `div`s | Base UI Popover; ElementPicker's search as Combobox | Number keys (1–9) and Enter-takes-last-used stay our handlers. |
 | Command palette, Go to (`CommandPalette`, `GoTo`) | `<dialog>` with own list keys | Base UI Dialog with Combobox (or Autocomplete) inside | The search stays in the core and `fuzzy.ts`; Base UI only lists and navigates. |
 | Matrix pickers (`MatrixPane` row/column/direction) | native `popover` | Base UI Popover, Select, Toggle Group | |
@@ -43,7 +44,7 @@ Done so far: tooltips (`web/src/Tooltip.tsx`) and dialogs (`Modal` in `web/src/D
 ## Order
 
 1. Dialogs: the base for the palette and Go to, and the most focus code to remove. Done.
-2. Menus: context menu, then the dock's menu.
+2. Menus: context menu, then the dock's menu. Done.
 3. Popovers and pickers, then the palette and Go to (Combobox).
 4. Selects, fields and segmented controls, in one branch for a uniform look.
 5. Tabs, toasts and toolbars.
