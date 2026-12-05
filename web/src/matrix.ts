@@ -1,10 +1,8 @@
-// Relationship matrix tabs (PLAN.md §10). A matrix is not stored in the model file: its settings
-// live in the workspace store, by tab id, and the open matrices of a model are kept in
-// localStorage by the model's id, so reopening the model brings them back.
+// Relationship matrices (PLAN.md §10). A saved matrix is a property of the model, key
+// `strata:matrix`, whose value is its id, name and settings as JSON: Archi keeps it, Git diffs it
+// as one line, and it travels with the file. Its tab id is `matrix-<id>`.
 import type { OpenModel } from './core';
-import type { Store } from './store';
-import type { MatrixAxis, MatrixQuery, Metamodel, RelationshipTypeName } from './model';
-import type { WorkspaceState } from './workspaceState';
+import type { MatrixAxis, MatrixDirection, MatrixQuery, Metamodel, Property, RelationshipTypeName } from './model';
 
 /** What a matrix tab shows: the core's query, and whether empty rows and columns are hidden. */
 export interface MatrixSettings extends MatrixQuery {
@@ -17,13 +15,8 @@ const PREFIX = 'matrix-';
  *  `id-…`). */
 export const isMatrixTab = (id: string) => id.startsWith(PREFIX);
 
-/** A tab id for a new matrix, unused among `taken`. */
-export function newMatrixId(taken: Iterable<string>): string {
-  const used = new Set(taken);
-  let n = 1;
-  while (used.has(`${PREFIX}${n}`)) n++;
-  return `${PREFIX}${n}`;
-}
+/** A saved matrix's tab id. */
+export const matrixTab = (id: string) => `${PREFIX}${id}`;
 
 /** A new matrix: which application components realize or serve which application services. */
 export const defaultMatrix = (): MatrixSettings => ({
@@ -51,41 +44,98 @@ export function axisLabel(axis: MatrixAxis, mm: Metamodel, model: OpenModel): st
   return folder ? `${types} in ${folder}` : types;
 }
 
-/** The tab's name: "Application Component × Application Service". */
+/** The axes in words, a new matrix's name: "Application Component × Application Service". */
 export const matrixTitle = (m: MatrixSettings, mm: Metamodel, model: OpenModel) =>
   `${axisLabel(m.rows, mm, model)} × ${axisLabel(m.columns, mm, model)}`;
 
-const storageKey = (modelId: string) => `strata.matrices.${modelId}`;
+/** A saved matrix's name as shown. */
+export const matrixName = (m: SavedMatrix) => m.name || 'Unnamed matrix';
 
-/** The matrices left open on this model, in tab order. */
-export function loadMatrices(modelId: string): [string, MatrixSettings][] {
-  if (!modelId) return [];
+/** The property key of a saved matrix. */
+export const MATRIX_KEY = 'strata:matrix';
+
+/** A matrix saved in the model. */
+export interface SavedMatrix extends MatrixSettings {
+  id: string;
+  name: string;
+}
+
+/** A saved matrix and where its property sits among the model's properties. */
+export interface MatrixEntry {
+  matrix: SavedMatrix;
+  index: number;
+}
+
+const DIRECTIONS: MatrixDirection[] = ['forward', 'reverse', 'both'];
+const isAxis = (a: unknown): a is MatrixAxis =>
+  !!a && typeof a === 'object' && Array.isArray((a as MatrixAxis).types) && (a as MatrixAxis).types.every((t) => typeof t === 'string')
+  && ((a as MatrixAxis).folder === undefined || typeof (a as MatrixAxis).folder === 'string');
+
+/** A property's matrix; null when the value is not one (edited by hand, say). */
+function parseMatrix(value: string): SavedMatrix | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey(modelId)) ?? '[]') as [string, MatrixSettings][];
-    return Array.isArray(saved) ? saved.filter(([id, m]) => isMatrixTab(id) && m?.rows && m.columns) : [];
+    const m = JSON.parse(value) as Partial<SavedMatrix>;
+    if (typeof m?.id !== 'string' || !m.id || !isAxis(m.rows) || !isAxis(m.columns)) return null;
+    return {
+      id: m.id,
+      name: typeof m.name === 'string' ? m.name : '',
+      rows: m.rows,
+      columns: m.columns,
+      relationshipTypes: Array.isArray(m.relationshipTypes) ? m.relationshipTypes.filter((t) => typeof t === 'string') : [],
+      direction: DIRECTIONS.includes(m.direction!) ? m.direction! : 'forward',
+      hideEmpty: m.hideEmpty === true,
+    };
   } catch {
-    return [];
+    return null;
   }
 }
 
-/** Keeps the open matrices of this model; none open forgets the model. */
-function saveMatrices(modelId: string, open: [string, MatrixSettings][]) {
-  if (!modelId) return;
-  try {
-    if (open.length) localStorage.setItem(storageKey(modelId), JSON.stringify(open));
-    else localStorage.removeItem(storageKey(modelId));
-  } catch {
-    // Storage full or blocked: the matrices are not kept, nothing else is lost.
+/** A saved matrix as its property's value: the same keys in the same order every time, so a
+ *  change shows as itself in `git diff`. */
+export const matrixValue = (m: SavedMatrix) => JSON.stringify({
+  id: m.id,
+  name: m.name,
+  rows: axisValue(m.rows),
+  columns: axisValue(m.columns),
+  relationshipTypes: m.relationshipTypes,
+  direction: m.direction,
+  hideEmpty: m.hideEmpty,
+});
+const axisValue = (a: MatrixAxis): MatrixAxis => (a.folder ? { types: a.types, folder: a.folder } : { types: a.types });
+
+const cache = new WeakMap<readonly Property[], ReadonlyMap<string, MatrixEntry>>();
+
+/** The model's saved matrices by tab id, in the file's order. A property that does not read as a
+ *  matrix is left alone, and of two with one id the first counts. */
+export function savedMatrices(model: OpenModel): ReadonlyMap<string, MatrixEntry> {
+  const properties = model.summary.properties;
+  let out = cache.get(properties);
+  if (!out) {
+    const found = new Map<string, MatrixEntry>();
+    properties.forEach((p, index) => {
+      const matrix = p.key === MATRIX_KEY ? parseMatrix(p.value) : null;
+      const tab = matrix && matrixTab(matrix.id);
+      if (tab && !found.has(tab)) found.set(tab, { matrix, index });
+    });
+    cache.set(properties, (out = found));
   }
+  return out;
 }
 
-/** Keeps a workspace's open matrices for the next time its model opens; returns the unsubscribe. */
-export function keepOpenMatrices(store: Store<WorkspaceState>, modelId: string): () => void {
-  let last: Pick<WorkspaceState, 'tabs' | 'matrices'> | null = null;
-  return store.subscribe(() => {
-    const { tabs, matrices } = store.get();
-    if (last?.tabs === tabs && last.matrices === matrices) return;
-    last = { tabs, matrices };
-    saveMatrices(modelId, tabs.filter(isMatrixTab).map((id) => [id, matrices.get(id)!]));
-  });
+/** An id for a new matrix, unused among the model's. */
+export function newMatrixId(model: OpenModel): string {
+  const taken = savedMatrices(model);
+  let id: string;
+  do id = crypto.randomUUID().slice(0, 8);
+  while (taken.has(matrixTab(id)));
+  return id;
+}
+
+/** `name`, or with the lowest " 2", " 3"… that no saved matrix has. */
+export function freeMatrixName(model: OpenModel, name: string): string {
+  const names = new Set([...savedMatrices(model).values()].map((e) => e.matrix.name));
+  let n = 1;
+  let out = name;
+  while (names.has(out)) out = `${name} ${++n}`;
+  return out;
 }

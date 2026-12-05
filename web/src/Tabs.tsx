@@ -2,14 +2,19 @@
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { useEffect, useRef } from 'react';
 import { CloseIcon, DiagramIcon, GridIcon, PaperIcon } from './icons';
-import { matrixTitle } from './matrix';
+import { matrixName, type MatrixEntry } from './matrix';
 import { useStore } from './store';
 import { useWorkspace } from './workspaceState';
 
-export function Tabs({ onActivate, onClose, onMenu }: { onActivate(id: string): void; onClose(id: string): void; onMenu(id: string, x: number, y: number): void }) {
-  const { model, mm, store } = useWorkspace();
+export function Tabs({ matrices, onActivate, onClose, onMenu }: {
+  /** The model's saved matrices, by tab id. */
+  matrices: ReadonlyMap<string, MatrixEntry>;
+  onActivate(id: string): void;
+  onClose(id: string): void;
+  onMenu(id: string, x: number, y: number): void;
+}) {
+  const { model, store } = useWorkspace();
   const tabs = useStore(store, (s) => s.tabs);
-  const matrices = useStore(store, (s) => s.matrices);
   const active = useStore(store, (s) => s.active);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -22,8 +27,8 @@ export function Tabs({ onActivate, onClose, onMenu }: { onActivate(id: string): 
       <BaseTabs.List className="tabs" aria-label="Open views" ref={strip}>
         {tabs.map((id) => {
           const v = model.view(id);
-          const matrix = matrices.get(id);
-          const name = matrix ? matrixTitle(matrix, mm, model) : v?.name || 'Unnamed view';
+          const matrix = matrices.get(id)?.matrix;
+          const name = matrix ? matrixName(matrix) : v?.name || 'Unnamed view';
           return (
             <BaseTabs.Tab
               key={id}

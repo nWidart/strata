@@ -7,7 +7,7 @@ import type { AppCommands, Subject } from './actions';
 import { AppearanceSection } from './Appearance';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { InlineEdit } from './InlineEdit';
-import { relationshipLabel } from './matrix';
+import { isMatrixTab, relationshipLabel } from './matrix';
 import { Check, Segmented, Select } from './controls';
 import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GridIcon, GroupIcon, ImageIcon, NoteIcon, PaperIcon, PlusIcon, RevealIcon } from './icons';
 import { SPECIALIZATION_LABEL, type ConceptData, type ElementTypeName, type ItemRef, type Property, type RelationshipTypeName, type ViewConnection, type ViewData, type ViewNode } from './model';
@@ -601,7 +601,7 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
   const subject = useStore(store, (s) => s.subject);
   const active = useStore(store, (s) => s.active);
   const renaming = useStore(store, (s) => s.renaming);
-  const group = useStore(store, (s) => (s.active && s.matrices.has(s.active) ? s.group : null));
+  const group = useStore(store, (s) => (s.active && isMatrixTab(s.active) ? s.group : null));
   const view = active ? model.view(active) : null;
   // A connection is renamed here (it has no box to edit on the canvas).
   const focusName = renaming?.where === 'canvas' && !!view?.connections.some((c) => c.id === renaming.id);

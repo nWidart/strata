@@ -24,7 +24,8 @@ import { ElementPicker } from './ElementPicker';
 import { BackIcon, CheckCircleIcon, DiagramIcon, ErrorIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
 import { Inspector } from './Inspector';
 import { keepLayoutOptions, layoutView, loadLayoutOptions, topOf } from './layout';
-import { defaultMatrix, folderName, isMatrixTab, keepOpenMatrices, loadMatrices, matrixTitle, newMatrixId, type MatrixSettings } from './matrix';
+import { defaultMatrix, folderName, freeMatrixName, isMatrixTab, MATRIX_KEY, matrixTab, matrixTitle, matrixValue, newMatrixId, matrixName, savedMatrices, type SavedMatrix } from './matrix';
+import { MatrixList } from './MatrixList';
 import { MatrixPane } from './MatrixPane';
 import { viewpointName } from './viewpoints';
 import type { Command, DeleteImpact, FindHit, HistoryState, Metamodel, Outcome, Problem, ProfilePick, SearchHit, TreeItem, ViewData } from './model';
@@ -38,13 +39,13 @@ import { useStore } from './store';
 import { Tabs } from './Tabs';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './theme';
-import { createWorkspaceStore, useModelRev, WorkspaceContext, type Workspace as WorkspaceValue, type WorkspaceState } from './workspaceState';
+import { createWorkspaceStore, useModelRev, WorkspaceContext, type SidebarMode, type Workspace as WorkspaceValue, type WorkspaceState } from './workspaceState';
 
 /** What App shares with the workspace: its own commands, and a way to read the context. */
 export interface WorkspaceHandle {
   context(): ActionContext;
   /** Tabs and selection to restore after a reload. */
-  snapshot(): Pick<WorkspaceState, 'tabs' | 'matrices' | 'active' | 'sidebarMode' | 'expanded' | 'paper'>;
+  snapshot(): Pick<WorkspaceState, 'tabs' | 'active' | 'sidebarMode' | 'expanded' | 'paper'>;
 }
 
 type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'newModel' | 'closeModel' | 'openPalette' | 'openShortcuts' | 'openAbout' | 'showNotationSheet' | 'setTheme' | 'copy' | 'save' | 'saveAs'> & {
@@ -65,19 +66,14 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   at?: string;
   onTitle(title: string): void;
 }) {
+  /** Whether a tab still has something to show: a view, or a matrix saved in the model. */
+  const isOpenable = useCallback((t: string) => !!model.view(t) || savedMatrices(model).has(t), [model]);
   const store = useMemo(() => {
     const s = createWorkspaceStore();
-    const kept = (t: string) => !!model.view(t) || (isMatrixTab(t) && !!restore?.matrices.has(t));
-    if (restore) s.set({ ...restore, tabs: restore.tabs.filter(kept), active: restore.active && kept(restore.active) ? restore.active : null });
-    else {
-      // The matrices left open on this model come back (they are not in the file).
-      const open = loadMatrices(model.summary.id);
-      s.set({ tabs: open.map(([id]) => id), matrices: new Map(open) });
-    }
+    if (restore) s.set({ ...restore, tabs: restore.tabs.filter(isOpenable), active: restore.active && isOpenable(restore.active) ? restore.active : null });
     s.set({ layout: loadLayoutOptions(model.summary.id) });
     return s;
-  }, [model, restore]);
-  useEffect(() => keepOpenMatrices(store, model.summary.id), [model, store]);
+  }, [model, restore, isOpenable]);
   useEffect(() => keepLayoutOptions(store, model.summary.id), [model, store]);
   const seq = useRef(0);
   useModelRev(model);
@@ -87,8 +83,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   const applyOutcome = useCallback((o: Outcome, focus: boolean) => {
     const removed = new Set(o.delta.removed);
     const s = store.get();
-    let tabs = s.tabs.filter((t) => !removed.has(t));
-    let active = s.active && !removed.has(s.active) ? s.active : tabs[0] ?? null;
+    // A tab closes when what it shows goes: a view, or a matrix's property.
+    let tabs = s.tabs.filter(isOpenable);
+    let active = s.active && tabs.includes(s.active) ? s.active : tabs[0] ?? null;
     if (focus && o.delta.focus && model.view(o.delta.focus)) {
       if (!tabs.includes(o.delta.focus)) tabs = [...tabs, o.delta.focus];
       active = o.delta.focus;
@@ -108,7 +105,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
       renaming: null,
     });
     for (const d of o.diagnostics ?? []) base.toast(d);
-  }, [model, store, base]);
+  }, [model, store, base, isOpenable]);
 
   /** Runs a command; refusals become a toast. */
   const run = useCallback((command: Command): Outcome | null => {
@@ -152,7 +149,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   const mode = useStore(store, (s) => s.sidebarMode);
   const selection = useStore(store, (s) => s.selection);
   const view: ViewData | null = active ? model.view(active) : null;
-  const matrices = useStore(store, (s) => s.matrices);
+  const matrices = savedMatrices(model);
   // `context()` below reads these too: render again when they change, so the actions it gives
   // the canvas and its toolbars are current (a finished layout enables Lay out view again).
   useStore(store, (s) => s.layingOut);
@@ -160,9 +157,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   useStore(store, (s) => s.tabs);
   useStore(store, (s) => s.subject);
   useStore(store, (s) => s.group);
-  const matrix = active ? matrices.get(active) : undefined;
+  const matrix = active ? matrices.get(active)?.matrix : undefined;
   /** The active tab's name, view or matrix. */
-  const tabName = view ? view.name || 'Unnamed view' : matrix ? matrixTitle(matrix, mm, model) : null;
+  const tabName = view ? view.name || 'Unnamed view' : matrix ? matrixName(matrix) : null;
   const report = useProblems(model);
   const problemCount = report.errors + report.warnings;
   // Saved: nothing to write. A model with no place yet (an example, a file the browser was
@@ -185,14 +182,40 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
     ...v.connections.filter((c) => c.relationship === conceptId && !c.hidden).map((c) => c.id),
   ], []);
 
+  /** Opens a view's or a saved matrix's tab (after the active one), or brings it forward. */
   const openView = useCallback((id: string) => {
-    if (!model.view(id)) return;
+    const matrix = savedMatrices(model).has(id);
+    if (!matrix && !model.view(id)) return;
     store.set((s) => ({
       tabs: s.tabs.includes(id) ? s.tabs : [...s.tabs.slice(0, s.active ? s.tabs.indexOf(s.active) + 1 : s.tabs.length), id, ...s.tabs.slice(s.active ? s.tabs.indexOf(s.active) + 1 : s.tabs.length)],
       active: id,
       selection: s.active === id ? s.selection : [],
+      ...(matrix && s.active !== id ? { subject: null, group: null } : {}),
     }));
   }, [model, store]);
+
+  /** Saves a matrix in the model as a new property, opens it and names it in the sidebar. */
+  const addMatrix = (m: SavedMatrix) => {
+    setMenu(null);
+    if (!run({ type: 'addProperty', id: model.summary.id, key: MATRIX_KEY, value: matrixValue(m) })) return;
+    const tab = matrixTab(m.id);
+    openView(tab);
+    nameMatrix(tab, true);
+  };
+
+  /** Puts a saved matrix's name in edit in the sidebar's list. */
+  const nameMatrix = (tab: string, created?: boolean) => {
+    sidebar.setPane((p) => ({ ...p, open: true }));
+    store.set({ sidebarMode: 'matrices', renaming: { id: tab, where: 'matrices', created } });
+  };
+
+  /** Changes a saved matrix's name or settings: one undo step, nothing when it is unchanged. */
+  const updateMatrix = (tab: string, patch: Partial<SavedMatrix>) => {
+    const e = savedMatrices(model).get(tab);
+    if (!e) return;
+    const value = matrixValue({ ...e.matrix, ...patch });
+    if (value !== model.summary.properties[e.index]?.value) run({ type: 'setProperty', id: model.summary.id, index: e.index, key: MATRIX_KEY, value });
+  };
 
   /** Whether a folder is the Views folder or one in it. */
   const inViews = (folder: string) => {
@@ -201,7 +224,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   };
 
   /** Switches the sidebar; the model tree opens on the focused concept. */
-  const setMode = (m: 'views' | 'model') => {
+  const setMode = (m: SidebarMode) => {
     const s = store.get();
     const concept = s.subject && (s.subject.kind === 'element' || s.subject.kind === 'relationship');
     store.set({ sidebarMode: m, ...(m === 'model' && concept && s.sidebarMode !== m ? { treeReveal: { id: s.subject!.id, seq: ++seq.current } } : {}) });
@@ -264,16 +287,16 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
       setMode(m);
       sidebar.setPane((p) => ({ ...p, open: true }));
       // From the keyboard (⌘⇧V, ⌘⇧M), the tree takes the focus: arrows walk it.
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('.sidebar .tree')?.focus());
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.sidebar [role="tree"]:not([hidden]), .sidebar .matrix-list')?.focus());
     },
     openView,
     closeTab: (id) => store.set((s) => {
       const i = s.tabs.indexOf(id);
       const tabs = s.tabs.filter((t) => t !== id);
       const active = s.active !== id ? s.active : tabs[Math.min(i, tabs.length - 1)] ?? null;
-      return { tabs, matrices: keepMatrices(s.matrices, tabs), active, selection: s.active === active ? s.selection : [] };
+      return { tabs, active, selection: s.active === active ? s.selection : [] };
     }),
-    closeOtherTabs: (id) => store.set((s) => ({ tabs: [id], matrices: keepMatrices(s.matrices, [id]), active: id, selection: s.active === id ? s.selection : [] })),
+    closeOtherTabs: (id) => store.set((s) => ({ tabs: [id], active: id, selection: s.active === id ? s.selection : [] })),
     cycleTab: (by) => store.set((s) => {
       if (s.tabs.length < 2 || !s.active) return {};
       const i = (s.tabs.indexOf(s.active) + by + s.tabs.length) % s.tabs.length;
@@ -376,12 +399,19 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
       if (c) store.set({ selection: [], subject: { id, kind: c.kind, name: c.name }, sidebarMode: 'model', treeReveal: { id, seq: ++seq.current } });
     },
     newMatrix: () => {
-      setMenu(null);
-      store.set((s) => {
-        const id = newMatrixId(s.tabs);
-        const at = s.active ? s.tabs.indexOf(s.active) + 1 : s.tabs.length;
-        return { tabs: [...s.tabs.slice(0, at), id, ...s.tabs.slice(at)], matrices: new Map(s.matrices).set(id, defaultMatrix()), active: id, selection: [], subject: null, group: null };
-      });
+      const settings = defaultMatrix();
+      addMatrix({ ...settings, id: newMatrixId(model), name: freeMatrixName(model, matrixTitle(settings, mm, model)) });
+    },
+    renameMatrix: (tab) => {
+      if (savedMatrices(model).has(tab)) nameMatrix(tab);
+    },
+    duplicateMatrix: (tab) => {
+      const m = savedMatrices(model).get(tab)?.matrix;
+      if (m) addMatrix({ ...m, id: newMatrixId(model), name: freeMatrixName(model, `${m.name} copy`) });
+    },
+    deleteMatrix: (tab) => {
+      const e = savedMatrices(model).get(tab);
+      if (e) run({ type: 'removeProperty', id: model.summary.id, index: e.index });
     },
     newView: (folder) => {
       const o = run({ type: 'createView', folder: folder && inViews(folder) ? folder : undefined });
@@ -444,7 +474,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
       selection: s.selection,
       node: s.selection.length === 1 ? v?.nodes.find((n) => n.id === s.selection[0]) ?? null : null,
       subject: s.subject,
-      group: s.active && s.matrices.has(s.active) ? s.group : null,
+      group: s.active && isMatrixTab(s.active) ? s.group : null,
       tabs: s.tabs,
       tab: null,
       theme,
@@ -463,7 +493,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
     context: () => context(),
     snapshot: () => {
       const s = store.get();
-      return { tabs: s.tabs, matrices: s.matrices, active: s.active, sidebarMode: s.sidebarMode, expanded: s.expanded, paper: s.paper };
+      return { tabs: s.tabs, active: s.active, sidebarMode: s.sidebarMode, expanded: s.expanded, paper: s.paper };
     },
   };
 
@@ -733,16 +763,30 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
               <div className="pane-head">
                 <SidebarTabs.Root value={mode} onValueChange={(m) => setMode(m as typeof mode)}>
                   <SidebarTabs.List className="segmented" aria-label="Sidebar">
-                    {(['views', 'model'] as const).map((m) => (
-                      <SidebarTabs.Tab key={m} value={m} className={(t) => (t.active ? 'on' : '')} data-tip={`${m === 'views' ? 'Views' : 'Model tree'} (${hintOf(m === 'views' ? 'layout.views' : 'layout.model')})`}>
-                        {m === 'views' ? 'Views' : 'Model'}
+                    {SIDEBAR_MODES.map(({ mode: m, label, tip }) => (
+                      <SidebarTabs.Tab key={m} value={m} className={(t) => (t.active ? 'on' : '')} data-tip={`${tip} (${hintOf(`layout.${m}`)})`}>
+                        {label}
                       </SidebarTabs.Tab>
                     ))}
                   </SidebarTabs.List>
                 </SidebarTabs.Root>
-                <span className="pane-meta">{mode === 'views' ? `${summary.stats.views + summary.stats.sketchViews + summary.stats.canvasViews}` : `${summary.stats.elements + summary.stats.relationships}`}</span>
+                <span className="pane-meta">{mode === 'views' ? `${summary.stats.views + summary.stats.sketchViews + summary.stats.canvasViews}` : mode === 'matrices' ? `${matrices.size}` : `${summary.stats.elements + summary.stats.relationships}`}</span>
               </div>
+              {mode === 'matrices' && (
+                <MatrixList
+                  matrices={matrices}
+                  onOpen={openView}
+                  onStartRename={commands.renameMatrix}
+                  onRename={(tab, name) => updateMatrix(tab, { name })}
+                  onDelete={commands.deleteMatrix}
+                  onNew={commands.newMatrix}
+                  onMenu={(tab, x, y) => showMenu(MENUS.matrix, x, y, { tab }, matrices.get(tab)?.matrix.name || undefined)}
+                />
+              )}
+              {/* Mounted under the Matrices list too: a reveal (↵ on a matrix header) turns the
+                  sidebar to it. */}
               <ModelTree
+                hidden={mode === 'matrices'}
                 onOpenView={(id) => {
                   // The clicked view becomes the subject, with nothing selected on its canvas:
                   // F2 then renames the view, not what was selected in it.
@@ -760,9 +804,10 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
           )}
           <main className="ws-main">
             <Tabs
+              matrices={matrices}
               onActivate={(id) => store.set((s) => ({ active: id, selection: s.active === id ? s.selection : [] }))}
               onClose={commands.closeTab}
-              onMenu={(id, x, y) => showMenu(MENUS.tab, x, y, { tab: id, paper: store.get().paper.has(id) })}
+              onMenu={(id, x, y) => showMenu(isMatrixTab(id) ? MENUS.matrixTab : MENUS.tab, x, y, { tab: id, paper: store.get().paper.has(id) })}
             />
             <div className="ws-canvas" ref={canvasArea}>
               {finding && (
@@ -775,8 +820,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
                 />
               )}
               {matrix ? (
-                <MatrixPane key={active} settings={matrix} onFocus={focus}
-                  onChange={(m) => store.set((s) => ({ matrices: new Map(s.matrices).set(active!, m) }))} />
+                <MatrixPane key={active} settings={matrix} onFocus={focus} onChange={(m) => updateMatrix(active!, m)} />
               ) : view?.kind === 'archimate' ? (
                 <Canvas view={view} api={canvas} context={ctx} onMenu={onCanvasMenu} onOpenView={openView} />
               ) : view ? (
@@ -957,13 +1001,15 @@ function PickAView({ model, mm, onOpen }: { model: OpenModel; mm: Metamodel; onO
   );
 }
 
+/** The sidebar's lists, in the order of its tabs. */
+const SIDEBAR_MODES: { mode: SidebarMode; label: string; tip: string }[] = [
+  { mode: 'views', label: 'Views', tip: 'Views' },
+  { mode: 'model', label: 'Model', tip: 'Model tree' },
+  { mode: 'matrices', label: 'Matrices', tip: 'Relationship matrices' },
+];
+
 /** A file's name for the window title: without its model extension (`Archisurance.archimate`
  *  is `Archisurance`). */
 export function fileTitle(name: string): string {
   return name.replace(/\.(archimate|xml)$/i, '') || name;
-}
-
-/** The matrices whose tabs are still open. */
-function keepMatrices(matrices: ReadonlyMap<string, MatrixSettings>, tabs: string[]): ReadonlyMap<string, MatrixSettings> {
-  return [...matrices.keys()].every((id) => tabs.includes(id)) ? matrices : new Map([...matrices].filter(([id]) => tabs.includes(id)));
 }

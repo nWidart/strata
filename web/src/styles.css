@@ -517,7 +517,9 @@ body.resizing * { pointer-events: none; }
 .item-icon.glyph { color: color-mix(in oklab, var(--layer) var(--ink-mix), var(--ink-base)); }
 .item-icon.rel { color: var(--text-secondary); }
 .item-icon.spec-image img { display: block; max-width: 16px; max-height: 16px; object-fit: contain; }
-.tree-row.selected .item-icon.folder, .tree-row.selected .item-icon.view { color: var(--accent-text); }
+.tree-row.selected .item-icon.folder, .tree-row.selected .item-icon.view, .tree-row.selected .item-icon.matrix { color: var(--accent-text); }
+/* The sidebar's Matrices list (MatrixList.tsx): tree rows, and New matrix under them. */
+.matrix-list-foot { flex: none; padding: 8px 10px; border-top: 1px solid var(--border-subtle); }
 
 /* Relationship matrix (PLAN.md §10): a toolbar of pickers over a grid with sticky headers. */
 .matrix { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg-canvas); }
