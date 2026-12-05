@@ -32,7 +32,7 @@ import {
 } from '@xyflow/react';
 import { CanvasEditContext, type BendHandle, type CanvasEdit } from './canvasEdit';
 import { useCreate } from './canvasCreate';
-import { CanvasDock, EmptyCanvas } from './CanvasDock';
+import { CanvasDock, EmptyCanvas, useInsideCanvas } from './CanvasDock';
 import { edgeTypes } from './diagramEdges';
 import { nodeTypes } from './diagramNodes';
 import { InlineEdit } from './InlineEdit';
@@ -744,7 +744,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
         <ViewportPill context={context} />
         <div className="canvas-center">
           <LayoutPill view={view.id} cancel={context.app.cancelLayout}>
-            {create.hint && <div className="canvas-above"><div className="hint-pill" role="status">{create.hint}</div></div>}
+            {create.hint && <CanvasHint hint={create.hint} />}
           </LayoutPill>
           <CanvasDock context={context} mm={mm} />
         </div>
@@ -757,6 +757,14 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
 /** While ELK lays `view` out, a pill in place of `children`: Cancel (or Esc, the
  *  `view.cancelLayout` action) stops it and nothing moves. Subscribes on its own, so the canvas
  *  does not redraw when a layout starts or ends. */
+/** The pending command's hint above the dock, kept inside the canvas. Its own component so it is
+ *  placed whenever it is drawn again, as after a layout's pill. */
+function CanvasHint({ hint }: { hint: string }) {
+  const above = useRef<HTMLDivElement>(null);
+  useInsideCanvas(above, hint);
+  return <div className="canvas-above" ref={above}><div className="hint-pill" role="status">{hint}</div></div>;
+}
+
 function LayoutPill({ view, cancel, children }: { view: string; cancel(): void; children: ReactNode }) {
   const { store } = useWorkspace();
   const layingOut = useStore(store, (s) => s.layingOut === view);
@@ -782,20 +790,36 @@ function RenameOverlay({ node, surface }: { node: ViewNode; surface: MutableRefO
   const [rect, setRect] = useState<{ x: number; y: number; width: number; height: number; areaW: number; areaH: number } | null>(null);
   const [text, setText] = useState(node.name);
   useEffect(() => {
+    const root = surface.current;
+    if (!root) return store.set({ renaming: null });
+    /** Measures the object; false when it is not drawn (yet). */
+    const measure = () => {
+      const el = root.querySelector(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`);
+      const o = root.getBoundingClientRect();
+      if (!el) {
+        // Not drawn any more (scrolled off a smaller canvas): keep the field inside the canvas.
+        setRect((r) => r && { ...r, areaW: o.width, areaH: o.height });
+        return false;
+      }
+      const r = el.getBoundingClientRect();
+      setRect({ x: r.left - o.left, y: r.top - o.top, width: r.width, height: r.height, areaW: o.width, areaH: o.height });
+      return true;
+    };
     // A new object is drawn a frame or two after the command: wait for it.
     let frame = 0, tries = 0;
     const find = () => {
-      const root = surface.current;
-      const el = root?.querySelector(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`);
-      if (root && el) {
-        const r = el.getBoundingClientRect(), o = root.getBoundingClientRect();
-        return setRect({ x: r.left - o.left, y: r.top - o.top, width: r.width, height: r.height, areaW: o.width, areaH: o.height });
-      }
-      if (++tries > 30 || !root) return store.set({ renaming: null });
+      if (measure()) return;
+      if (++tries > 30) return store.set({ renaming: null });
       frame = requestAnimationFrame(find);
     };
     find();
-    return () => cancelAnimationFrame(frame);
+    // The canvas changes size (the window narrows, a pane opens): follow the object.
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(root);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [node.id, surface, store]);
   const matches = useMemo(() => {
     const want = text.trim().toLowerCase();

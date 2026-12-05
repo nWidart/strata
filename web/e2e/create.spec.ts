@@ -133,6 +133,109 @@ test('on a full view, the dock places each new element in sight, above the dock'
   expect(added.every((n) => !n.parent)).toBe(true);
 });
 
+test('the dock keeps its action labels on a laptop window, and a narrow window starts with the inspector closed', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSample(page);
+  await openView(page, 'Layered View');
+  const dock = page.getByRole('toolbar', { name: 'Create' });
+  // Both panes open: the recent types are icons; More, Note, Group and Connect say what they do.
+  await expect(dock.locator('.dock-btn:not(.dock-recent) .dock-label')).toHaveText(['More', 'Note', 'Group', 'Connect']);
+  await expect(dock.locator('.dock-recent .dock-label').first()).toBeHidden();
+  await expect(dock.getByRole('button', { name: 'Connect' }).locator('.dock-label')).toBeVisible();
+  // With a fifth recent type, at every width the dock fits the canvas beside the viewport pill
+  // (wider in dark, with its Paper switch), in both themes.
+  await dock.getByRole('button', { name: 'All element types' }).click();
+  await page.getByRole('menu', { name: 'All element types' }).getByRole('menuitem', { name: 'Work Package' }).click();
+  await page.locator('.canvas-rename').press('Enter');
+  await expect(dock.locator('.dock-recent')).toHaveCount(5);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const [width, inspector] of [[1105, true], [1150, true], [1250, true], [1280, true], [1366, true], [1440, true], [1366, false], [1250, false]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      if ((await page.locator('.inspector-wrap').count() > 0) !== inspector) await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+      const canvas = (await page.locator('.canvas-surface').boundingBox())!;
+      // (The dock is refitted a frame after the resize.)
+      await expect(async () => {
+        const pill = (await page.locator('.viewport-pill').boundingBox())!;
+        const box = (await dock.boundingBox())!;
+        // Clear of the viewport pill: beside it, or on a row just above it, at the canvas bottom.
+        expect(box.x >= pill.x + pill.width || box.y + box.height <= pill.y, `${theme} ${width}`).toBe(true);
+        expect(canvas.y + canvas.height - (box.y + box.height), `bottom ${theme} ${width}`).toBeLessThan(80);
+        expect(box.x + box.width, `${theme} ${width}`).toBeLessThanOrEqual(canvas.x + canvas.width);
+      }).toPass({ timeout: 2000 });
+      // The popover of every type stays inside the canvas too.
+      await dock.getByRole('button', { name: 'All element types' }).click();
+      const menu = (await page.getByRole('menu', { name: 'All element types' }).boundingBox())!;
+      expect(menu.x, `menu ${theme} ${width}`).toBeGreaterThanOrEqual(canvas.x);
+      expect(menu.y, `menu top ${theme} ${width}`).toBeGreaterThanOrEqual(canvas.y);
+      expect(menu.x + menu.width, `menu ${theme} ${width}`).toBeLessThanOrEqual(canvas.x + canvas.width);
+      await dock.getByRole('button', { name: 'All element types' }).click();
+      // So does the hint Connect shows above it (from the selected element, fitted in sight).
+      await page.getByRole('button', { name: 'Fit to window' }).click();
+      const source = (await page.evaluate(() => window.__strata.state!()!.selection))[0];
+      await expect(page.locator(`.react-flow__node[data-id="${source}"]`)).toBeInViewport();
+      await dock.getByRole('button', { name: 'Connect' }).click();
+      const hint = (await page.locator('.hint-pill').boundingBox())!;
+      expect(hint.x, `hint ${theme} ${width}`).toBeGreaterThanOrEqual(canvas.x);
+      expect(hint.x + hint.width, `hint ${theme} ${width}`).toBeLessThanOrEqual(canvas.x + canvas.width);
+      await page.keyboard.press('Escape');
+    }
+  }
+  // A theme switch rearranges the dock in a canvas of the same size: the open popover follows.
+  await page.setViewportSize({ width: 1180, height: 900 });
+  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await dock.getByRole('button', { name: 'All element types' }).click();
+  await page.emulateMedia({ colorScheme: 'light' });
+  const canvas = (await page.locator('.canvas-surface').boundingBox())!;
+  await expect(async () => {
+    const menu = (await page.getByRole('menu', { name: 'All element types' }).boundingBox())!;
+    expect(menu.x + menu.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+  }).toPass({ timeout: 2000 });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.inspector-wrap')).toBeVisible();
+  // Opened in a narrow window, the inspector (which would overlay the canvas) starts closed,
+  // so the dock is clickable; the toolbar opens it.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.reload();
+  await openSample(page);
+  await openView(page, 'Layered View');
+  await expect(page.locator('.inspector-wrap')).toHaveCount(0);
+  await dock.getByRole('button', { name: 'Connect' }).click();
+  await expect(page.locator('.hint-pill')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await expect(page.locator('.inspector-wrap')).toBeVisible();
+  // Narrowing past the inspector's width leaves a rename on the canvas alone when the inspector
+  // is not open.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await expect(page.locator('.inspector-wrap')).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('.react-flow__node', { hasText: 'Customer' }).first().click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.canvas-rename')).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(page.locator('.canvas-rename')).toBeFocused();
+  // On a phone-sized window the field moves into sight with the canvas.
+  await page.setViewportSize({ width: 390, height: 768 });
+  await expect(page.locator('.canvas-rename')).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.locator('.canvas-rename').press('Escape');
+  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await expect(page.locator('.inspector-wrap')).toBeVisible();
+  // Widening restores it as remembered for wide windows (open); narrowing closes it again.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.inspector-wrap')).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(page.locator('.inspector-wrap')).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  await openSample(page);
+  await expect(page.locator('.inspector-wrap')).toBeVisible();
+});
+
 test('E opens the picker at the pointer; fuzzy search finds the type; Enter creates it there', async ({ page }) => {
   await openFixture(page, 'viewer-cases');
   const spot = await emptySpot(page, 'Other view');

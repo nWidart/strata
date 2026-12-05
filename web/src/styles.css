@@ -1111,7 +1111,8 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
 .react-flow__edge.selected .am-edge-label { fill: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) { .canvas-surface .react-flow__edge { transition: none; } }
 
-/* ---- Narrow windows: the inspector overlays under 1100px, the sidebar too under 760px ---- */
+/* ---- Narrow windows: the inspector overlays under 1100px, the sidebar too under 760px (each
+   starts closed there: usePane's `overlays` in Workspace.tsx) ---- */
 @media (max-width: 1100px) {
   .inspector-wrap { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; box-shadow: var(--shadow-pop); border-left: 1px solid var(--border-subtle); }
   .ws-body > .splitter:last-of-type { display: none; }
@@ -1254,7 +1255,15 @@ dialog.confirm::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, t
 .dock-btn svg { color: var(--text-secondary); flex: none; }
 .dock-btn .item-icon svg { color: inherit; }
 .dock-sep { width: 1px; height: 20px; margin: 0 3px; background: var(--border-node); }
-@container (max-width: 1080px) { .dock-label { display: none; } }
+/* How the dock fits (useDockFit in CanvasDock.tsx): the recent types' labels go first; More,
+   Note, Group and Connect keep theirs (their icons alone do not say what they do) until they
+   would not fit. Without room to centre it on the canvas, it centres beside the viewport pill. */
+.canvas-dock[data-labels='actions'] .dock-recent .dock-label, .canvas-dock[data-labels='none'] .dock-label { display: none; }
+.canvas-chrome[data-dock='beside'] { grid-template-columns: auto 1fr; }
+.canvas-chrome[data-dock='beside'] .canvas-center { justify-self: center; }
+.canvas-chrome[data-compact] .viewport-pill .pill-label { display: none; }
+.canvas-chrome[data-dock='stack'] { grid-template-columns: 1fr; align-content: end; }
+.canvas-chrome[data-dock='stack'] .canvas-center { justify-self: center; grid-row: 1; }
 .dock-more { position: relative; display: flex; }
 .dock-popover {
   position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: min(620px, calc(100cqw - 32px));
