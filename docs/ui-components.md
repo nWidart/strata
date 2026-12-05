@@ -7,8 +7,9 @@ headless logic for virtual lists and tables. This document maps each hand-rolled
 component that replaces it, in the order to do it. Every step is its own branch, under the usual
 rules in AGENTS.md.
 
-Done so far: tooltips (`web/src/Tooltip.tsx`), dialogs (`Modal` in `web/src/Dialog.tsx`) and menus
-(`web/src/ContextMenu.tsx`, the dock's menu in `web/src/CanvasDock.tsx`).
+Done so far: tooltips (`web/src/Tooltip.tsx`), dialogs (`Modal` in `web/src/Dialog.tsx`), menus
+(`web/src/ContextMenu.tsx`, the dock's menu in `web/src/CanvasDock.tsx`), and the command palette
+and Go to (`web/src/PaletteSearch.tsx`).
 
 ## What stays as it is
 
@@ -29,7 +30,7 @@ Done so far: tooltips (`web/src/Tooltip.tsx`), dialogs (`Modal` in `web/src/Dial
 | Context menu (`ContextMenu.tsx`) | positioned `div`, own keys | Base UI Menu at the pointer | Done: a Menu anchored where the right-click was, since each target builds its own items (Base UI's Context Menu wants one trigger area). Submenus and typeahead come with it. |
 | Dock "More" menu (`CanvasDock.tsx`) | own menu, `useDismissOutside` | Base UI Menu | Done: the grid of types stays as items in groups; ↑ and ↓ move by row, and the picker's key still leaves for the picker. |
 | Connect, nested-relationship and element pickers (`ConnectPopover`, `NestedPopover`, `ElementPicker`) | positioned `div`s | Base UI Popover; ElementPicker's search as Combobox | Number keys (1–9) and Enter-takes-last-used stay our handlers. |
-| Command palette, Go to (`CommandPalette`, `GoTo`) | `<dialog>` with own list keys | Base UI Dialog with Combobox (or Autocomplete) inside | The search stays in the core and `fuzzy.ts`; Base UI only lists and navigates. |
+| Command palette, Go to (`CommandPalette`, `GoTo`) | `<dialog>` with own list keys | Base UI Dialog with Combobox (or Autocomplete) inside | Done: a `Modal` around an inline Autocomplete (`PaletteSearch.tsx`), which highlights, moves and clicks. The search stays in the core and `fuzzy.ts`. A choice closes the palette before it runs, so focus it moves stays put. |
 | Matrix pickers (`MatrixPane` row/column/direction) | native `popover` | Base UI Popover, Select, Toggle Group | |
 | Selects (Inspector, Appearance, library status/sort/target) | native `<select>` | Base UI Select | Do it as one branch, so all selects look the same. |
 | Number, checkbox, colour fields (Appearance) | native inputs | Base UI Number Field, Checkbox; colour stays native | Base UI has no colour picker. |

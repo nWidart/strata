@@ -110,8 +110,8 @@ test('Esc closes what is open, one thing at a time, then clears the selection', 
   await openSample(page);
   await openView(page, 'Business Process View');
   for (const [open, what] of [
-    [`${mod}+k`, page.locator('dialog.palette')],
-    [`${mod}+p`, page.locator('dialog.palette')],
+    [`${mod}+k`, page.locator('.modal.palette')],
+    [`${mod}+p`, page.locator('.modal.palette')],
     [`${mod}+/`, page.locator('.modal.shortcuts')],
     ['e', page.getByRole('dialog', { name: 'Add element' })],
   ] as const) {

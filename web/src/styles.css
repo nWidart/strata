@@ -934,17 +934,13 @@ button.hit:hover { background: var(--surface-sunken); }
 .start-error p { margin: 0; color: var(--text-primary); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 
 /* Command palette and ⌘P (umlaut's palette) */
-dialog.palette {
-  margin: 12vh auto auto; width: min(600px, calc(100vw - 32px)); padding: 0; overflow: hidden;
-  border: 1px solid var(--border-node); border-radius: 12px; background: var(--surface-elevated); color: var(--text-primary);
-  box-shadow: var(--shadow-dialog); font-size: 13px;
-}
-dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, transparent); backdrop-filter: blur(2px); }
+/* A modal (Dialog.tsx) pinned near the top, so the list grows down. */
+.modal.palette { margin: 12vh auto auto; width: min(600px, calc(100vw - 32px)); overflow: hidden; }
+.modal-backdrop:has(~ .palette) { background: color-mix(in srgb, var(--backdrop) 60%, transparent); backdrop-filter: blur(2px); }
 .palette-search { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); }
 .palette-search svg { flex: none; }
 .palette-input { display: block; flex: 1; min-width: 0; border: 0; padding: 13px 0; font: inherit; font-size: 15px; outline: none; background: none; color: var(--text-primary); }
-.palette-list { list-style: none; margin: 0; padding: 4px; max-height: min(420px, 60vh); overflow: auto; overscroll-behavior: contain; }
-.palette-list ul { list-style: none; margin: 0; padding: 0; }
+.palette-list { padding: 4px; max-height: min(420px, 60vh); overflow: auto; overscroll-behavior: contain; }
 .palette-heading { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
 .palette-item { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
 .palette-item.active { background: var(--accent-soft); }
@@ -1543,7 +1539,7 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
 .start-error .start-error-safe { color: var(--text-secondary); font-size: 12px; }
 
 /* Raised surfaces are lighter than the chrome in dark theme: their dividers use a lighter line. */
-dialog, .modal, .ctx-menu, .dock-popover, .matrix-pop, .picker, .connect-pop, .layout-pop, .use-existing, .canvas-dock, .viewport-pill { --border-subtle: var(--border-elevated); }
+.modal, .ctx-menu, .dock-popover, .matrix-pop, .picker, .connect-pop, .layout-pop, .use-existing, .canvas-dock, .viewport-pill { --border-subtle: var(--border-elevated); }
 .start-error.warn { border-color: var(--warning-border); background: var(--warning-soft); color: var(--warning-text); }
 .start-error.warn .start-error-at { background: var(--warning-soft); border-color: var(--warning-border); color: var(--warning-text); }
 .pick-more { margin: 6px 0 0; font-size: 12px; color: var(--text-tertiary); }
