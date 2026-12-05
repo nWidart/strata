@@ -118,8 +118,8 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   const ws: WorkspaceValue = useMemo(() => ({ model, mm, store, run, undo, toast: base.toast }), [model, mm, store, run, undo, base]);
   const [deleting, setDeleting] = useState<{ ids: string[]; impact: DeleteImpact } | null>(null);
   const { theme } = useTheme();
-  const sidebar = usePane({ key: 'strata.sidebar', width: 280, min: 220, max: 480 });
-  const inspector = usePane({ key: 'strata.inspector', width: 320, min: 260, max: 520 });
+  const sidebar = usePane({ key: 'strata.sidebar', width: 280, min: 220, max: 480, overlays: '(max-width: 760px)', selector: '.sidebar' });
+  const inspector = usePane({ key: 'strata.inspector', width: 320, min: 260, max: 520, overlays: '(max-width: 1100px)', selector: '.inspector-wrap' });
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [specsOpen, setSpecsOpen] = useState(false);
   const [importing, setImporting] = useState(false);
