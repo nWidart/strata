@@ -11,10 +11,25 @@ test('a tooltip shows soon on hover, at once on the next button, and on focus', 
   const dock = page.locator('.canvas-dock');
   await expect(page.locator('[title]')).toHaveCount(0);
 
-  const started = Date.now();
+  // Timed in the page, from the pointer entering to the tooltip being added: Playwright's own
+  // waits poll at growing intervals, which would add hundreds of milliseconds.
+  const shownAfter = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let entered = 0;
+        document.addEventListener('pointerover', () => (entered ||= performance.now()), { capture: true, once: true });
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('.tooltip')) return;
+          observer.disconnect();
+          resolve(performance.now() - entered);
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      }),
+  );
   await dock.getByRole('button', { name: 'Add note' }).hover();
   await expect(tooltip).toHaveText(/^Add note \(.+\)$/);
-  expect(Date.now() - started).toBeLessThan(900);
+  expect(await shownAfter).toBeGreaterThanOrEqual(400);
+  expect(await shownAfter).toBeLessThan(700);
 
   // Moving to the neighbour switches without waiting again.
   await dock.getByRole('button', { name: 'Add group' }).hover();

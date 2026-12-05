@@ -15,13 +15,17 @@ const route = (page: Page, id: string) =>
     return s.model!()!.view(s.state!()!.active!)!.connections.find((c) => c.id === i)!.points;
   }, id);
 
-/** A view point on screen. */
-const toScreen = (page: Page, p: P) =>
-  page.evaluate(({ x, y }) => {
-    const path = document.querySelector('.canvas-surface path.am-edge') as SVGPathElement;
-    const r = new DOMPoint(x, y).matrixTransform(path.getScreenCTM()!);
-    return { x: r.x, y: r.y };
-  }, p);
+/** A view point on screen. Waits for an edge to be drawn: edges re-render briefly after a drag. */
+const toScreen = async (page: Page, p: P): Promise<P> =>
+  (
+    await page.waitForFunction(({ x, y }) => {
+      const path = document.querySelector<SVGPathElement>('.canvas-surface path.am-edge');
+      const ctm = path?.getScreenCTM();
+      if (!ctm) return null;
+      const r = new DOMPoint(x, y).matrixTransform(ctm);
+      return { x: r.x, y: r.y };
+    }, p)
+  ).jsonValue();
 
 const handle = (page: Page, id: string, which: string) =>
   page.locator(`.react-flow__edge[data-id="${id}"] .bend-handle[data-bend="${which}"]`);
