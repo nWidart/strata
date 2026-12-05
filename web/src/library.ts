@@ -51,6 +51,8 @@ export const EXTENSION = '.archimate';
 
 /** The last name in a path, a library path (`/`) or a file's (`/` or `\\`). */
 export const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+/** The folder holding a file's path (`/` or `\\`). */
+export const folderOf = (path: string) => path.slice(0, Math.max(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))));
 export const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 export const joinPath = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 export const isInside = (path: string, folder: string) => !folder || path.startsWith(`${folder}/`);
@@ -65,6 +67,9 @@ export const isTemplateFile = (name: string) => name.toLowerCase().endsWith(TEMP
 /** A model's name made a file name (without `.archimate`): without the characters file systems
  *  refuse or the library does not take. */
 export const fileStem = (modelName: string) => modelName.replace(/[\\/:*?"<>|\0]/g, '').replace(/^\.+/, '').trim() || 'Model';
+
+/** A file's size for people: "512 B", "1.2 KB", "3.4 MB". */
+export const formatBytes = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 /** A file or entry name without `.archimate`. */
 export function displayName(path: string): string {

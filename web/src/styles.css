@@ -432,6 +432,8 @@ body.resizing * { pointer-events: none; }
   position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 2000; max-width: min(560px, calc(100vw - 32px));
   font-size: 13px; color: var(--toast-text); background: var(--toast-bg); border: 1px solid var(--toast-border); padding: 7px 13px; border-radius: 8px; box-shadow: var(--shadow-pop);
 }
+.toast-action { margin-left: 14px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; }
+.toast-action:hover { text-decoration: underline; }
 /* Above the canvas's creation dock. */
 .workspace ~ .toast.app-toast { bottom: 92px; }
 
@@ -1095,11 +1097,11 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
 
 /* Connections: drawn above every object, as in Archi. */
 /* Objects and connections the view's viewpoint does not allow: ghosted, as Archi draws them. */
-.canvas-surface .react-flow__node.ghost > * { opacity: 0.35; }
-.canvas-surface .react-flow__edge.ghost { opacity: 0.35; }
-.canvas-surface .react-flow__edge-path.am-edge { stroke: var(--edge); fill: none; stroke-linejoin: round; stroke-linecap: butt; }
-.canvas-surface .react-flow__edge-path.am-edge.dotted { stroke-linecap: round; }
-.canvas-surface .react-flow__edge-path.am-edge.explicit-line { stroke: color-mix(in oklab, var(--line) var(--explicit-stroke-mix), var(--edge)); }
+:is(.canvas-surface, .image-export) .react-flow__node.ghost > * { opacity: 0.35; }
+:is(.canvas-surface, .image-export) .react-flow__edge.ghost { opacity: 0.35; }
+:is(.canvas-surface, .image-export) .react-flow__edge-path.am-edge { stroke: var(--edge); fill: none; stroke-linejoin: round; stroke-linecap: butt; }
+:is(.canvas-surface, .image-export) .react-flow__edge-path.am-edge.dotted { stroke-linecap: round; }
+:is(.canvas-surface, .image-export) .react-flow__edge-path.am-edge.explicit-line { stroke: color-mix(in oklab, var(--line) var(--explicit-stroke-mix), var(--edge)); }
 .canvas-surface .react-flow__edge.selected .react-flow__edge-path.am-edge,
 .canvas-surface .react-flow__edge:focus-visible .react-flow__edge-path.am-edge { stroke: var(--accent); }
 .canvas-surface .react-flow__edge:focus-visible { outline: none; }
@@ -1596,3 +1598,65 @@ dialog.new-model::backdrop { background: color-mix(in srgb, var(--backdrop) 70%,
 .starter-blank { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; color: var(--text-tertiary); }
 .starter-name { font-weight: 600; font-size: 13px; }
 .starter-desc { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+
+/* Export (ExportDialog.tsx, PLAN.md §11 E0): scope on top; formats, settings and a live preview
+   side by side; where it goes, progress and errors in the footer. */
+dialog.export-dialog {
+  width: min(1040px, calc(100vw - 32px)); max-height: min(680px, calc(100vh - 32px)); padding: 0; overflow: hidden;
+  border: 1px solid var(--border-node); border-radius: 12px; background: var(--surface-elevated); color: var(--text-primary);
+  box-shadow: var(--shadow-dialog); font-size: 13px;
+}
+dialog.export-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+dialog.export-dialog::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, transparent); }
+.export-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--border-subtle); }
+.export-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.export-scope { margin-left: auto; }
+.export-scope button { height: 26px; padding: 0 10px; border: 0; border-radius: 5px; background: none; color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; }
+.export-scope button:disabled { opacity: 0.45; cursor: default; }
+.export-body { display: grid; grid-template-columns: 168px 280px minmax(0, 1fr); min-height: 0; }
+.export-formats { padding: 8px; border-right: 1px solid var(--border-subtle); overflow: auto; }
+.export-group { padding: 8px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
+.export-format {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 7px 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--text-primary); font: inherit; text-align: left;
+}
+.export-format small { font-family: var(--mono); font-size: 11px; color: var(--text-tertiary); }
+.export-format:hover:not(:disabled) { background: var(--surface-hover); }
+.export-format[aria-selected='true'] { background: var(--accent-soft); color: var(--accent-text); }
+.export-format[aria-selected='true'] small { color: var(--accent-text); }
+.export-format:focus-visible, .export-scope button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.export-settings { display: flex; flex-direction: column; gap: 16px; padding: 14px 16px; border-right: 1px solid var(--border-subtle); overflow: auto; }
+.export-row { display: grid; gap: 6px; }
+.export-row > span:first-child { font-weight: 500; }
+.export-row small, .export-check small { color: var(--text-tertiary); font-size: 12px; line-height: 1.4; }
+.export-row select {
+  height: 30px; padding: 0 8px; border: 1px solid var(--border-node); border-radius: 6px; background: var(--bg-chrome); color: var(--text-primary); font: inherit;
+}
+.export-range { display: flex; align-items: center; gap: 10px; }
+.export-range input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.export-range output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.export-check { display: flex; gap: 8px; align-items: flex-start; }
+.export-check input { margin: 2px 0 0; accent-color: var(--accent); }
+.export-check span { display: grid; gap: 2px; }
+.export-row select:focus-visible, .export-range input:focus-visible, .export-check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.export-preview { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--surface-sunken); }
+.export-preview-info { display: flex; justify-content: space-between; gap: 10px; min-height: 37px; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 12px; }
+.export-preview-info b { color: var(--text-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
+.export-stage { display: grid; place-items: center; min-height: 360px; padding: 16px; overflow: auto; }
+.export-paper { display: block; max-width: 100%; max-height: 100%; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2); }
+.export-paper.clear { background: repeating-conic-gradient(#e5e7eb 0 25%, #ffffff 0 50%) 0 0 / 14px 14px; }
+.export-files { align-self: start; width: 100%; margin: 0; padding: 10px 12px; list-style: none; font: 12px/1.7 var(--mono); background: var(--surface-elevated); border: 1px solid var(--border-subtle); border-radius: 8px; }
+.export-empty { max-width: 40ch; margin: 0; color: var(--text-secondary); text-align: center; }
+.export-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); }
+.export-dest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; color: var(--text-secondary); }
+.export-dest code { padding: 2px 6px; border-radius: 4px; background: var(--surface-sunken); color: var(--text-primary); font: 12px var(--mono); overflow-wrap: anywhere; }
+.export-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.export-again { padding: 1px 5px; border: 1px solid var(--border-subtle); border-radius: 4px; color: var(--text-tertiary); font: 11px var(--mono); }
+.export-progress { flex: 1; display: grid; gap: 4px; min-width: 160px; color: var(--text-secondary); }
+.export-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.export-error { flex: 1; min-width: 200px; padding: 8px 10px; border: 1px solid var(--danger-border); border-radius: 8px; background: var(--danger-soft); color: var(--danger-text); }
+@media (max-width: 900px) {
+  .export-body { grid-template-columns: 140px minmax(0, 1fr); overflow: auto; }
+  .export-preview { grid-column: 1 / -1; border-top: 1px solid var(--border-subtle); }
+  .export-settings { border-right: 0; }
+}

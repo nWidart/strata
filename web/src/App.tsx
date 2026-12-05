@@ -282,6 +282,7 @@ export function App({ host }: { host: Host }) {
     save: () => void save(false),
     saveAs: () => void save(true),
     toast: showToast,
+    host,
   }), [replace, host, closeModel, save, showToast]);
 
   /** The context in the library and the notation sheet: no model. */
@@ -294,6 +295,7 @@ export function App({ host }: { host: Host }) {
       undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteBendpoints: none, deleteFromModel: none,
       addElement: none, addNote: none, addGroup: none, connect: none,
       copyObjects: () => null, paste: none, duplicate: none, newView: none, newMatrix: none, align: none, layoutView: none, cancelLayout: none,
+      openExport: none, exportAgain: none, copyImage: none,
     };
     return {
       hasModel: false, view: null, selection: [], node: null, subject: null, group: null, tabs: [], tab: null, theme, paper: false,
@@ -394,7 +396,12 @@ export function App({ host }: { host: Host }) {
           }}
         />
       )}
-      {toast && <div className="toast app-toast" role="status">{toast}</div>}
+      {toast && (
+        <div className="toast app-toast" role="status">
+          {toast.message}
+          {toast.action && <button className="toast-action" onClick={toast.action.run}>{toast.action.label}</button>}
+        </div>
+      )}
     </>
   );
 }
