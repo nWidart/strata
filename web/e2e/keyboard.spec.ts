@@ -340,3 +340,21 @@ test('the view tabs move with the arrow keys and open with Enter', async ({ page
   await page.keyboard.press('Enter');
   await expect(page.locator('.tab.active')).toContainText('Business Process View');
 });
+
+test('a segmented control is one tab stop: arrow keys move between its choices', async ({ page }) => {
+  await openSample(page);
+  const theme = page.getByRole('group', { name: 'Theme' });
+  await theme.getByRole('button', { name: 'Light' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.keyboard.press('ArrowRight');
+  await expect(theme.getByRole('button', { name: 'Dark' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(theme.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+  // Pressing the chosen one again keeps it.
+  await page.keyboard.press('Space');
+  await expect(theme.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+  // Tab leaves the group.
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.theme-toggle :focus')).toHaveCount(0);
+});

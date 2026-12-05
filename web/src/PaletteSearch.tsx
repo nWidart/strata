@@ -70,10 +70,12 @@ export function PaletteItem({ value, index, onClick, children }: {
   );
 }
 
-/** Closes the palette now, before what was chosen runs: the focus goes back first, so a field
- *  the choice focuses keeps it, and a shortcut pressed at once is not taken for the palette's. */
-export function closeFirst(onClose: () => void) {
+/** Closes the palette now, then runs what was chosen: the focus goes back first (Base UI gives
+ *  it back in a microtask queued as the palette unmounts), so a field the choice focuses keeps
+ *  it, and a shortcut pressed at once is not taken for the palette's. */
+export function closeFirst(onClose: () => void, then: () => void) {
   flushSync(onClose);
+  queueMicrotask(then);
 }
 
 /** `text` with the matched characters marked; `offset` is where `text` starts in the matched string. */

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { changed, expect, fileText, fixture, mod, node, openFixture, openView, test } from './helpers';
+import { changed, choose, expect, fileText, fixture, mod, node, openFixture, openView, test } from './helpers';
 
 // Moving objects into and out of containers, as Archi's drop on an element's box or a group:
 // the container under the pointer is outlined while dragging; dropped inside an element, a
@@ -88,7 +88,7 @@ test('several elements dropped inside get one relationship each, or none', async
   await page.mouse.up();
   const pop = page.getByRole('dialog', { name: 'New nested relationships' });
   await expect(pop).toBeVisible();
-  await pop.getByLabel('Relationship to “Customer satisfaction”').selectOption({ label: '(none)' });
+  await choose(pop.getByLabel('Relationship to “Customer satisfaction”'), '(none)');
   await pop.getByRole('button', { name: /Create/ }).click();
   expect(await parentOf(page, 'd-goal')).toBe('d-grouping');
   expect(await parentOf(page, 'd-driver')).toBe('d-grouping');

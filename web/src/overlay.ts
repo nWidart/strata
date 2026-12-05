@@ -2,8 +2,8 @@
 // focus goes when one closes.
 import { useRef } from 'react';
 
-/** Whether a modal or a menu is open: the global shortcuts stay quiet meanwhile. */
-export const overlayOpen = () => !!document.querySelector('.modal, [role="menu"]');
+/** Whether a modal, a menu or a select's list is open: the global shortcuts stay quiet meanwhile. */
+export const overlayOpen = () => !!document.querySelector('.modal, [role="menu"], .select-popup[data-open]');
 
 /** A menu gives focus back where it was when it closes, but not when an item was chosen: the
  *  item may have focused something else (a rename field). `closed` takes Base UI's reason. */

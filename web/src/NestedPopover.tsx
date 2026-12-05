@@ -5,6 +5,7 @@
 // (1–9, Enter the first) or None (Esc). Several: a type (or none) for each, then Create. A click
 // elsewhere is None: the objects move either way, as in Archi.
 import { useState } from 'react';
+import { Select } from './controls';
 import { ArrowRightIcon } from './icons';
 import { WIDTH, type ConnectRequest } from './ConnectPopover';
 import type { NestedRelationship, NestedType, RelationshipTypeName } from './model';
@@ -96,17 +97,13 @@ export function NestedPopover({ request, within, onDone }: {
             {children.map((c, i) => (
               <li key={c.id} className="nested-row">
                 <span className="nested-child" data-tip={c.name}>{c.name}</span>
-                <select
-                  aria-label={`Relationship to “${c.name}”`}
+                <Select<string>
+                  className="insp-select"
+                  label={`Relationship to “${c.name}”`}
                   value={chosen[i] ?? ''}
-                  onChange={(e) => {
-                    const v = (e.target.value || null) as RelationshipTypeName | null;
-                    setChosen((all) => all.map((x, k) => (k === i ? v : x)));
-                  }}
-                >
-                  <option value="">(none)</option>
-                  {c.types.map((t) => <option key={t.name} value={t.name}>{label(t.name)}{t.childFirst ? ' (from the child)' : ''}</option>)}
-                </select>
+                  choices={[{ value: '', label: '(none)' }, ...c.types.map((t) => ({ value: t.name, label: `${label(t.name)}${t.childFirst ? ' (from the child)' : ''}` }))]}
+                  onChange={(v) => setChosen((all) => all.map((x, k) => (k === i ? (v || null) as RelationshipTypeName | null : x)))}
+                />
               </li>
             ))}
           </ul>

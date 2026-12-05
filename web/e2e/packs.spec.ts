@@ -36,7 +36,7 @@ test('import copies chosen specializations from a pack, once, in one step', asyn
   await expect(dialog.getByRole('region', { name: 'Serverless' }).locator('.import-row')).toHaveText([/Function App/, /Logic App/]);
   await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Import' })).toBeDisabled();
-  await dialog.getByRole('region', { name: 'Serverless' }).locator('.import-category input').check();
+  await dialog.getByRole('region', { name: 'Serverless' }).locator('.import-category').getByRole('checkbox').check();
   await dialog.locator('.import-row', { hasText: 'Key Vault' }).getByRole('checkbox').check();
   await dialog.getByRole('button', { name: 'Import 3' }).click();
   await expect(page.locator('.app-toast')).toContainText('Added 3, skipped 0 already present');
@@ -53,7 +53,7 @@ test('import copies chosen specializations from a pack, once, in one step', asyn
   await dialog.getByRole('button', { name: /^Azure/ }).click();
   dialog = page.getByRole('dialog', { name: 'Import from Azure' });
   await expect(dialog.locator('.import-row', { hasText: 'Function App' }).locator('.picker-badge')).toHaveText('in model');
-  await dialog.getByRole('region', { name: 'Serverless' }).locator('.import-category input').check();
+  await dialog.getByRole('region', { name: 'Serverless' }).locator('.import-category').getByRole('checkbox').check();
   await dialog.getByRole('button', { name: 'Import 2' }).click();
   await expect(toastWith(page, 'Added 0, skipped 2 already present')).toBeVisible();
   expect((await profiles(page)).length).toBe(3);

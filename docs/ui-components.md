@@ -11,8 +11,8 @@ Done so far: tooltips (`web/src/Tooltip.tsx`), dialogs (`Modal` in `web/src/Dial
 (`web/src/ContextMenu.tsx`, the dock's menu in `web/src/CanvasDock.tsx`), the command palette and
 Go to (`web/src/PaletteSearch.tsx`), view tabs (`web/src/Tabs.tsx`), toasts (`web/src/toast.tsx`),
 toolbars, the canvas popovers (`web/src/SurfacePopover.tsx`, the layout options in
-`web/src/ViewportPill.tsx`), and the sidebar tree's windowing (`web/src/ModelTree.tsx`, TanStack
-Virtual).
+`web/src/ViewportPill.tsx`), the sidebar tree's windowing (`web/src/ModelTree.tsx`, TanStack
+Virtual), and the form controls and matrix pickers (`web/src/controls.tsx`).
 
 ## What stays as it is
 
@@ -35,13 +35,13 @@ Virtual).
 | Connect, nested-relationship and element pickers (`ConnectPopover`, `NestedPopover`, `ElementPicker`) | positioned `div`s | Base UI Popover; ElementPicker's search as Combobox | Done: one `SurfacePopover`, anchored to a box or point on the canvas or matrix (a virtual anchor) and kept inside it; beside the target it flips left, then below. Number keys (1–9), R and Enter-takes-last-used stay our handlers; Base UI closes on Esc or a press outside, and other keys stay in the popover. Focus moves in as it opens (Base UI waits a frame, and an Esc pressed meanwhile reached the canvas) and is not given back on close. The picker's list is an inline Combobox: the first ↓ highlights the first item, and Enter with nothing highlighted takes it. |
 | Layout options (`ViewportPill`) | positioned `div`, `useDismissOutside` | Base UI Popover | Done: anchored to the layout buttons; focus returns to the chevron, except after Run. |
 | Command palette, Go to (`CommandPalette`, `GoTo`) | `<dialog>` with own list keys | Base UI Dialog with Combobox (or Autocomplete) inside | Done: a `Modal` around an inline Autocomplete (`PaletteSearch.tsx`), which highlights, moves and clicks. The search stays in the core and `fuzzy.ts`. A choice closes the palette before it runs, so focus it moves stays put. |
-| Matrix pickers (`MatrixPane` row/column/direction) | native `popover` | Base UI Popover, Select, Toggle Group | |
-| Selects (Inspector, Appearance, library status/sort/target) | native `<select>` | Base UI Select | Do it as one branch, so all selects look the same. |
-| Number, checkbox, colour fields (Appearance) | native inputs | Base UI Number Field, Checkbox; colour stays native | Base UI has no colour picker. |
-| Segmented controls (theme toggle, sidebar mode, library grid/list, find options) | buttons with `aria-pressed` | Base UI Toggle Group (or Radio Group) | |
+| Matrix pickers (`MatrixPane` row/column/direction) | native `popover` | Base UI Popover, Select, Toggle Group | Done: the axis and relationship pickers are Popovers, the folder a Select, the types Checkboxes, the direction a Toggle Group. |
+| Selects (Inspector, Appearance, library status/sort/target, export, specializations, nested relationships) | native `<select>` | Base UI Select | Done: one `Select` in `controls.tsx`; a place sets only its size. Typeahead and arrow keys come with it, and the global shortcuts stay quiet while its list is open. |
+| Number, checkbox, colour fields (Appearance) | native inputs | Base UI Number Field, Checkbox; colour stays native | Done: `NumberInput` commits on Enter or leaving the field, not on each arrow key (one undo step), and Esc puts the value back; `Check` holds its label. Base UI has no colour picker. |
+| Segmented controls (theme toggle, sidebar mode, library grid/list, find options) | buttons with `aria-pressed` | Base UI Toggle Group (or Radio Group) | Done: a single choice of a value (alignment, figure, export and find scope, the layout options) is a Radio Group (`Segmented`); a set of tools (theme, library layout, matrix direction) a Toggle Group (`ToggleChoice`), inside the workspace Toolbar for the theme; bold, italic and the find options are Toggles. Each is one tab stop with arrow keys. The sidebar's Views/Model switch stays tabs, on Base UI Tabs. |
 | View tabs (`Tabs.tsx`) | buttons with `role="tab"` | Base UI Tabs | Done: ← and → move between tabs, Enter or Space opens one. Middle-click close, the × buttons, ⌃Tab and the context menu stay ours. |
 | Toasts (`toast.ts`) | one message, timer | Base UI Toast | Done: `toast(message, action?)` from anywhere; up to three stack, newest at the bottom, in a live region (F6 focuses it). The same message again restarts its timer. |
-| Toolbars (workspace toolbar, dock, viewport pill) | `div role="toolbar"` | Base UI Toolbar | Done: ← and → move between buttons, wrapping at the ends; each toolbar is one tab stop. Disabled buttons are skipped. The theme toggle in the workspace toolbar stays its own tab stop until the segmented controls move. |
+| Toolbars (workspace toolbar, dock, viewport pill) | `div role="toolbar"` | Base UI Toolbar | Done: ← and → move between buttons, wrapping at the ends; each toolbar is one tab stop. Disabled buttons are skipped. |
 | Sidebar tree (`ModelTree.tsx`) | own 26 px row windowing | TanStack Virtual | Done: 10 fewer lines; keyboard, drag, rename and the menu stay ours. On 47,768 rows (`e2e/perf.spec.ts`), End and Home draw the row in the frame after the key (5–15 ms; main drew an empty frame first and the row 21–33 ms after); opening the largest folder 117–144 ms (main 122–125 ms); scrolling holds 60 fps on both. |
 | Matrix grid (`MatrixPane.tsx`) | own 2-D windowing | TanStack Virtual (rows and columns) | Tried and kept ours: two virtualizers each render once per scrolled frame, so scrolling 24,000 × 24,000 with the CPU slowed sixfold dropped up to 17 of 120 frames (ours: none), for about 15 fewer lines. Opening was the same (60 ms). |
 | Library list (`LibraryPage.tsx`) | `<table>`, `sortEntries` | TanStack Table, with TanStack Virtual for large libraries | Only when columns grow (resizing, more sorts); today's sort is small. |
@@ -51,7 +51,7 @@ Virtual).
 1. Dialogs: the base for the palette and Go to, and the most focus code to remove. Done.
 2. Menus: context menu, then the dock's menu. Done.
 3. Popovers and pickers, then the palette and Go to (Combobox). Done.
-4. Selects, fields and segmented controls, in one branch for a uniform look.
+4. Selects, fields and segmented controls, in one branch for a uniform look. Done.
 5. Tabs, toasts and toolbars. Done.
 6. TanStack Virtual in the tree, then the matrix. Measure with `e2e/perf.spec.ts` before and after.
    Done for the tree; the matrix keeps its own windowing (see the mapping).

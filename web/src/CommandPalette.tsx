@@ -47,8 +47,7 @@ export function CommandPalette({ context, mm, onClose }: { context: ActionContex
   }, [all, query, searching]);
 
   const run = (entry: Entry) => {
-    closeFirst(onClose);
-    entry.action.run(context);
+    closeFirst(onClose, () => entry.action.run(context));
   };
 
   const option = (e: Entry, i: number) => (

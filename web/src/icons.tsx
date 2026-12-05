@@ -24,6 +24,7 @@ export const BackIcon = () => <Svg size={14}><path d="m10 3-5 5 5 5" /></Svg>;
 export const UndoIcon = () => <Svg><path d="M5.5 3 2.5 6l3 3" /><path d="M2.5 6h7a4 4 0 0 1 0 8H7" /></Svg>;
 export const RedoIcon = () => <Svg><path d="m10.5 3 3 3-3 3" /><path d="M13.5 6h-7a4 4 0 0 0 0 8H9" /></Svg>;
 export const CloseIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="m4 4 8 8M12 4l-8 8" /></Svg>;
+export const MinusIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="M4 8h8" /></Svg>;
 export const CheckIcon = ({ size = 16 }: { size?: number }) => <Svg size={size}><path d="m3 8.5 3.5 3.5L13 4.5" /></Svg>;
 export const SunIcon = () => <Svg size={14}><circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" /></Svg>;
 export const MoonIcon = () => <Svg size={14}><path d="M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z" /></Svg>;

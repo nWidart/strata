@@ -178,10 +178,10 @@ test('a matrix of all elements opens and scrolls fast on a large model', async (
   await openPerfModel(page);
   await runFromPalette(page, 'New relationship matrix');
   await page.getByRole('button', { name: /^Rows/ }).click();
-  await page.locator('.matrix-pop:popover-open').getByRole('button', { name: 'All types' }).click();
+  await page.locator('.matrix-pop').getByRole('button', { name: 'All types' }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Columns/ }).click();
-  const all = page.locator('.matrix-pop:popover-open').getByRole('button', { name: 'All types' });
+  const all = page.locator('.matrix-pop').getByRole('button', { name: 'All types' });
   await expect(all).toBeEnabled();
 
   // From the click to the frame that shows the whole matrix.

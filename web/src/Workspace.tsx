@@ -3,6 +3,7 @@
 // actions.ts run the commands implemented here. Every edit goes through `run`, which hands the
 // command to the core and applies its outcome here: the core says what changed (its delta), the
 // caches drop what it names, and the selection, tabs and focus follow.
+import { Tabs as SidebarTabs } from '@base-ui/react/tabs';
 import { Toolbar } from '@base-ui/react/toolbar';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react';
 import { MENUS, action, buildMenu, hintOf, isEnabled, isTyping, type ActionContext, type AppCommands, type MenuSpec, type Subject } from './actions';
@@ -724,19 +725,21 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
           <Toolbar.Separator className="toolbar-sep" />
           <ToolButton className={`icon-btn${sidebar.pane.open ? ' on' : ''}`} aria-pressed={sidebar.pane.open} aria-label="Sidebar" data-tip={`Sidebar (${hintOf('layout.sidebar')})`} onClick={sidebar.toggle}><SidebarIcon /></ToolButton>
           <ToolButton className={`icon-btn${inspector.pane.open ? ' on' : ''}`} aria-pressed={inspector.pane.open} aria-label="Inspector" data-tip={`Inspector (${hintOf('layout.inspector')})`} onClick={inspector.toggle}><InspectorIcon /></ToolButton>
-          <ThemeToggle />
+          <ThemeToggle inToolbar />
         </Toolbar.Root>
         <div className="ws-body">
           {sidebar.pane.open && (
             <aside className="sidebar" style={sidebarStyle} aria-label="Model">
               <div className="pane-head">
-                <div className="segmented" role="tablist" aria-label="Sidebar">
-                  {(['views', 'model'] as const).map((m) => (
-                    <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)} data-tip={`${m === 'views' ? 'Views' : 'Model tree'} (${hintOf(m === 'views' ? 'layout.views' : 'layout.model')})`}>
-                      {m === 'views' ? 'Views' : 'Model'}
-                    </button>
-                  ))}
-                </div>
+                <SidebarTabs.Root value={mode} onValueChange={(m) => setMode(m as typeof mode)}>
+                  <SidebarTabs.List className="segmented" aria-label="Sidebar">
+                    {(['views', 'model'] as const).map((m) => (
+                      <SidebarTabs.Tab key={m} value={m} className={(t) => (t.active ? 'on' : '')} data-tip={`${m === 'views' ? 'Views' : 'Model tree'} (${hintOf(m === 'views' ? 'layout.views' : 'layout.model')})`}>
+                        {m === 'views' ? 'Views' : 'Model'}
+                      </SidebarTabs.Tab>
+                    ))}
+                  </SidebarTabs.List>
+                </SidebarTabs.Root>
                 <span className="pane-meta">{mode === 'views' ? `${summary.stats.views + summary.stats.sketchViews + summary.stats.canvasViews}` : `${summary.stats.elements + summary.stats.relationships}`}</span>
               </div>
               <ModelTree

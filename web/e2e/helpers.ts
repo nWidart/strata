@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 
 /** Fails the test on any uncaught page error or console error. */
 export const test = base.extend<{ pageErrors: string[] }>({
@@ -155,4 +155,21 @@ export async function expectInspectorTitle(page: Page, text: string) {
   await expect
     .poll(() => head.evaluate((h) => (h.querySelector<HTMLInputElement>('.insp-name')?.value ?? h.querySelector('h2')?.textContent ?? null)))
     .toBe(text);
+}
+
+/** Chooses an option in a select (Base UI's: a button opening a list, not a native `<select>`). */
+export async function choose(select: Locator, option: string | RegExp) {
+  await select.click();
+  await select.page().locator('.select-popup[data-open]').getByRole('option', { name: option, exact: true }).click();
+}
+
+/** The options a select offers, in order: opens its list, reads it and closes it again. */
+export async function optionsOf(select: Locator) {
+  await select.click();
+  const popup = select.page().locator('.select-popup[data-open]');
+  await expect(popup.getByRole('option').first()).toBeVisible();
+  const texts = await popup.getByRole('option').allTextContents();
+  await select.page().keyboard.press('Escape');
+  await expect(popup).toHaveCount(0);
+  return texts;
 }

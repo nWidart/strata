@@ -35,12 +35,10 @@ export function GoTo({ onPick, onCreate, onClose }: { onPick(hit: SearchHit, inV
   const hits = useMemo(() => (searching ? model.search(query, LIMIT) : views), [model, query, searching, views]);
 
   const pick = (hit: SearchHit, inView: boolean) => {
-    closeFirst(onClose);
-    onPick(hit, inView);
+    closeFirst(onClose, () => onPick(hit, inView));
   };
   const create = () => {
-    closeFirst(onClose);
-    onCreate(query.trim());
+    closeFirst(onClose, () => onCreate(query.trim()));
   };
   const typeLabel = (h: SearchHit) =>
     h.kind === 'view' ? 'View' : mm.elements.find((e) => e.name === h.type)?.label ?? mm.relationships.find((r) => r.name === h.type)?.label ?? h.type;

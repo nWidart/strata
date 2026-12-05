@@ -1,4 +1,4 @@
-import { expect, expectInspectorTitle, fixture, mod, open, openFixture, openSample, openView, runFromPalette, test } from './helpers';
+import { choose, expect, expectInspectorTitle, fixture, mod, open, openFixture, openSample, openView, runFromPalette, test } from './helpers';
 
 // Writes the viewer's screenshots to docs/ for review: STRATA_SCREENSHOTS=1 npm run test:e2e
 test.skip(!process.env.STRATA_SCREENSHOTS, 'set STRATA_SCREENSHOTS=1 to write docs/viewer-*.png');
@@ -158,7 +158,7 @@ for (const theme of ['light', 'dark'] as const) {
     const style = insp.getByRole('region', { name: 'Appearance' });
     // Business: gradients from the top, and the actor's alternate figure with one.
     await pick(['4071', '4072']);
-    await style.getByLabel('Gradient').selectOption('Top');
+    await choose(style.getByLabel('Gradient'), 'Top');
     await pick(['4071']);
     await page.getByRole('radiogroup', { name: 'Figure' }).getByRole('radio', { name: 'Alternate figure' }).click();
     // Application services: half transparent, a heavy line of their own colour.
@@ -167,10 +167,10 @@ for (const theme of ['light', 'dark'] as const) {
     await style.getByLabel('Opacity', { exact: true }).press('Enter');
     await style.getByRole('checkbox', { name: 'From fill' }).uncheck();
     await style.getByLabel('Line colour', { exact: true }).fill('#004080');
-    await style.getByLabel('Line width').selectOption('Heavy');
+    await choose(style.getByLabel('Line width'), 'Heavy');
     // Technology: a gradient from the left on a service's alternate figure.
     await pick(['4123']);
-    await style.getByLabel('Gradient').selectOption('Left');
+    await choose(style.getByLabel('Gradient'), 'Left');
     await page.getByRole('radiogroup', { name: 'Figure' }).getByRole('radio', { name: 'Alternate figure' }).click();
     await pick(['4103']);
     await style.scrollIntoViewIfNeeded();
@@ -246,7 +246,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Business functions against each other, both ways, one cell selected.
     for (const axis of ['Rows', 'Columns']) {
       await page.getByRole('button', { name: new RegExp(`^${axis}`) }).click();
-      const pop = page.locator('.matrix-pop:popover-open');
+      const pop = page.locator('.matrix-pop');
       await pop.getByRole('button', { name: 'All types' }).click();
       await pop.getByLabel('Business Actor').check();
       await pop.getByLabel('Business Role').check();

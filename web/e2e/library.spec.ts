@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { REPO, STARTERS, card, changed, closeModel, expect, expectInspectorTitle, fileText, fixture, importFiles, mod, node, open, openView, test, toastWith } from './helpers';
+import { REPO, STARTERS, card, changed, choose, closeModel, expect, expectInspectorTitle, fileText, fixture, importFiles, mod, node, open, openView, test, toastWith } from './helpers';
 
 // The library (PLAN.md §9, L1): in the browser it lives in IndexedDB, and each test starts with
 // an empty one (a fresh browser context).
@@ -138,7 +138,7 @@ test('folders, moving, stars, search, the list and renaming', async ({ page }) =
   await expect(page.locator('.nav-tree .nav-item', { hasText: 'Payments' })).toBeVisible();
   await card(page, 'Cases').getByRole('button', { name: 'More actions for Cases' }).click();
   await page.locator('.ctx-menu').getByText('Move to…').click();
-  await page.locator('.modal.lib-dialog').getByLabel('Folder').selectOption('Payments');
+  await choose(page.locator('.modal.lib-dialog').getByLabel('Folder'), 'Payments');
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   await expect(toastWith(page, 'Moved “Cases”')).toHaveText('Moved “Cases” to “Payments”.');
   await page.locator('.nav-tree .nav-item', { hasText: 'Payments' }).click();
@@ -218,7 +218,7 @@ test('status, owner and tags are model properties, set from the details and filt
   await page.locator('.nav-item', { hasText: 'All models' }).click();
   await card(page, 'Cases').locator('.card-open').click();
   const panel = page.locator('.lib-panel');
-  await panel.getByLabel('Status').selectOption('In review');
+  await choose(panel.getByLabel('Status'), 'In review');
   await expect(card(page, 'Cases').locator('.status-pill')).toHaveText('In review');
   await panel.getByLabel('Owner').fill('Claims team');
   await panel.getByLabel('Owner').press('Enter');
@@ -249,14 +249,14 @@ test('status, owner and tags are model properties, set from the details and filt
   const row = page.locator('.lib-table tbody tr', { hasText: 'Cases' });
   await expect(row.locator('.status-pill')).toHaveText('In review');
   await expect(row).toContainText('Claims team');
-  await page.locator('.lib-bar').getByLabel('Status').selectOption('Approved');
+  await choose(page.locator('.lib-bar').getByLabel('Status'), 'Approved');
   await expect(page.locator('.lib-table tbody tr')).toHaveCount(0);
-  await page.locator('.lib-bar').getByLabel('Status').selectOption('In review');
+  await choose(page.locator('.lib-bar').getByLabel('Status'), 'In review');
   await expect(page.locator('.lib-table tbody tr')).toHaveCount(1);
   await page.getByRole('button', { name: 'Grid' }).click();
 
   // Search finds a model by owner or tag.
-  await page.locator('.lib-bar').getByLabel('Status').selectOption('');
+  await choose(page.locator('.lib-bar').getByLabel('Status'), 'Any');
   await page.getByLabel('Search').fill('target state');
   await expect(page.locator('.card-name')).toHaveText(['Cases']);
   await page.getByLabel('Search').fill('');

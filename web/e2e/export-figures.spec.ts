@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, mod, open, openView, runFromPalette, settleCanvas, test } from './helpers';
+import { choose, expect, mod, open, openView, runFromPalette, settleCanvas, test } from './helpers';
 
 // Every figure kind exported as PNG at 100 % matches the canvas drawing it at 100 %, object by
 // object, in Paper colours and in both themes. The model is written here from the metamodel, so
@@ -137,8 +137,8 @@ for (const c of CASES) {
     const dialog = page.getByRole('dialog', { name: 'Export' });
     await dialog.getByRole('slider', { name: 'Scale' }).fill('100');
     await dialog.getByRole('slider', { name: 'Margin' }).fill('0');
-    await dialog.getByRole('combobox', { name: 'Background' }).selectOption('transparent');
-    await dialog.getByRole('combobox', { name: 'Colours' }).selectOption(c.colours);
+    await choose(dialog.getByRole('combobox', { name: 'Background' }), 'Transparent');
+    await choose(dialog.getByRole('combobox', { name: 'Colours' }), c.colours === 'paper' ? 'As in the model (Paper)' : /^The app’s theme/);
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export' }).click()]);
     const png = readFileSync((await download.path())!);
     await expect(dialog).toBeHidden();

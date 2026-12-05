@@ -3,7 +3,8 @@
 // `DiagramConnectionLabelPositionSection`) for the selected diagram objects and connections.
 // Each control shows the first selected item's value, as Archi's do, and sets every selected
 // item in one undo step (`setStyle`). "Default" removes the value from the file.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, NumberInput, PressButton, Segmented, Select, type Choice } from './controls';
 import type { ElementType, Layer, Style, StyleEdit, ViewConnection, ViewNode } from './model';
 import { useWorkspace } from './workspaceState';
 
@@ -126,81 +127,35 @@ function ColourRow({ label, value, fallback, isDefault, disabled, onPick, onDefa
   );
 }
 
-function SelectRow({ label, value, options, onChange }: { label: string; value: number; options: [number, string][]; onChange(v: number): void }) {
-  return (
-    <label className="insp-style-row">
-      <span className="insp-label">{label}</span>
-      <div className="insp-style-controls">
-        <select className="insp-select" value={value} aria-label={label} onChange={(e) => onChange(Number(e.currentTarget.value))}>
-          {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-        </select>
-      </div>
-    </label>
-  );
-}
-
-/** A number committed when the field loses focus or on Enter; Esc puts the value back. */
-function NumberField({ label, value, min, max, step, onCommit, className = 'insp-number' }: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onCommit(v: number): void;
-  className?: string;
-}) {
-  const commit = (text: string) => {
-    const v = Number(text);
-    if (text.trim() === '' || !Number.isFinite(v)) return false;
-    const clamped = Math.min(max, Math.max(min, v));
-    if (clamped !== value) onCommit(clamped);
-    return true;
-  };
-  return (
-    <input
-      key={value}
-      type="number"
-      className={className}
-      defaultValue={value}
-      min={min}
-      max={max}
-      step={step}
-      aria-label={label}
-      onBlur={(e) => { if (!commit(e.currentTarget.value)) e.currentTarget.value = String(value); }}
-      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-        else if (e.key === 'Escape') {
-          e.preventDefault();
-          e.currentTarget.value = String(value);
-          e.currentTarget.blur();
-        }
-      }}
-    />
-  );
-}
-
-function Segmented({ label, value, options, onChange }: { label: string; value: number; options: [number, string][]; onChange(v: number): void }) {
+function SelectRow({ label, value, options, onChange }: { label: string; value: number; options: Choice<number>[]; onChange(v: number): void }) {
   return (
     <div className="insp-style-row">
-      <span className="insp-label" id={`insp-${label.toLowerCase().replace(/\s+/g, '-')}`}>{label}</span>
+      <span className="insp-label">{label}</span>
       <div className="insp-style-controls">
-        <div className="segmented" role="radiogroup" aria-labelledby={`insp-${label.toLowerCase().replace(/\s+/g, '-')}`}>
-          {options.map(([v, text]) => (
-            <button key={v} role="radio" aria-checked={value === v} className={value === v ? 'on' : undefined} onClick={() => { if (v !== value) onChange(v); }}>
-              {text}
-            </button>
-          ))}
-        </div>
+        <Select className="insp-select" label={label} value={value} choices={options} onChange={onChange} />
       </div>
     </div>
   );
 }
 
-const GRADIENT: [number, string][] = [[-1, 'None'], [0, 'Top'], [1, 'Left'], [2, 'Right'], [3, 'Bottom']];
-const LINE_WIDTH: [number, string][] = [[1, 'Normal'], [2, 'Medium'], [3, 'Heavy']];
-const ALIGNMENT: [number, string][] = [[1, 'Left'], [2, 'Centre'], [4, 'Right']];
-const OBJECT_POSITION: [number, string][] = [[0, 'Top'], [1, 'Middle'], [2, 'Bottom']];
-const CONNECTION_POSITION: [number, string][] = [[0, 'Source'], [1, 'Middle'], [2, 'Target']];
+function SegmentedRow({ label, value, options, onChange }: { label: string; value: number; options: Choice<number>[]; onChange(v: number): void }) {
+  const id = `insp-${label.toLowerCase().replace(/\s+/g, '-')}`;
+  return (
+    <div className="insp-style-row">
+      <span className="insp-label" id={id}>{label}</span>
+      <div className="insp-style-controls">
+        <Segmented aria-labelledby={id} value={value} choices={options} onChange={onChange} />
+      </div>
+    </div>
+  );
+}
+
+const choices = (list: [number, string][]): Choice<number>[] => list.map(([value, label]) => ({ value, label }));
+const GRADIENT = choices([[-1, 'None'], [0, 'Top'], [1, 'Left'], [2, 'Right'], [3, 'Bottom']]);
+const LINE_WIDTH = choices([[1, 'Normal'], [2, 'Medium'], [3, 'Heavy']]);
+const ALIGNMENT = choices([[1, 'Left'], [2, 'Centre'], [4, 'Right']]);
+const OBJECT_POSITION = choices([[0, 'Top'], [1, 'Middle'], [2, 'Bottom']]);
+const CONNECTION_POSITION = choices([[0, 'Source'], [1, 'Middle'], [2, 'Target']]);
 
 /** The appearance of the selected objects and connections. Shows the controls every one of
  *  them offers; nothing when they share none. */
@@ -237,7 +192,7 @@ export function AppearanceSection({ nodes = [], connections = [] }: { nodes?: Vi
       <div key="alpha" className="insp-style-row">
         <span className="insp-label">Opacity</span>
         <div className="insp-style-controls">
-          <NumberField label="Opacity" value={s.alpha ?? 255} min={0} max={255} step={5} onCommit={(v) => set({ key: 'alpha', value: v })} />
+          <NumberInput label="Opacity" className="insp-number" value={s.alpha ?? 255} min={0} max={255} step={5} onCommit={(v) => set({ key: 'alpha', value: v })} />
         </div>
       </div>,
     );
@@ -248,10 +203,9 @@ export function AppearanceSection({ nodes = [], connections = [] }: { nodes?: Vi
         isDefault={derives || unset('lineColor')} disabled={derives}
         onPick={(c) => set({ key: 'lineColor', value: c })} onDefault={() => set({ key: 'lineColor', value: null })}>
         {objects && has('deriveLineColor') && (
-          <label className="insp-check" data-tip="Draw the line in a darker shade of the fill colour, as Archi does by default">
-            <input type="checkbox" checked={derives} onChange={(e) => set({ key: 'deriveLineColor', value: e.currentTarget.checked ? null : false })} />
+          <Check className="insp-check" tip="Draw the line in a darker shade of the fill colour, as Archi does by default" checked={derives} onChange={(on) => set({ key: 'deriveLineColor', value: on ? null : false })}>
             From fill
-          </label>
+          </Check>
         )}
       </ColourRow>,
     );
@@ -264,7 +218,7 @@ export function AppearanceSection({ nodes = [], connections = [] }: { nodes?: Vi
       <div key="lineAlpha" className="insp-style-row">
         <span className="insp-label">Line opacity</span>
         <div className="insp-style-controls">
-          <NumberField label="Line opacity" value={s.lineAlpha ?? 255} min={0} max={255} step={5} onCommit={(v) => set({ key: 'lineAlpha', value: v })} />
+          <NumberInput label="Line opacity" className="insp-number" value={s.lineAlpha ?? 255} min={0} max={255} step={5} onCommit={(v) => set({ key: 'lineAlpha', value: v })} />
         </div>
       </div>,
     );
@@ -287,13 +241,9 @@ export function AppearanceSection({ nodes = [], connections = [] }: { nodes?: Vi
               else if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.value = font.name; e.currentTarget.blur(); }
             }}
           />
-          <NumberField label="Font size" className="insp-number small" value={points} min={4} max={72} step={1} onCommit={(v) => setFont(font.name, v, font.style)} />
-          <button className={`icon-btn insp-toggle${font.style & 1 ? ' on' : ''}`} aria-pressed={(font.style & 1) !== 0} aria-label="Bold" data-tip="Bold" onClick={() => setFont(font.name, points, font.style ^ 1)}>
-            <b>B</b>
-          </button>
-          <button className={`icon-btn insp-toggle${font.style & 2 ? ' on' : ''}`} aria-pressed={(font.style & 2) !== 0} aria-label="Italic" data-tip="Italic" onClick={() => setFont(font.name, points, font.style ^ 2)}>
-            <i>I</i>
-          </button>
+          <NumberInput label="Font size" className="insp-number small" value={points} min={4} max={72} step={1} onCommit={(v) => setFont(font.name, v, font.style)} />
+          <PressButton label="Bold" pressed={(font.style & 1) !== 0} onChange={() => setFont(font.name, points, font.style ^ 1)}><b>B</b></PressButton>
+          <PressButton label="Italic" pressed={(font.style & 2) !== 0} onChange={() => setFont(font.name, points, font.style ^ 2)}><i>I</i></PressButton>
           <button className="btn small insp-default" disabled={unset('font')} onClick={() => set({ key: 'font', value: null })} aria-label="Default font" data-tip="Use the default font">Default</button>
         </div>
       </div>,
@@ -306,12 +256,12 @@ export function AppearanceSection({ nodes = [], connections = [] }: { nodes?: Vi
     );
   }
   if (has('textAlignment') && (objects || onlyConnections)) {
-    rows.push(<Segmented key="align" label="Alignment" value={s.textAlignment ?? 2} options={ALIGNMENT} onChange={(v) => set({ key: 'textAlignment', value: v })} />);
+    rows.push(<SegmentedRow key="align" label="Alignment" value={s.textAlignment ?? 2} options={ALIGNMENT} onChange={(v) => set({ key: 'textAlignment', value: v })} />);
   }
   // A connection's label sits along the line, an object's inside the box: no shared control.
   if (has('textPosition') && (objects || onlyConnections)) {
     rows.push(
-      <Segmented key="position" label="Position" value={s.textPosition ?? (onlyConnections ? 1 : 0)} options={onlyConnections ? CONNECTION_POSITION : OBJECT_POSITION}
+      <SegmentedRow key="position" label="Position" value={s.textPosition ?? (onlyConnections ? 1 : 0)} options={onlyConnections ? CONNECTION_POSITION : OBJECT_POSITION}
         onChange={(v) => set({ key: 'textPosition', value: v })} />,
     );
   }

@@ -8,6 +8,7 @@ import { AppearanceSection } from './Appearance';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { InlineEdit } from './InlineEdit';
 import { relationshipLabel } from './matrix';
+import { Check, Segmented, Select } from './controls';
 import { CloseIcon, CopyIcon, DiagramIcon, FileIcon, FolderIcon, GridIcon, GroupIcon, ImageIcon, NoteIcon, PaperIcon, PlusIcon, RevealIcon } from './icons';
 import { SPECIALIZATION_LABEL, type ConceptData, type ElementTypeName, type ItemRef, type Property, type RelationshipTypeName, type ViewConnection, type ViewData, type ViewNode } from './model';
 import { itemLabel, ItemIcon, SpecializationImage, useProfiles } from './ModelTree';
@@ -49,38 +50,19 @@ function FigureSection({ nodes }: { nodes: ViewNode[] }) {
   const type = nodes[0]?.kind === 'element' ? mm.elements.find((e) => e.name === nodes[0].type) : undefined;
   if (!type?.alternateFigure || !nodes.every((n) => n.kind === 'element' && n.type === type.name)) return null;
   const current = nodes.every((n) => n.figure === nodes[0].figure) ? nodes[0].figure : null;
-  const choose = (figure: number) => {
-    if (figure !== current) run({ type: 'setFigure', ids: nodes.map((n) => n.id), figure });
-  };
-  // Arrow keys move the choice, as in any radio group.
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
-    if (step === undefined) return;
-    e.preventDefault();
-    const next = Math.min(1, Math.max(0, (current ?? 0) + step));
-    choose(next);
-    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')[next]?.focus();
-  };
+  const choose = (figure: number) => run({ type: 'setFigure', ids: nodes.map((n) => n.id), figure });
   return (
     <section className="insp-section">
       <div className="insp-figure">
         <span className="insp-label" id="insp-figure-label">Figure</span>
-        <div className="insp-figure-options" role="radiogroup" aria-labelledby="insp-figure-label" onKeyDown={onKey}>
-          {FIGURES.map(({ label, title }, figure) => (
-            <button
-              key={figure}
-              role="radio"
-              aria-checked={current === figure}
-              aria-label={label}
-              data-tip={title}
-              tabIndex={current === figure || (current === null && figure === 0) ? 0 : -1}
-              className={`insp-figure-option${current === figure ? ' on' : ''}`}
-              onClick={() => choose(figure)}
-            >
-              <FigurePreview type={type} figure={figure} width={60} height={34} />
-            </button>
-          ))}
-        </div>
+        <Segmented
+          aria-labelledby="insp-figure-label"
+          className="insp-figure-options"
+          itemClassName="insp-figure-option"
+          value={current}
+          choices={FIGURES.map(({ label, title }, figure) => ({ value: figure, name: label, tip: title, label: <FigurePreview type={type} figure={figure} width={60} height={34} /> }))}
+          onChange={choose}
+        />
       </div>
     </section>
   );
@@ -95,18 +77,20 @@ function ViewpointSection({ view }: { view: ViewData }) {
   const known = !current || mm.viewpoints.some((v) => v.id === current);
   return (
     <section className="insp-section">
-      <label className="insp-figure">
+      <div className="insp-figure">
         <span className="insp-label">Viewpoint</span>
-        <select
+        <Select
           className="insp-select"
+          label="Viewpoint"
           value={current}
-          onChange={(e) => run({ type: 'setViewpoint', view: view.id, viewpoint: e.target.value })}
-        >
-          <option value="">None</option>
-          {!known && <option value={current}>{current} (unknown)</option>}
-          {mm.viewpoints.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-        </select>
-      </label>
+          choices={[
+            { value: '', label: 'None' },
+            ...(known ? [] : [{ value: current, label: `${current} (unknown)` }]),
+            ...mm.viewpoints.map((v) => ({ value: v.id, label: v.name })),
+          ]}
+          onChange={(viewpoint) => run({ type: 'setViewpoint', view: view.id, viewpoint })}
+        />
+      </div>
     </section>
   );
 }
@@ -421,12 +405,18 @@ function SpecializationRow({ concept: c, app, parts }: { concept: ConceptData; a
           ) : (
             <span className="insp-spec-choice">
               {current?.image && <SpecializationImage path={current.image} />}
-              <select className="insp-select" aria-label="Specialization" value={current?.id ?? ''} onChange={(e) => choose(e.target.value)}>
-                <option value="">None</option>
-                {current && !ofType.includes(current) && <option value={current.id}>{current.name} (another type’s)</option>}
-                {ofType.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                <option value={NEW}>New specialization…</option>
-              </select>
+              <Select
+                className="insp-select"
+                label="Specialization"
+                value={current?.id ?? ''}
+                choices={[
+                  { value: '', label: 'None' },
+                  ...(current && !ofType.includes(current) ? [{ value: current.id, label: `${current.name} (another type’s)` }] : []),
+                  ...ofType.map((p) => ({ value: p.id, label: p.name })),
+                  { value: NEW, label: 'New specialization…' },
+                ]}
+                onChange={choose}
+              />
               <button className="link-btn" onClick={() => app.toggleSpecializations(true)} data-tip="Manage the model’s specializations">Manage</button>
             </span>
           )}
@@ -450,14 +440,9 @@ function SpecializationLabel({ parts }: { parts: (ViewNode | ViewConnection)[] }
   const on = parts.every((p) => p.labelExpression === SPECIALIZATION_LABEL);
   const other = parts.find((p) => p.labelExpression && p.labelExpression !== SPECIALIZATION_LABEL)?.labelExpression;
   return (
-    <label className="insp-spec-label" data-tip={other ? `Replaces the label expression ${other}` : 'Name «Specialization», as Archi’s label expression'}>
-      <input
-        type="checkbox"
-        checked={on}
-        onChange={() => run({ type: 'setLabelExpression', ids: parts.map((p) => p.id), expression: on ? null : SPECIALIZATION_LABEL })}
-      />
+    <Check className="insp-spec-label" tip={other ? `Replaces the label expression ${other}` : 'Name «Specialization», as Archi’s label expression'} checked={on} onChange={() => run({ type: 'setLabelExpression', ids: parts.map((p) => p.id), expression: on ? null : SPECIALIZATION_LABEL })}>
       Show «specialization» in the label
-    </label>
+    </Check>
   );
 }
 

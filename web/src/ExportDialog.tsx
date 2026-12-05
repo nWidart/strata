@@ -4,6 +4,7 @@
 // and per format as they change; nothing is written until Export.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { keyLabel } from './actions';
+import { Check, Segmented, Select } from './controls';
 import { Modal, ModalTitle } from './Dialog';
 import { drawOptions, encode, exportableViews, fileName, fitScope, FORMATS, formatInfo, loadRemembered, runExport, saveRemembered, zipNames, type ExportResult, type Format, type ImageSettings, type Remembered, type Scope } from './exporting';
 import { baseName, type Host } from './host';
@@ -140,13 +141,14 @@ export function ExportDialog({ view, selection, theme, host, onDone, onClose }: 
     <Modal className="export-dialog" outsidePress={!busy} onDismiss={cancel}>
       <div className="export-head">
         <ModalTitle>Export</ModalTitle>
-        <div className="segmented export-scope" role="radiogroup" aria-label="What to export">
-          {scopes.map(([s, label, ok]) => (
-            <button key={s} role="radio" aria-checked={scope === s} className={scope === s ? 'on' : undefined} disabled={!ok || busy} onClick={() => update({ scope: s })}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          className="segmented export-scope"
+          aria-label="What to export"
+          value={scope}
+          disabled={busy}
+          choices={scopes.map(([value, label, ok]) => ({ value, label, disabled: !ok }))}
+          onChange={(s) => update({ scope: s })}
+        />
         <button className="icon-btn" aria-label="Close" onClick={onClose} disabled={busy}><CloseIcon /></button>
       </div>
       <div className="export-body">
@@ -157,20 +159,19 @@ export function ExportDialog({ view, selection, theme, host, onDone, onClose }: 
               hint="200 % stays sharp on high-density screens and slides." />
           )}
           <Range label="Margin" min={0} max={60} step={5} value={settings.margin} unit="px" onChange={(v) => set({ margin: v })} />
-          <Select label="Background" value={settings.transparent ? 'transparent' : 'solid'} onChange={(v) => set({ transparent: v === 'transparent' })}
+          <SelectRow label="Background" value={settings.transparent ? 'transparent' : 'solid'} onChange={(v) => set({ transparent: v === 'transparent' })}
             options={[['solid', solid], ['transparent', 'Transparent']]} />
-          <Select label="Colours" value={settings.colours} onChange={(v) => set({ colours: v as ImageSettings['colours'] })}
+          <SelectRow label="Colours" value={settings.colours} onChange={(v) => set({ colours: v as ImageSettings['colours'] })}
             options={[['paper', 'As in the model (Paper)'], ['theme', `The app’s theme (${theme})`]]}
             hint="Paper draws the model’s own colours, as Archi does." />
           {format === 'svg' && (
             <>
-              <Select label="Text" value="text" onChange={() => {}}
+              <SelectRow label="Text" value="text" onChange={() => {}}
                 options={[['text', 'Text, selectable and searchable'], ['shapes', 'Shapes (comes with PDF export)', true]]}
                 hint="Each label line is a text element, in Inter." />
-              <label className="export-check">
-                <input type="checkbox" checked={settings.embedFonts} onChange={(e) => set({ embedFonts: e.target.checked })} />
+              <Check className="export-check" checked={settings.embedFonts} onChange={(embedFonts) => set({ embedFonts })}>
                 <span>Embed fonts<small>Puts Inter in the file, so the text looks the same where Inter is not installed.</small></span>
-              </label>
+              </Check>
             </>
           )}
         </div>
@@ -294,14 +295,12 @@ function Range({ label, min, max, step, value, unit, hint, onChange }: { label: 
   );
 }
 
-function Select({ label, value, options, hint, onChange }: { label: string; value: string; options: [string, string, boolean?][]; hint?: ReactNode; onChange(v: string): void }) {
+function SelectRow({ label, value, options, hint, onChange }: { label: string; value: string; options: [string, string, boolean?][]; hint?: ReactNode; onChange(v: string): void }) {
   return (
-    <label className="export-row">
+    <div className="export-row">
       <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([v, l, off]) => <option key={v} value={v} disabled={off}>{l}</option>)}
-      </select>
+      <Select label={label} value={value} choices={options.map(([value, label, disabled]) => ({ value, label, disabled }))} onChange={onChange} />
       {hint && <small>{hint}</small>}
-    </label>
+    </div>
   );
 }

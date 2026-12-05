@@ -5,7 +5,9 @@
 // rules allow (X2); Delete (`edit.deleteInTree`) deletes a cell's relationships from the model.
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { Subject } from './actions';
+import { Popover } from '@base-ui/react/popover';
 import { ConnectPopover, type ConnectRequest } from './ConnectPopover';
+import { Check, Select, ToggleChoice } from './controls';
 import { Chevron } from './icons';
 import { axisLabel, countLabel, relationshipLabel, type MatrixSettings } from './matrix';
 import type { ElementTypeName, Matrix, MatrixAxis, MatrixCell, MatrixDirection, MatrixElement, RelationshipTypeName, TreeItem } from './model';
@@ -27,6 +29,7 @@ const DIRECTIONS: { id: MatrixDirection; label: string; arrow: string }[] = [
   { id: 'reverse', label: 'Column to row', arrow: '←' },
   { id: 'both', label: 'Both directions', arrow: '↔' },
 ];
+const DIRECTION_CHOICES = DIRECTIONS.map((d) => ({ value: d.id, label: d.arrow, name: d.label, tip: d.label }));
 /** Swapping the axes turns row-to-column into column-to-row. */
 const SWAPPED: Record<MatrixDirection, MatrixDirection> = { forward: 'reverse', reverse: 'forward', both: 'both' };
 
@@ -121,15 +124,10 @@ export function MatrixPane({ settings, onChange, onFocus }: {
         <AxisPicker label="Columns" axis={columns} folders={folders} value={labels.columns} onChange={(columns) => update({ columns })} />
         <span className="toolbar-sep" />
         <TypesPicker types={relationshipTypes} onChange={(relationshipTypes) => update({ relationshipTypes })} />
-        <div className="segmented" role="group" aria-label="Direction">
-          {DIRECTIONS.map((d) => (
-            <button key={d.id} className={direction === d.id ? 'on' : ''} aria-pressed={direction === d.id} data-tip={d.label} aria-label={d.label} onClick={() => update({ direction: d.id })}>{d.arrow}</button>
-          ))}
-        </div>
-        <label className="matrix-check">
-          <input type="checkbox" checked={hideEmpty} onChange={(e) => update({ hideEmpty: e.target.checked })} />
+        <ToggleChoice label="Direction" value={direction} choices={DIRECTION_CHOICES} onChange={(direction) => update({ direction })} />
+        <Check className="matrix-check" checked={hideEmpty} onChange={(hideEmpty) => update({ hideEmpty })}>
           Hide empty
-        </label>
+        </Check>
         <span className="spacer" />
         <span className="matrix-count">{`${full.rows.length.toLocaleString()} × ${full.columns.length.toLocaleString()} · ${full.cells.length.toLocaleString()} filled`}</span>
       </div>
@@ -382,43 +380,31 @@ function elementFolders(children: (id: string | null) => TreeItem[] | null): { i
   return out;
 }
 
-/** A labelled button opening a popover, placed under the button when it opens. */
+/** A labelled button opening a popover under it. */
 function Dropdown({ label, value, children }: { label: string; value: string; children: ReactNode }) {
-  const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const pop = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const p = pop.current!;
-    const place = (e: Event) => {
-      if ((e as ToggleEvent).newState !== 'open' || !button.current) return;
-      const b = button.current.getBoundingClientRect();
-      p.style.left = `${Math.max(8, Math.min(b.left, window.innerWidth - p.offsetWidth - 8))}px`;
-      p.style.top = `${b.bottom + 4}px`;
-      p.style.maxHeight = `${window.innerHeight - b.bottom - 16}px`;
-    };
-    p.addEventListener('toggle', place);
-    return () => p.removeEventListener('toggle', place);
-  }, []);
   return (
-    <>
-      <button ref={button} className="matrix-pick" popoverTarget={id} data-tip={`${label}: ${value}`}>
+    <Popover.Root>
+      <Popover.Trigger className="matrix-pick" data-tip={`${label}: ${value}`}>
         <span className="matrix-pick-label">{label}</span>
         <span className="matrix-pick-value">{value}</span>
         <Chevron open />
-      </button>
-      <div ref={pop} id={id} popover="auto" className="matrix-pop">{children}</div>
-    </>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="matrix-positioner" side="bottom" align="start" sideOffset={4} collisionPadding={8}>
+          <Popover.Popup className="matrix-pop">{children}</Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
 /** A checkbox row with the type's glyph. */
 function Option({ kind, type, label, checked, onChange }: { kind: 'element' | 'relationship'; type: string; label: string; checked: boolean; onChange(): void }) {
   return (
-    <label className="matrix-option">
-      <input type="checkbox" checked={checked} onChange={onChange} />
+    <Check className="matrix-option" checked={checked} onChange={onChange}>
       <ItemIcon kind={kind} type={type} />
       {label}
-    </label>
+    </Check>
   );
 }
 
@@ -427,13 +413,15 @@ function AxisPicker({ label, axis, folders, value, onChange }: { label: string; 
   return (
     <Dropdown label={label} value={value}>
       <div className="matrix-pop-head">
-        <label className="matrix-folder">
+        <div className="matrix-folder">
           <span>Folder</span>
-          <select value={axis.folder ?? ''} onChange={(e) => onChange({ ...axis, folder: e.target.value || undefined })} aria-label={`${label} folder`}>
-            <option value="">Whole model</option>
-            {folders.map((f) => <option key={f.id} value={f.id}>{`${' '.repeat(f.depth)}${f.name || 'Unnamed'}`}</option>)}
-          </select>
-        </label>
+          <Select
+            label={`${label} folder`}
+            value={axis.folder ?? ''}
+            choices={[{ value: '', label: 'Whole model' }, ...folders.map((f) => ({ value: f.id, label: `${'\u2003'.repeat(f.depth)}${f.name || 'Unnamed'}` }))]}
+            onChange={(folder) => onChange({ ...axis, folder: folder || undefined })}
+          />
+        </div>
         <button className="link-btn" disabled={!axis.types.length} onClick={() => onChange({ ...axis, types: [] })}>All types</button>
       </div>
       {mm.layers.map((layer) => {
