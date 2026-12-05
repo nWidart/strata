@@ -151,6 +151,13 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   const selection = useStore(store, (s) => s.selection);
   const view: ViewData | null = active ? model.view(active) : null;
   const matrices = useStore(store, (s) => s.matrices);
+  // `context()` below reads these too: render again when they change, so the actions it gives
+  // the canvas and its toolbars are current (a finished layout enables Lay out view again).
+  useStore(store, (s) => s.layingOut);
+  useStore(store, (s) => s.paper);
+  useStore(store, (s) => s.tabs);
+  useStore(store, (s) => s.subject);
+  useStore(store, (s) => s.group);
   const matrix = active ? matrices.get(active) : undefined;
   /** The active tab's name, view or matrix. */
   const tabName = view ? view.name || 'Unnamed view' : matrix ? matrixTitle(matrix, mm, model) : null;

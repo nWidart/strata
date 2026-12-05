@@ -89,6 +89,18 @@ test('the canvas menu lays out the view', async ({ page }) => {
   await expect.poll(() => undoLabel(page)).toBe('Lay out “Layered View”');
 });
 
+test('a finished layout enables Lay out view again, even when it moved nothing', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Layered View');
+  await page.locator('.canvas-surface').hover({ position: { x: 300, y: 300 } });
+  // The second layout finds everything in place, so nothing else on the page changes.
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press(`${mod}+Shift+L`);
+    await expect(page.locator('.layout-pill')).toHaveCount(0);
+    await expect(page.locator('.viewport-pill').getByRole('button', { name: 'Lay out view' })).toBeEnabled();
+  }
+});
+
 /** Holds back ELK's worker script until `release` is called, so a layout stays running. */
 async function holdElk(page: Page) {
   let release!: () => void;
