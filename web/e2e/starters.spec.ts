@@ -72,6 +72,23 @@ test('New model offers Blank and every starter, each with its thumbnail', async 
   await expect(page.getByRole('dialog', { name: 'New model' })).toBeVisible();
 });
 
+test('a new blank model opens its only view, and its name is edited from the toolbar', async ({ page }) => {
+  await open(page);
+  const dialog = await newModelDialog(page);
+  await dialog.locator('.starter', { hasText: 'Blank' }).click();
+  // Its one view is open: no "Pick a view" step before the first element.
+  await expect(page.locator('.empty-canvas h2')).toHaveText('This view is empty');
+  await expect(page.locator('.ws-toolbar .crumb')).toHaveText('Default View');
+  // The toolbar's name shows the model in the inspector, where its name is edited.
+  await docName(page).click();
+  const name = page.locator('.inspector .insp-name');
+  await expect(name).toHaveValue('(new model)');
+  await name.fill('Claims workflow');
+  await name.press('Enter');
+  await expect(docName(page)).toHaveText('Claims workflow');
+  expect(await xml(page)).toMatch(/<archimate:model [^>]*name="Claims workflow"/);
+});
+
 test('Blank is Archi\'s empty model, made in the folder the library shows', async ({ page }) => {
   await open(page);
   // A folder to make it in.

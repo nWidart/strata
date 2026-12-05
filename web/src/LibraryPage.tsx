@@ -624,10 +624,11 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
             <div className="lib-empty">
               <DropIcon size={28} />
               <h2>Your library is empty</h2>
-              <p>Import Archi models, or drop <span className="mono">.archimate</span> files here. They are copied into {root ? <span className="mono">{root}</span> : 'this browser'}; saving changes only what you edited, so Archi and Git see a small, clean diff.</p>
+              <p>Start a new model, or import Archi models (or drop <span className="mono">.archimate</span> files here). They are copied into {root ? <span className="mono">{root}</span> : 'this browser'}; saving changes only what you edited, so Archi and Git see a small, clean diff.</p>
               <div className="lib-empty-actions">
-                <button className="btn primary" onClick={() => fileInput.current?.click()}><ImportIcon />Import models…</button>
+                <button className="btn primary" onClick={onNewModel} disabled={busy}><PlusIcon />New model</button>
                 <button className="btn" onClick={() => onExample(SAMPLE)} disabled={busy}><SampleIcon />Open the sample</button>
+                <button className="btn" onClick={() => fileInput.current?.click()}><ImportIcon />Import models…</button>
               </div>
             </div>
           ) : (

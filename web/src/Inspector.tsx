@@ -582,7 +582,7 @@ function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
 }
 
 /** With no view open and nothing selected: the model itself. */
-function ModelPanel() {
+function ModelPanel({ viewOpen }: { viewOpen: boolean }) {
   const { model } = useWorkspace();
   const { id, name, version, stats, properties } = model.summary;
   const rows: [string, number][] = [
@@ -596,8 +596,8 @@ function ModelPanel() {
   ];
   return (
     <>
-      <Header icon={<span className="insp-glyph neutral"><FileIcon /></span>} kicker={`Model · Archi ${version}${model.isArchive ? ' · archive' : ''}`} name={name} placeholder="Unnamed model">
-        <p className="insp-note">Open a view, or select something in the tree, to see its details here.</p>
+      <Header icon={<span className="insp-glyph neutral"><FileIcon /></span>} kicker={`Model · Archi ${version}${model.isArchive ? ' · archive' : ''}`} name={name} edit={id} placeholder="Unnamed model">
+        {!viewOpen && <p className="insp-note">Open a view, or select something in the tree, to see its details here.</p>}
       </Header>
       <Section title="Contents">
         <dl className="insp-props stats">
@@ -666,6 +666,7 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
     const concept = conceptId ? model.concept(conceptId) : null;
     if (concept) body = <ConceptPanel c={concept} app={app} onFocus={focus} view={view} node={node} conn={conn} focusName={focusName} />;
     else if ((node || conn) && view) body = <ObjectPanel node={node} conn={conn} view={view} app={app} focusName={focusName} />;
+    else if (!one && subject?.id === model.summary.id) body = <ModelPanel viewOpen={active !== null} />;
     else if (!one && subject?.kind === 'folder') {
       body = (
         <Header icon={<span className="insp-glyph neutral"><FolderIcon size={16} /></span>} kicker="Folder" name={subject.name} edit={subject.id}>
@@ -673,7 +674,7 @@ export function Inspector({ app, onFocus }: { app: AppCommands; onFocus(s: Subje
         </Header>
       );
     } else if (view) body = <ViewPanel view={view} app={app} />;
-    else body = <ModelPanel />;
+    else body = <ModelPanel viewOpen={active !== null} />;
   }
   return (
     <aside className="inspector" aria-label="Inspector">

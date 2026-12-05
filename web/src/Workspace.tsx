@@ -507,9 +507,15 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
     else focus(subject, true);
   };
 
-  // Opened from the library at a view or element (the workspace is mounted once per model).
+  // Opened from the library at a view or element (the workspace is mounted once per model);
+  // else a model with one view (a new blank one) opens it: there is nothing to pick.
   useEffect(() => {
-    if (!at) return;
+    if (!at) {
+      if (restore) return;
+      const views = treeViews(model);
+      if (views.length === 1) openView(views[0].id);
+      return;
+    }
     const v = model.view(at);
     const c = v ? null : model.concept(at);
     if (v) pick({ id: at, kind: 'view', name: v.name }, false);
@@ -611,7 +617,11 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
             <BackIcon />
           </button>
           <div className="doc-title">
-            <strong className="doc-name" title={file.path ?? file.name}>{summary.name || file.name}</strong>
+            {/* The model itself, in the inspector: its name is edited there. */}
+            <button className="doc-name" title={`${file.path ?? file.name}: show the model in the inspector`} onClick={() => {
+              focus({ id: summary.id, kind: 'other', name: summary.name }, false);
+              inspector.setPane((p) => ({ ...p, open: true }));
+            }}>{summary.name || file.name}</button>
             {history.dirty && <span className="dirty-dot" role="img" aria-label="Unsaved changes" title={`Unsaved changes (${hintOf('file.save')} to save)`} />}
             {tabName && (
               <>
@@ -820,16 +830,19 @@ function Unsupported({ view }: { view: ViewData }) {
   );
 }
 
+/** The model's views, in the model tree's order. */
+function treeViews(model: OpenModel): TreeItem[] {
+  const out: TreeItem[] = [];
+  const walk = (items: TreeItem[]) => items.forEach((i) => (i.kind === 'folder' ? walk(model.folderChildren(i.id) ?? []) : i.kind === 'view' && out.push(i)));
+  const d = (model.folderChildren(null) ?? []).find((f) => f.type === 'diagrams');
+  if (d) walk(model.folderChildren(d.id) ?? []);
+  return out;
+}
+
 function PickAView({ model, mm, onOpen }: { model: OpenModel; mm: Metamodel; onOpen(id: string): void }) {
   const rev = useModelRev(model);
-  const views = useMemo(() => {
-    const out: TreeItem[] = [];
-    const walk = (items: TreeItem[]) => items.forEach((i) => (i.kind === 'folder' ? walk(model.folderChildren(i.id) ?? []) : i.kind === 'view' && out.push(i)));
-    const d = (model.folderChildren(null) ?? []).find((f) => f.type === 'diagrams');
-    if (d) walk(model.folderChildren(d.id) ?? []);
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, rev]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const views = useMemo(() => treeViews(model), [model, rev]);
   return (
     <div className="ws-empty pick">
       <DiagramIcon />

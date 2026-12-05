@@ -16,6 +16,22 @@ const CASES: &[u8] = include_bytes!("../../../fixtures/viewer-cases.archimate");
 const CRLF: &[u8] = include_bytes!("../../../fixtures/archi/compatibility_test1.archimate");
 
 #[test]
+fn renaming_the_model_reports_the_model_changed() {
+    let mut e = editor(CASES);
+    let out = run(
+        &mut e,
+        Command::Rename {
+            id: "m1".into(),
+            name: "Claims".into(),
+        },
+    );
+    assert!(text(&e).contains("name=\"Claims\" id=\"m1\""));
+    assert_eq!(out.delta.upserted, ["m1"]);
+    assert!(out.delta.removed.is_empty());
+    assert_undo_redo(&mut e, CASES);
+}
+
+#[test]
 fn moving_one_object_changes_only_its_bounds_line() {
     let mut e = editor(ARCHISURANCE);
     let before = text(&e);

@@ -963,6 +963,7 @@ fn is_diagram_part(doc: &Document, node: NodeId) -> bool {
 /// pairs describe the change and its undo). Computed after they were applied.
 pub fn delta(m: &Model, pairs: &[(Edit, Edit)]) -> Delta {
     let doc = m.doc();
+    let root = doc.root();
     // Touched nodes, each with whether a child was added or removed under it.
     let mut touched: Vec<(NodeId, bool)> = Vec::new();
     let mut subtrees: Vec<NodeId> = Vec::new();
@@ -1005,12 +1006,13 @@ pub fn delta(m: &Model, pairs: &[(Edit, Edit)]) -> Delta {
             }
             continue;
         }
-        if t == doc.root() && children {
+        if t == root && children {
             profiles = true;
         }
+        // Outside any item: the model itself (its name, documentation or properties).
         let item = std::iter::once(t)
             .chain(doc.ancestors(t))
-            .find(|&a| is_item(doc, a));
+            .find(|&a| is_item(doc, a) || a == root);
         if let Some(item) = item {
             items.insert(item);
         }
@@ -1035,8 +1037,11 @@ pub fn delta(m: &Model, pairs: &[(Edit, Edit)]) -> Delta {
         }
     }
     let mut delta = Delta::default();
-    let root = doc.root();
-    let attached = |n: NodeId| doc.ancestors(n).any(|a| a == root);
+    let attached = |n: NodeId| {
+        std::iter::once(n)
+            .chain(doc.ancestors(n))
+            .any(|a| a == root)
+    };
     for &item in &items {
         let Some(id) = m.id(item) else { continue };
         let id = id.into_owned();

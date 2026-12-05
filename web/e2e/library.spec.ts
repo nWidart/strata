@@ -7,12 +7,17 @@ import { REPO, STARTERS, card, changed, closeModel, expect, expectInspectorTitle
 const archisurance = () => readFileSync(new URL('../../fixtures/archi/Archisurance.archimate', import.meta.url));
 
 
-test('an empty library offers to import models and the sample', async ({ page }) => {
+test('an empty library offers a new model, the sample and an import', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
   await expect(page.locator('.lib-empty h2')).toHaveText('Your library is empty');
   await expect(page.locator('.lib-location')).toHaveText('Saved in this browser');
-  await expect(page.getByRole('button', { name: 'Open the sample' })).toBeVisible();
+  const actions = page.locator('.lib-empty-actions .btn');
+  await expect(actions).toHaveText(['New model', 'Open the sample', 'Import models…']);
+  await expect(actions.first()).toHaveClass(/primary/);
+  // A secondary button keeps the button's text colour, not the empty state's muted one.
+  const color = (i: number) => actions.nth(i).evaluate((b) => getComputedStyle(b).color);
+  expect(await color(1)).toBe(await page.locator('.lib-empty h2').evaluate((h) => getComputedStyle(h).color));
   // The browser keeps no recent files.
   await expect(page.locator('.recent-list')).toHaveCount(0);
   await page.getByRole('button', { name: 'Notation' }).click();
