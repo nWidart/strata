@@ -112,7 +112,7 @@ test('Esc closes what is open, one thing at a time, then clears the selection', 
   for (const [open, what] of [
     [`${mod}+k`, page.locator('dialog.palette')],
     [`${mod}+p`, page.locator('dialog.palette')],
-    [`${mod}+/`, page.locator('dialog.shortcuts')],
+    [`${mod}+/`, page.locator('.modal.shortcuts')],
     ['e', page.getByRole('dialog', { name: 'Add element' })],
   ] as const) {
     await page.locator('.canvas-surface').hover({ position: { x: 200, y: 200 } });
@@ -216,11 +216,36 @@ test('Edit › Select All and Delete act on the canvas, or on the text field bei
   expect(await viewNodes()).toBe(count);
 });
 
+test('a modal gives focus back when it closes, and a press outside answers no confirmation', async ({ page }) => {
+  await openSample(page);
+  const sidebar = page.locator('.ws-toolbar').getByRole('button', { name: 'Sidebar' });
+  await sidebar.focus();
+  await page.keyboard.press(`${mod}+/`);
+  const panel = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(panel.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(sidebar).toBeFocused();
+  // A press outside closes the panel, not a confirmation.
+  await page.keyboard.press(`${mod}+/`);
+  await page.mouse.click(4, 4);
+  await expect(panel).toHaveCount(0);
+  const path = '/tmp/strata-demo/Archisurance.archimate';
+  await page.evaluate(([bytes, path]) => window.__strata.openBytes!('Archisurance.archimate', bytes as number[], path as string), [fixture('archi/Archisurance'), path] as const);
+  await page.evaluate((p) => window.__strata.hostEvent!('changedOnDisk', p), path);
+  const ask = page.getByRole('alertdialog', { name: '“Archisurance.archimate” changed on disk' });
+  await expect(ask).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(ask).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+});
+
 test('a file changed on disk: Enter reloads it when nothing is unsaved, and keeps unsaved changes otherwise', async ({ page }) => {
   await openSample(page);
   const path = '/tmp/strata-demo/Archisurance.archimate';
   await page.evaluate(([bytes, path]) => window.__strata.openBytes!('Archisurance.archimate', bytes as number[], path as string), [fixture('archi/Archisurance'), path] as const);
-  const dialog = page.locator('dialog.confirm');
+  const dialog = page.locator('.modal.confirm');
   await page.evaluate((p) => window.__strata.hostEvent!('changedOnDisk', p), path);
   await expect(dialog.locator('h2')).toHaveText('“Archisurance.archimate” changed on disk');
   await expect(dialog.getByRole('button', { name: 'Reload' })).toBeFocused();

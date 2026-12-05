@@ -9,6 +9,7 @@
 // used for this session (the dock, the picker, first use and this import).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { openModel, openZip, type OpenModel } from './core';
+import { Modal, ModalTitle } from './Dialog';
 import { GlyphTile } from './ElementPicker';
 import type { ElementType, ProfilePick } from './model';
 import { bestIcon, ICON_SIZE, isIconFile, renderIcon } from './packIcons';
@@ -50,15 +51,10 @@ export function ImportSpecializationsDialog({ onImport, onClose }: {
 }) {
   const { model, mm, toast } = useWorkspace();
   const packs = usePacks();
-  const ref = useRef<HTMLDialogElement>(null);
   const [source, setSource] = useState<Source | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const types = useMemo(() => new Map<string, ElementType>(mm.elements.map((t) => [t.name, t])), [mm]);
 
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
   // A model file opened here is closed with the dialog or when another source is chosen.
   useEffect(() => () => { if (source && !source.pack) source.model.close(); }, [source]);
 
@@ -167,15 +163,9 @@ export function ImportSpecializationsDialog({ onImport, onClose }: {
 
   const n = checked.size;
   return (
-    <dialog
-      ref={ref}
-      className="confirm import-dialog"
-      aria-labelledby="import-title"
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onClick={(e) => { if (e.target === ref.current) onClose(); }}
-    >
+    <Modal className="confirm import-dialog" onDismiss={onClose}>
       <div className="confirm-body">
-        <h2 id="import-title">{source ? `Import from ${source.pack ? source.pack.manifest.name : `“${source.name}”`}` : 'Import specializations'}</h2>
+        <ModalTitle>{source ? `Import from ${source.pack ? source.pack.manifest.name : `“${source.name}”`}` : 'Import specializations'}</ModalTitle>
         {!source ? (
           <>
             <p>Copy specializations, with their images, from a pack or another model. You choose which.</p>
@@ -242,7 +232,7 @@ export function ImportSpecializationsDialog({ onImport, onClose }: {
         <button className="btn" onClick={onClose}>Cancel</button>
         {source && <button className="btn primary" disabled={!n} onClick={submit}>{n ? `Import ${n}` : 'Import'}</button>}
       </div>
-    </dialog>
+    </Modal>
   );
 }
 

@@ -7,7 +7,7 @@ import { About } from './About';
 import { action, actionForKey, addTypeActions, isEnabled, isTyping, type ActionContext, type AppCommands } from './actions';
 import { CommandPalette } from './CommandPalette';
 import { isTemplate, metamodel, openModel, type OpenModel } from './core';
-import { ChangedOnDiskDialog, UnsavedDialog, type UnsavedChoice } from './Dialog';
+import { ChangedOnDiskDialog, modalOpen, UnsavedDialog, type UnsavedChoice } from './Dialog';
 import { baseName, type Host, type HostEvents, type OpenedFile } from './host';
 import type { HistoryState } from './model';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
@@ -311,7 +311,7 @@ export function App({ host }: { host: Host }) {
   // marked `whileTyping`; open dialogs and menus handle their own keys.
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
-    if (e.defaultPrevented || document.querySelector('dialog[open], .ctx-menu')) return;
+    if (e.defaultPrevented || modalOpen() || document.querySelector('.ctx-menu')) return;
     // Enter on a focused button presses it.
     if (e.key === 'Enter' && e.target instanceof HTMLButtonElement) return;
     const c = context();

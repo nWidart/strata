@@ -1,7 +1,51 @@
-// Modal confirmations: the only modal UI besides the palettes (PLAN.md §4, "nothing modal
-// except destructive confirmations"). A native <dialog>, so focus is trapped and Esc cancels;
-// the global shortcuts stay quiet while one is open.
-import { useEffect, useRef, type ReactNode } from 'react';
+// Modal dialogs on Base UI (docs/ui-components.md): focus is trapped and returned, the page
+// does not scroll behind, and Esc closes the top one only. Confirmations are alert dialogs, so a
+// stray click outside does not answer them. PLAN.md §4: nothing is modal except confirmations,
+// the palettes and the few dialogs that gather settings.
+import { AlertDialog } from '@base-ui/react/alert-dialog';
+import { Dialog as BaseDialog } from '@base-ui/react/dialog';
+import { useRef, type ReactNode } from 'react';
+
+/** The dialog's name: give each modal one. */
+export const ModalTitle = BaseDialog.Title;
+
+/** Whether a modal is open (Base UI's, or a palette's native `<dialog>`): the global shortcuts
+ *  stay quiet meanwhile. */
+export const modalOpen = () => !!document.querySelector('.modal, dialog[open]');
+
+/** An open modal; its owner closes it by unmounting it. Focus goes to the element marked
+ *  `data-autofocus` (a field's text selected), else the first one that takes focus. */
+export function Modal({ className, alert, outsidePress = true, onDismiss, children }: {
+  className: string;
+  /** A confirmation: an alert dialog, which a press outside does not close. */
+  alert?: boolean;
+  /** Whether a press outside dismisses it (not for alerts). */
+  outsidePress?: boolean;
+  /** Esc or a press outside; the modal stays open unless the owner closes it. */
+  onDismiss(): void;
+  children: ReactNode;
+}) {
+  const Parts = alert ? AlertDialog : BaseDialog;
+  const popup = useRef<HTMLDivElement>(null);
+  return (
+    <Parts.Root open disablePointerDismissal={!outsidePress} onOpenChange={(open) => { if (!open) onDismiss(); }}>
+      <Parts.Portal>
+        <Parts.Backdrop className="modal-backdrop" />
+        <Parts.Popup
+          ref={popup}
+          className={`modal ${className}`}
+          initialFocus={() => {
+            const el = popup.current?.querySelector<HTMLElement>('[data-autofocus]');
+            if (el instanceof HTMLInputElement) el.select();
+            return el ?? true;
+          }}
+        >
+          {children}
+        </Parts.Popup>
+      </Parts.Portal>
+    </Parts.Root>
+  );
+}
 
 export interface DialogButton<T> {
   label: string;
@@ -11,30 +55,19 @@ export interface DialogButton<T> {
   autoFocus?: boolean;
 }
 
+/** A confirmation: a question and its answers. */
 export function Dialog<T>({ title, children, buttons, cancel, onClose }: {
   title: string;
   children?: ReactNode;
   buttons: DialogButton<T>[];
-  /** The value Esc and the backdrop give. */
+  /** The value Esc gives. */
   cancel: T;
   onClose(value: T): void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-    d?.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className="confirm"
-      aria-labelledby="confirm-title"
-      onCancel={(e) => { e.preventDefault(); onClose(cancel); }}
-      onClick={(e) => { if (e.target === ref.current) onClose(cancel); }}
-    >
+    <Modal className="confirm" alert onDismiss={() => onClose(cancel)}>
       <div className="confirm-body">
-        <h2 id="confirm-title">{title}</h2>
+        <ModalTitle>{title}</ModalTitle>
         {children}
       </div>
       <div className="confirm-actions">
@@ -49,7 +82,7 @@ export function Dialog<T>({ title, children, buttons, cancel, onClose }: {
           </button>
         ))}
       </div>
-    </dialog>
+    </Modal>
   );
 }
 

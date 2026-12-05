@@ -6,6 +6,7 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { hintOf, isTyping } from './actions';
 import { ContextMenu, type MenuItem, type MenuState } from './ContextMenu';
+import { Modal, ModalTitle, modalOpen } from './Dialog';
 import { coreVersion, metamodel } from './core';
 import { download, readFile, revealLabel, type Host, type OpenedFile } from './host';
 import {
@@ -305,7 +306,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
   // "/" or ⌘F focuses the search field; Esc clears it, then the selection.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (dialog || menu || document.querySelector('dialog[open]')) return;
+      if (dialog || menu || modalOpen()) return;
       if ((e.key === '/' && !isTyping(e.target)) || (e.key === 'f' && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         search.current?.focus();
@@ -1021,17 +1022,10 @@ function LibraryDialog({ dialog, folders, onClose, onSubmit }: {
   /** Resolves with an error to show, or null when done. */
   onSubmit(value: string): Promise<string | null>;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const initial = dialog.kind === 'rename' ? displayName(dialog.entry.path) : dialog.kind === 'move' ? parentOf(dialog.entry.path) : '';
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useLayoutEffect(() => {
-    ref.current?.showModal();
-    input.current?.select();
-  }, []);
 
   const named = dialog.kind === 'new-folder' || dialog.kind === 'rename';
   const problem = named ? nameError(value) : null;
@@ -1060,14 +1054,14 @@ function LibraryDialog({ dialog, folders, onClose, onSubmit }: {
     : [];
 
   return (
-    <dialog ref={ref} className="confirm lib-dialog" aria-labelledby="lib-dialog-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
+    <Modal className="confirm lib-dialog" alert={dialog.kind === 'delete'} outsidePress={false} onDismiss={onClose}>
       <form onSubmit={submit}>
         <div className="confirm-body">
-          <h2 id="lib-dialog-title">{heading}</h2>
+          <ModalTitle>{heading}</ModalTitle>
           {named && (
             <div className="lib-field">
               <label htmlFor="lib-name">Name</label>
-              <TextInput id="lib-name" ref={input} value={value} autoComplete="off" spellCheck={false} aria-invalid={!!(error || (problem && value !== initial))} onChange={(e) => { setValue(e.target.value); setError(null); }} />
+              <TextInput id="lib-name" data-autofocus value={value} autoComplete="off" spellCheck={false} aria-invalid={!!(error || (problem && value !== initial))} onChange={(e) => { setValue(e.target.value); setError(null); }} />
               {dialog.kind === 'rename' && dialog.entry.kind === 'model' && <p className="lib-note">Renames the file. The model’s name inside it stays as it is.</p>}
             </div>
           )}
@@ -1093,6 +1087,6 @@ function LibraryDialog({ dialog, folders, onClose, onSubmit }: {
           <button type="submit" className={`btn ${dialog.kind === 'delete' ? 'danger' : 'primary'}`} disabled={busy || !!problem || unchanged}>{confirm}</button>
         </div>
       </form>
-    </dialog>
+    </Modal>
   );
 }

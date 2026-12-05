@@ -8,7 +8,7 @@ import { MENUS, action, buildMenu, hintOf, isEnabled, isTyping, type ActionConte
 import { Canvas, type CanvasApi, type CanvasTarget } from './Canvas';
 import { clipboard, SNAPSHOT_MIME } from './clipboard';
 import { ContextMenu, type MenuState } from './ContextMenu';
-import { Dialog } from './Dialog';
+import { Dialog, modalOpen } from './Dialog';
 import type { OpenModel } from './core';
 import { FindReplace, type FindScope } from './FindReplace';
 import { GoTo } from './GoTo';
@@ -460,7 +460,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   // paste diagram objects, and carry the snapshot on the system clipboard so another window
   // can paste it. WebKit enables the menu items only when `before*` is cancelled.
   useEffect(() => {
-    const mine = () => !isTyping(document.activeElement) && !document.querySelector('dialog[open]');
+    const mine = () => !isTyping(document.activeElement) && !modalOpen();
     const enable = (e: Event) => { if (mine()) e.preventDefault(); };
     const copy = (cut: boolean) => (e: ClipboardEvent) => {
       if (!mine()) return;

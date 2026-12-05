@@ -2,8 +2,9 @@
 // left, its settings in the middle, a live preview with the output's size on the right, and where
 // it goes in the footer, which also shows progress and errors. Settings are remembered per model
 // and per format as they change; nothing is written until Export.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { keyLabel } from './actions';
+import { Modal, ModalTitle } from './Dialog';
 import { drawOptions, encode, exportableViews, fileName, fitScope, FORMATS, formatInfo, loadRemembered, runExport, saveRemembered, zipNames, type ExportResult, type Format, type ImageSettings, type Remembered, type Scope } from './exporting';
 import { baseName, type Host } from './host';
 import { CloseIcon } from './icons';
@@ -36,7 +37,6 @@ export function ExportDialog({ view, selection, theme, host, onDone, onClose }: 
   const ws = useWorkspace();
   const modelId = ws.model.summary.id;
   const modelName = ws.model.summary.name || 'Model';
-  const ref = useRef<HTMLDialogElement>(null);
   const [remembered, setRemembered] = useState<Remembered>(() => {
     const r = loadRemembered(modelId);
     // Open on what fits: the remembered scope when it applies here.
@@ -50,13 +50,6 @@ export function ExportDialog({ view, selection, theme, host, onDone, onClose }: 
   const { format, scope } = remembered;
   const settings = remembered.settings[format];
   const { colours, margin, transparent, scale, embedFonts: embed } = settings;
-  const ids = useId();
-
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-    d?.querySelector<HTMLButtonElement>('.export-go')?.focus();
-  }, []);
 
   /** Changes and remembers the choices. `last` and the folder change only by exporting, which
    *  closes the dialog, so what is shown is what is stored. */
@@ -144,15 +137,9 @@ export function ExportDialog({ view, selection, theme, host, onDone, onClose }: 
   const solid = dark ? 'The canvas’s colour' : 'White';
 
   return (
-    <dialog
-      ref={ref}
-      className="export-dialog"
-      aria-labelledby={`${ids}-title`}
-      onCancel={(e) => { e.preventDefault(); cancel(); }}
-      onClick={(e) => { if (e.target === ref.current && !busy) onClose(); }}
-    >
+    <Modal className="export-dialog" outsidePress={!busy} onDismiss={cancel}>
       <div className="export-head">
-        <h2 id={`${ids}-title`}>Export</h2>
+        <ModalTitle>Export</ModalTitle>
         <div className="segmented export-scope" role="radiogroup" aria-label="What to export">
           {scopes.map(([s, label, ok]) => (
             <button key={s} role="radio" aria-checked={scope === s} className={scope === s ? 'on' : undefined} disabled={!ok || busy} onClick={() => update({ scope: s })}>
@@ -232,13 +219,13 @@ export function ExportDialog({ view, selection, theme, host, onDone, onClose }: 
           {status.kind === 'ready' && <kbd className="export-again" data-tip="Export again">{keyLabel('Shift+Mod+E')} repeats</kbd>}
           <button className="btn" onClick={cancel}>Cancel</button>
           {!busy && (
-            <button className="btn primary export-go" onClick={() => void go()} disabled={scope === 'views' ? !views.length : !view}>
+            <button className="btn primary export-go" data-autofocus onClick={() => void go()} disabled={scope === 'views' ? !views.length : !view}>
               {status.kind === 'error' ? 'Try again' : 'Export'}
             </button>
           )}
         </div>
       </div>
-    </dialog>
+    </Modal>
   );
 }
 

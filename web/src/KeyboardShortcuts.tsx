@@ -1,8 +1,9 @@
 // The keyboard shortcuts panel (⌘/): every key the action registry binds, by group, written once
-// in actions.ts, plus the gestures and the keys inside lists and popovers. A modal <dialog>, so
-// Esc closes it and the global shortcuts stay quiet while it is open.
-import { useEffect, useMemo, useRef } from 'react';
+// in actions.ts, plus the gestures and the keys inside lists and popovers. A modal, so Esc closes
+// it and the global shortcuts stay quiet while it is open.
+import { useMemo } from 'react';
 import { ACTIONS, isMac, keyLabel, nameOf, type Action } from './actions';
+import { Modal, ModalTitle } from './Dialog';
 import { CloseIcon } from './icons';
 
 /** Groups in the order a newcomer needs them. */
@@ -76,11 +77,6 @@ function rowsOf(actions: Action[]): Row[] {
 }
 
 export function KeyboardShortcuts({ onClose }: { onClose(): void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
   const groups = useMemo(() => {
     const by = new Map<string, Action[]>();
     for (const a of ACTIONS) {
@@ -91,18 +87,12 @@ export function KeyboardShortcuts({ onClose }: { onClose(): void }) {
     return [...by.entries()].sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b));
   }, []);
   return (
-    <dialog
-      ref={ref}
-      className="shortcuts"
-      aria-labelledby="shortcuts-title"
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onClick={(e) => { if (e.target === ref.current) onClose(); }}
-    >
+    <Modal className="shortcuts" onDismiss={onClose}>
       <header className="sc-head">
-        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <ModalTitle>Keyboard shortcuts</ModalTitle>
         <span className="muted">Every action is also in the command palette, <kbd>{keyLabel('Mod+K')}</kbd></span>
         <span className="spacer" />
-        <button className="icon-btn" aria-label="Close" data-tip="Close (Esc)" onClick={onClose} autoFocus><CloseIcon size={14} /></button>
+        <button className="icon-btn" aria-label="Close" data-tip="Close (Esc)" onClick={onClose} data-autofocus><CloseIcon size={14} /></button>
       </header>
       <div className="sc-body">
         {groups.map(([group, actions]) => (
@@ -120,6 +110,6 @@ export function KeyboardShortcuts({ onClose }: { onClose(): void }) {
           <Rows rows={IN_LISTS} />
         </section>
       </div>
-    </dialog>
+    </Modal>
   );
 }
