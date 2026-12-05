@@ -28,7 +28,7 @@ export function Tabs({ onActivate, onClose, onMenu }: { onActivate(id: string): 
             tabIndex={id === active ? 0 : -1}
             aria-selected={id === active}
             className={`tab${id === active ? ' active' : ''}`}
-            title={name}
+            data-tip={name}
             data-view={id}
             onClick={() => onActivate(id)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onActivate(id); }}
@@ -38,7 +38,7 @@ export function Tabs({ onActivate, onClose, onMenu }: { onActivate(id: string): 
           >
             <span className="tab-icon">{matrix ? <GridIcon /> : v?.kind === 'archimate' ? <DiagramIcon /> : <PaperIcon />}</span>
             <span className="tab-name">{name}</span>
-            <button className="tab-close" aria-label={`Close ${name}`} title="Close (middle-click)" onClick={(e) => { e.stopPropagation(); onClose(id); }}>
+            <button className="tab-close" aria-label={`Close ${name}`} data-tip="Close (middle-click)" onClick={(e) => { e.stopPropagation(); onClose(id); }}>
               <CloseIcon size={12} />
             </button>
           </div>

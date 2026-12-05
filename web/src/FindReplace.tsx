@@ -90,7 +90,7 @@ export function FindReplace({ view, onShow, onShowAll, onClose }: FindPanelProps
 
   const count = !text ? '' : hits.length ? `${current < 0 ? '–' : current + 1} of ${hits.length}` : 'No match';
   const toggle = (on: boolean, set: (v: boolean) => void, label: string, short: ReactNode) => (
-    <button type="button" className={`icon-btn insp-toggle${on ? ' on' : ''}`} aria-pressed={on} aria-label={label} title={label} onClick={() => set(!on)}>
+    <button type="button" className={`icon-btn insp-toggle${on ? ' on' : ''}`} aria-pressed={on} aria-label={label} data-tip={label} onClick={() => set(!on)}>
       {short}
     </button>
   );
@@ -122,7 +122,7 @@ export function FindReplace({ view, onShow, onShowAll, onClose }: FindPanelProps
         <span className="find-count" aria-live="polite">{count}</span>
         {toggle(caseSensitive, setCase, 'Match case', 'Aa')}
         {toggle(wholeWord, setWhole, 'Whole word', <u>ab</u>)}
-        <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}><CloseIcon /></button>
+        <button type="button" className="icon-btn" aria-label="Close" data-tip="Close (Esc)" onClick={onClose}><CloseIcon /></button>
       </div>
       <div className="find-row">
         <TextInput

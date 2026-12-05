@@ -89,7 +89,7 @@ export function Splitter({ side, pane, setPane, toggle, min, max, label }: {
       aria-valuenow={pane.width}
       aria-valuemin={min}
       aria-valuemax={max}
-      title="Drag to resize · double-click to hide"
+      data-tip="Drag to resize · double-click to hide"
       onDoubleClick={toggle}
       onPointerDown={(e) => {
         if (e.button !== 0) return;

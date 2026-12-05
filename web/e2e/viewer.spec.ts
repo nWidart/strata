@@ -93,7 +93,7 @@ test('labels wrap between words only and are cut only when nothing else fits', a
   await openView(page, 'Layered View');
   const archisurance = page.locator('.react-flow__node .dn-label', { hasText: /^Archisurance$/ });
   await expect(archisurance).toBeVisible();
-  await expect(archisurance).not.toHaveAttribute('title');
+  await expect(archisurance).not.toHaveAttribute('data-tip');
   // The check itself sees a mid-word break when one is forced.
   await page.addStyleTag({ content: '.dn-label { overflow-wrap: anywhere !important; font-size: 30px !important; }' });
   expect((await labelReport(page)).midWord.length).toBeGreaterThan(0);

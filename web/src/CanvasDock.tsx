@@ -19,7 +19,7 @@ function DockButton({ icon, label, name, id, context, className }: { icon: React
     <button
       className={`dock-btn${className ? ` ${className}` : ''}`}
       aria-label={name}
-      title={key ? `${name} (${key})` : name}
+      data-tip={key ? `${name} (${key})` : name}
       disabled={!isEnabled(a, context)}
       onClick={() => a.run(context)}
     >
@@ -157,7 +157,7 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
         if (!p && !k) return <DockButton key={key} icon={<GlyphTile type={t} />} label={t.label} name={`New ${t.label}`} id={`create.type.${t.name}`} context={context} className="dock-recent" />;
         const name = p?.name ?? k!.name;
         return (
-          <button key={key} className="dock-btn dock-recent" aria-label={`New ${name}`} title={`New ${name} (${t.label})`} disabled={!isEnabled(action('create.element'), context)} onClick={() => (p ? addProfile(p) : addKind(k!))}>
+          <button key={key} className="dock-btn dock-recent" aria-label={`New ${name}`} data-tip={`New ${name} (${t.label})`} disabled={!isEnabled(action('create.element'), context)} onClick={() => (p ? addProfile(p) : addKind(k!))}>
             {p ? <ProfileTile profile={p} type={t} /> : <KindTile kind={k!} type={t} />}
             <span className="dock-label">{name}</span>
           </button>
@@ -168,7 +168,7 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
           ref={trigger}
           className="dock-btn dock-more-btn"
           aria-label="All element types"
-          title="All element types"
+          data-tip="All element types"
           aria-haspopup="menu"
           aria-expanded={open}
           disabled={!isEnabled(action('create.element'), context)}
@@ -188,7 +188,7 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
                       <button
                         key={p.id}
                         role="menuitem"
-                        title={`${p.name} (${types.get(p.conceptType)!.label})`}
+                        data-tip={`${p.name} (${types.get(p.conceptType)!.label})`}
                         onClick={() => {
                           setOpen(false);
                           addProfile(p);
@@ -233,7 +233,7 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
                       <button
                         key={`${k.conceptType}|${k.name}`}
                         role="menuitem"
-                        title={`${k.name} (${types.get(k.conceptType)!.label})`}
+                        data-tip={`${k.name} (${types.get(k.conceptType)!.label})`}
                         onClick={() => {
                           setOpen(false);
                           addKind(k);
@@ -283,7 +283,7 @@ export function EmptyCanvas({ context, mm, name }: { context: ActionContext; mm:
             </button>
           );
         })}
-        <button onClick={() => action('create.element').run(context)} title={`Any element type (${hintOf('create.element')})`}>
+        <button onClick={() => action('create.element').run(context)} data-tip={`Any element type (${hintOf('create.element')})`}>
           More…
           <kbd>{hintOf('create.element')}</kbd>
         </button>

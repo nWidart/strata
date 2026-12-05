@@ -11,19 +11,19 @@ export function ViewportPill({ context }: { context: ActionContext }) {
   const tip = (label: string, id: string) => `${label} (${hintOf(id)})`;
   return (
     <div className="viewport-pill" role="toolbar" aria-label="Zoom">
-      <button aria-label="Zoom out" title={tip('Zoom out', 'view.zoomOut')} onClick={() => zoomOut({ duration: 150 })}><ZoomOutIcon /></button>
-      <button className="zoom-level" aria-label={`Zoom ${percent}, reset to 100%`} title={tip('Actual size', 'view.actualSize')} onClick={() => zoomTo(1, { duration: 150 })}>
+      <button aria-label="Zoom out" data-tip={tip('Zoom out', 'view.zoomOut')} onClick={() => zoomOut({ duration: 150 })}><ZoomOutIcon /></button>
+      <button className="zoom-level" aria-label={`Zoom ${percent}, reset to 100%`} data-tip={tip('Actual size', 'view.actualSize')} onClick={() => zoomTo(1, { duration: 150 })}>
         {percent}
       </button>
-      <button aria-label="Zoom in" title={tip('Zoom in', 'view.zoomIn')} onClick={() => zoomIn({ duration: 150 })}><ZoomInIcon /></button>
+      <button aria-label="Zoom in" data-tip={tip('Zoom in', 'view.zoomIn')} onClick={() => zoomIn({ duration: 150 })}><ZoomInIcon /></button>
       <span className="pill-sep" />
-      <button aria-label={labelOf(fit, context)} title={tip(labelOf(fit, context), 'view.fit')} onClick={() => fit.run(context)}><FitIcon /></button>
+      <button aria-label={labelOf(fit, context)} data-tip={tip(labelOf(fit, context), 'view.fit')} onClick={() => fit.run(context)}><FitIcon /></button>
       {context.theme === 'dark' && (
         <button
           className={context.paper ? 'on' : undefined}
           aria-pressed={context.paper}
           aria-label="Paper"
-          title="Paper: show this view light, with its exact colours"
+          data-tip="Paper: show this view light, with its exact colours"
           disabled={!isEnabled(paper, context)}
           onClick={() => paper.run(context)}
         >

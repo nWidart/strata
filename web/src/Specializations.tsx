@@ -65,7 +65,7 @@ export function SpecializationsPanel({ onChooseImage, onSelectUses, onClose }: {
         <span className="muted">{count(profiles.size, 'specialization')}</span>
         <span className="spacer" />
         <button className="btn small" onClick={() => setAdding(true)}><PlusIcon />New specialization</button>
-        <button className="icon-btn" aria-label="Hide specializations" title="Hide specializations" onClick={onClose}><CloseIcon size={14} /></button>
+        <button className="icon-btn" aria-label="Hide specializations" data-tip="Hide specializations" onClick={onClose}><CloseIcon size={14} /></button>
       </div>
       {adding && <NewSpecialization onDone={() => setAdding(false)} />}
       {profiles.size === 0 && !adding ? (
@@ -84,10 +84,10 @@ export function SpecializationsPanel({ onChooseImage, onSelectUses, onClose }: {
                     {list.map((p) => (
                       <li key={p.id} className="specs-row" data-id={p.id}>
                         {isElement(p.conceptType) ? (
-                          <button className="specs-image" title={p.image ? 'Change image' : 'Choose image'} aria-label={`${p.image ? 'Change' : 'Choose'} the image of ${p.name}`} onClick={() => onChooseImage(p.id)}>
+                          <button className="specs-image" data-tip={p.image ? 'Change image' : 'Choose image'} aria-label={`${p.image ? 'Change' : 'Choose'} the image of ${p.name}`} onClick={() => onChooseImage(p.id)}>
                             {p.image ? <ProfileTile profile={p} type={mm.elements.find((e) => e.name === p.conceptType)!} /> : <ImageIcon size={14} />}
                           </button>
-                        ) : <span className="specs-image none" title="Relationship specializations have no image"><ItemIcon kind="relationship" type={p.conceptType} /></span>}
+                        ) : <span className="specs-image none" data-tip="Relationship specializations have no image"><ItemIcon kind="relationship" type={p.conceptType} /></span>}
                         {renaming === p.id ? (
                           <InlineEdit
                             className="inline-edit specs-rename"
@@ -97,9 +97,9 @@ export function SpecializationsPanel({ onChooseImage, onSelectUses, onClose }: {
                             onCancel={() => setRenaming(null)}
                           />
                         ) : (
-                          <button className="specs-name" title="Rename" onClick={() => setRenaming(p.id)}>{p.name}</button>
+                          <button className="specs-name" data-tip="Rename" onClick={() => setRenaming(p.id)}>{p.name}</button>
                         )}
-                        <button className="specs-uses" disabled={!p.uses} title={p.uses ? 'Select the concepts that use it' : 'Not used'} onClick={() => onSelectUses(p.id)}>
+                        <button className="specs-uses" disabled={!p.uses} data-tip={p.uses ? 'Select the concepts that use it' : 'Not used'} onClick={() => onSelectUses(p.id)}>
                           {p.uses ? count(p.uses, 'use') : 'unused'}
                         </button>
                         {p.image && isElement(p.conceptType) && (
@@ -108,7 +108,7 @@ export function SpecializationsPanel({ onChooseImage, onSelectUses, onClose }: {
                         <button
                           className="icon-btn specs-delete"
                           aria-label={`Delete ${p.name}`}
-                          title="Delete"
+                          data-tip="Delete"
                           onClick={() => {
                             const uses = model.profileUses(p.id) ?? [];
                             if (uses.length) setDeleting({ profile: p, uses });

@@ -488,7 +488,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
         </ul>
         <div className="nav-head">
           <span>Folders</span>
-          <button className="icon-btn" aria-label="New folder" title="New folder" onClick={() => setDialog({ kind: 'new-folder', parent: into })}><PlusIcon /></button>
+          <button className="icon-btn" aria-label="New folder" data-tip="New folder" onClick={() => setDialog({ kind: 'new-folder', parent: into })}><PlusIcon /></button>
         </div>
         <ul className="nav-list nav-tree" role="tree" aria-label="Folders">
           <li role="treeitem" aria-selected={folder === ''}>
@@ -505,7 +505,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
         <ul className="nav-list">
           {EXAMPLES.map((e) => (
             <li key={e.id}>
-              <button className="nav-item" onClick={() => onExample(e)} disabled={busy} title={e.description}>
+              <button className="nav-item" onClick={() => onExample(e)} disabled={busy} data-tip={e.description}>
                 <SampleIcon /><span className="nav-label">{e.name}</span>
               </button>
             </li>
@@ -514,7 +514,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
         <div className="lib-location">
           {root ? (
             <>
-              <span className="loc-path mono" title={root}>{root}</span>
+              <span className="loc-path mono" data-tip={root}>{root}</span>
               {lib.changeLocation && <button className="link-btn" onClick={() => void change(async () => { if (await lib.changeLocation!()) setScope({ kind: 'home' }); })}>Change…</button>}
             </>
           ) : (
@@ -525,7 +525,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
           <ThemeToggle />
           <span className="spacer" />
           <button className="link-btn" onClick={onNotation}>Notation</button>
-          <span className="muted" title={`ArchiMate 3.2 · Archi 4 and later · core ${coreVersion()}`}>v{coreVersion()}</span>
+          <span className="muted" data-tip={`ArchiMate 3.2 · Archi 4 and later · core ${coreVersion()}`}>v{coreVersion()}</span>
         </div>
       </nav>
 
@@ -549,10 +549,10 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
             <p className="lib-sub">{sub}</p>
           </div>
           <div className="lib-actions">
-            <button className="btn" onClick={onOpenFile} disabled={busy} title="Open a model file from anywhere, without adding it to the library">
+            <button className="btn" onClick={onOpenFile} disabled={busy} data-tip="Open a model file from anywhere, without adding it to the library">
               <OpenIcon />Open…<kbd>{hintOf('file.open')}</kbd>
             </button>
-            <button className="btn" title="Copy .archimate files into this folder, or add the model an Archi template makes" onClick={() => fileInput.current?.click()}><ImportIcon />Import…</button>
+            <button className="btn" data-tip="Copy .archimate files into this folder, or add the model an Archi template makes" onClick={() => fileInput.current?.click()}><ImportIcon />Import…</button>
             <input
               ref={fileInput}
               type="file"
@@ -604,8 +604,8 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
             </label>
           )}
           <div className="segmented layout-toggle" role="group" aria-label="Layout">
-            <button className={layout === 'grid' ? 'on' : undefined} aria-pressed={layout === 'grid'} aria-label="Grid" title="Grid" onClick={() => setLayout('grid')}><GridIcon /></button>
-            <button className={layout === 'list' ? 'on' : undefined} aria-pressed={layout === 'list'} aria-label="List" title="List" onClick={() => setLayout('list')}><ListIcon /></button>
+            <button className={layout === 'grid' ? 'on' : undefined} aria-pressed={layout === 'grid'} aria-label="Grid" data-tip="Grid" onClick={() => setLayout('grid')}><GridIcon /></button>
+            <button className={layout === 'list' ? 'on' : undefined} aria-pressed={layout === 'list'} aria-label="List" data-tip="List" onClick={() => setLayout('list')}><ListIcon /></button>
           </div>
         </div>
 
@@ -642,7 +642,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
                       const entry = rel ? models.find((m) => m.path === rel) : undefined;
                       return (
                         <li key={p}>
-                          <button className="recent" onClick={() => onOpen(host.request(p))} disabled={busy} title={p}>
+                          <button className="recent" onClick={() => onOpen(host.request(p))} disabled={busy} data-tip={p}>
                             <span className="recent-thumb">{entry ? <Thumbnail overview={overviewOf(entry)?.overview} /> : <FileIcon />}</span>
                             <span className="recent-text">
                               <span className="recent-name">{displayName(baseName(p))}</span>
@@ -703,7 +703,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
                   <ul className="hit-list">
                     {viewHits.map((h) => (
                       <li key={`${h.path}\0${h.id}`}>
-                        <button className="hit" onClick={() => openModel(h.path, h.id)} disabled={busy} title={`Open ${displayName(h.path)} at this view`}>
+                        <button className="hit" onClick={() => openModel(h.path, h.id)} disabled={busy} data-tip={`Open ${displayName(h.path)} at this view`}>
                           <DiagramIcon />
                           <span className="hit-name">{h.name}</span>
                           <span className="hit-where">{displayName(h.path)}</span>
@@ -723,7 +723,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
                         <span className="hit-where">{typeLabel(h.type)} · in {plural(h.places.length, 'model')}</span>
                         <span className="hit-models">
                           {h.places.map((p) => (
-                            <button key={p.path} className="chip" onClick={() => openModel(p.path, p.id)} disabled={busy} title={`Open ${displayName(p.path)} at ${h.name}`}>
+                            <button key={p.path} className="chip" onClick={() => openModel(p.path, p.id)} disabled={busy} data-tip={`Open ${displayName(p.path)} at ${h.name}`}>
                               {displayName(p.path)}
                             </button>
                           ))}
@@ -838,11 +838,11 @@ function ModelCard(props: ItemProps) {
       <div className="card-body" onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) props.onSelect(); }} onDoubleClick={props.onOpen}>
         <div className="card-text">
           <span className="card-title">
-            <span className="card-name" title={entry.path}>{name}</span>
+            <span className="card-name" data-tip={entry.path}>{name}</span>
             {m?.status && <StatusPill status={m.status} />}
           </span>
-          <span className={`card-meta${overview?.error !== undefined ? ' warn-text' : ''}`} title={overview?.error}>{meta ?? '\u00a0'}</span>
-          <span className="card-meta" title={exactly(time)}>{sort === 'created' ? `Created ${when(time)}` : `Edited ${when(time)}`}</span>
+          <span className={`card-meta${overview?.error !== undefined ? ' warn-text' : ''}`} data-tip={overview?.error}>{meta ?? '\u00a0'}</span>
+          <span className="card-meta" data-tip={exactly(time)}>{sort === 'created' ? `Created ${when(time)}` : `Edited ${when(time)}`}</span>
           {showFolder && parentOf(entry.path) && <span className="card-folder"><FolderIcon size={13} /><span>{parentOf(entry.path)}</span></span>}
           {m && m.tags.length > 0 && <span className="card-tags">{m.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>}
         </div>
@@ -867,11 +867,11 @@ function ModelRow(props: ItemProps) {
           <span className="row-label">{name}</span>
         </button>
       </td>
-      <td className="col-num">{o ? o.views.length.toLocaleString() : overview?.error !== undefined ? <span className="warn-text" title={overview.error}>—</span> : ''}</td>
+      <td className="col-num">{o ? o.views.length.toLocaleString() : overview?.error !== undefined ? <span className="warn-text" data-tip={overview.error}>—</span> : ''}</td>
       <td className="col-num">{o ? o.elements.toLocaleString() : ''}</td>
       <td>{m?.status && <StatusPill status={m.status} />}</td>
       <td className="muted-cell">{m?.owner}</td>
-      <td className="muted-cell" title={exactly(time)}>{when(time)}</td>
+      <td className="muted-cell" data-tip={exactly(time)}>{when(time)}</td>
       <td className="muted-cell">{parentOf(entry.path) || '—'}</td>
       <td className="col-actions">
         <StarButton name={name} starred={starred} onClick={onStar} />
@@ -887,7 +887,7 @@ function StatusPill({ status }: { status: string }) {
 
 function StarButton({ name, starred, onClick }: { name: string; starred: boolean; onClick(): void }) {
   return (
-    <button className={`icon-btn star${starred ? ' on' : ''}`} aria-pressed={starred} aria-label={`Star ${name}`} title={starred ? 'Remove star' : 'Star'} onClick={onClick}>
+    <button className={`icon-btn star${starred ? ' on' : ''}`} aria-pressed={starred} aria-label={`Star ${name}`} data-tip={starred ? 'Remove star' : 'Star'} onClick={onClick}>
       <StarIcon filled={starred} />
     </button>
   );
@@ -937,8 +937,8 @@ function ModelPanel({ entry, file, overview, starred, onOpen, onProperty, onStar
         {overview?.error !== undefined && <ErrorPanel error={{ file: null, message: overview.error }} />}
         {m && <MetadataFields key={entry.path} meta={m} onProperty={onProperty} />}
         <dl className="panel-facts">
-          <dt>Edited</dt><dd title={exactly(entry.modified)}>{when(entry.modified)}</dd>
-          <dt>File</dt><dd className="mono" title={file ?? entry.path}>{file ?? entry.path}</dd>
+          <dt>Edited</dt><dd data-tip={exactly(entry.modified)}>{when(entry.modified)}</dd>
+          <dt>File</dt><dd className="mono" data-tip={file ?? entry.path}>{file ?? entry.path}</dd>
           {o && <><dt>Format</dt><dd>{o.archive ? 'Archive (with images)' : 'Plain XML'}</dd></>}
           <dt>Size</dt><dd>{entry.size < 1024 * 1024 ? `${Math.max(1, Math.round(entry.size / 1024))} KB` : `${(entry.size / 1024 / 1024).toFixed(1)} MB`}</dd>
           {o && <><dt>Concepts</dt><dd>{plural(o.elements, 'element')}, {plural(o.relationships, 'relationship')}</dd></>}
@@ -957,7 +957,7 @@ function ModelPanel({ entry, file, overview, starred, onOpen, onProperty, onStar
             <h3 className="section-label">{plural(o.views.length, 'view')}</h3>
             {views.length > 0 ? (
               <ul className="panel-views">
-                {views.map((v) => <li key={v.id}><button onClick={() => onOpen(v.id)} title={`Open ${name} at this view`}>{v.name || 'Untitled view'}</button></li>)}
+                {views.map((v) => <li key={v.id}><button onClick={() => onOpen(v.id)} data-tip={`Open ${name} at this view`}>{v.name || 'Untitled view'}</button></li>)}
               </ul>
             ) : <p className="muted">This model has no views yet.</p>}
           </div>
