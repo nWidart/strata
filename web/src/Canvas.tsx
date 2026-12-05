@@ -630,7 +630,9 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
           onInit={(inst) => {
             const saved = viewports.get(view.id);
             if (saved) void inst.setViewport(saved);
-            else void inst.fitView({ padding: FIT_PADDING, maxZoom: 1.5 });
+            // An empty view has nothing to fit; a fit queued now would run on the first object
+            // created, moving the view (and leaving its inline rename) after it was placed.
+            else if (view.nodes.length) void inst.fitView({ padding: FIT_PADDING, maxZoom: 1.5 });
           }}
           onMoveStart={() => { moving.current = true; unhover(); }}
           onMoveEnd={(_, vp) => { moving.current = false; viewports.set(view.id, vp); }}

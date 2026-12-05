@@ -282,7 +282,10 @@ test('the Phase 2 demo script: start from a starter, add kinds, connect, import,
   await edit.fill('Azure Function');
   await edit.press('Enter');
   // Both functions' labels follow: the starter's and the new one.
-  await expect(page.locator('.dn-label', { hasText: '«Azure Function»' })).toHaveText(['Node «Azure Function»', 'notify-func «Azure Function»']);
+  const fnLabels = page.locator('.dn-label', { hasText: '«Azure Function»' });
+  await expect(fnLabels).toHaveCount(2);
+  await expect(fnLabels.filter({ hasText: /^Node/ })).toHaveText('Node «Azure Function»');
+  await expect(fnLabels.filter({ hasText: /^notify-func/ })).toHaveText('notify-func «Azure Function»');
   expect(await profileOf(fnConcept)).toEqual(['Azure Function']);
 
   // 7. Save: the library keeps it (no download); reopened from its card, it has the edits.
