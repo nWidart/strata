@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, mod, openFixture, openSample, test } from './helpers';
+import { expect, mod, openFixture, openSample, test, toastWith } from './helpers';
 
 // The problems panel (M4): every problem planted in fixtures/problems.archimate is listed with
 // its severity and line, a click jumps to it, fixes clear problems and undo brings them back, and
@@ -86,4 +86,18 @@ test('a toast follows the theme: dark on the dark theme', async ({ page }) => {
     return (Math.max(r, g, b) + Math.min(r, g, b)) / 510;
   });
   expect(lightness).toBeLessThan(0.3);
+});
+
+test('toasts stack, newest at the bottom, and the same message again shows once', async ({ page }) => {
+  await openSample(page);
+  const refuse = (name: string) => page.evaluate((n) => window.__strata.openBytes!(n, [...new TextEncoder().encode('<not a model')]), name);
+  await refuse('one.archimate');
+  await refuse('two.archimate');
+  await refuse('two.archimate');
+  // Announced from a live region.
+  const toasts = page.getByRole('region', { name: 'Notifications' }).locator('.app-toast');
+  await expect(toasts).toHaveCount(2);
+  const one = await toastWith(page, 'one.archimate').boundingBox();
+  const two = await toastWith(page, 'two.archimate').boundingBox();
+  expect(two!.y).toBeGreaterThan(one!.y);
 });

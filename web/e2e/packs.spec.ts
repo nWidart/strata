@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, fileText, fixture, keepName, mod, openSample, openView, test } from './helpers';
+import { expect, fileText, fixture, keepName, mod, openSample, openView, test, toastWith } from './helpers';
 
 // Specialization packs (Phase 2, S3): the bundled packs' kinds are offered before the model has
 // them and added on first use with their defaults, and "Import specializations…" copies chosen
@@ -55,7 +55,7 @@ test('import copies chosen specializations from a pack, once, in one step', asyn
   await expect(dialog.locator('.import-row', { hasText: 'Function App' }).locator('.picker-badge')).toHaveText('in model');
   await dialog.getByRole('region', { name: 'Serverless' }).locator('.import-category input').check();
   await dialog.getByRole('button', { name: 'Import 2' }).click();
-  await expect(page.locator('.app-toast').last()).toContainText('Added 0, skipped 2 already present');
+  await expect(toastWith(page, 'Added 0, skipped 2 already present')).toBeVisible();
   expect((await profiles(page)).length).toBe(3);
   expect(await images(page)).toBe(held);
 

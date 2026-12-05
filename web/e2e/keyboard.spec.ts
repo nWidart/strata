@@ -267,3 +267,44 @@ test('a file changed on disk: Enter reloads it when nothing is unsaved, and keep
   await page.keyboard.press('Escape');
   await expect(page.locator('.dirty-dot')).toBeVisible();
 });
+
+test('a toolbar is one tab stop, and the arrow keys move between its buttons without nudging the selection', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Business Process View');
+  // Each toolbar offers one button to Tab.
+  for (const name of ['Workspace', 'Zoom', 'Create']) {
+    await expect(page.getByRole('toolbar', { name }).locator('[tabindex="0"]'), name).toHaveCount(1);
+  }
+  await page.locator('.react-flow__node', { hasText: 'Handle Claim' }).first().click({ position: { x: 40, y: 8 } });
+  const pill = page.getByRole('toolbar', { name: 'Zoom' });
+  const zoomOut = pill.getByRole('button', { name: 'Zoom out' });
+  await zoomOut.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(pill.getByRole('button', { name: /^Zoom \d+%/ })).toBeFocused();
+  // Past either end, focus wraps around.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(pill.getByRole('button').last()).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(zoomOut).toBeFocused();
+  await expect(page).toHaveTitle('Business Process View — Archisurance — strata');
+  // The focused button becomes the toolbar's tab stop, and Tab leaves the toolbar.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Tab');
+  await expect(pill.locator(':focus')).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');
+  await expect(pill.getByRole('button', { name: /^Zoom \d+%/ })).toBeFocused();
+});
+
+test('the view tabs move with the arrow keys and open with Enter', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Business Process View');
+  await openView(page, 'Layered View');
+  const tabs = page.getByRole('tablist', { name: 'Open views' });
+  await tabs.getByRole('tab', { selected: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(tabs.getByRole('tab', { name: /Business Process View/ })).toBeFocused();
+  await expect(page.locator('.tab.active')).toContainText('Layered View');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab.active')).toContainText('Business Process View');
+});

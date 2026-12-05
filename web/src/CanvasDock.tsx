@@ -4,9 +4,11 @@
 // runs an action from the registry, so it does what the same key or palette entry does. Only
 // the element types the view's viewpoint allows are offered, as in Archi's palette.
 import { Menu } from '@base-ui/react/menu';
+import { Toolbar } from '@base-ui/react/toolbar';
 import type { BaseUIEvent } from '@base-ui/react/types';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { action, hintOf, isEnabled, matchesKey, type ActionContext } from './actions';
+import { ToolButton } from './toolbar';
 import { GlyphTile, KindTile, ProfileTile } from './ElementPicker';
 import { useFinalFocus } from './overlay';
 import { ChevronUpIcon, ConnectIcon, GroupIcon, NoteIcon } from './icons';
@@ -19,16 +21,17 @@ function DockButton({ icon, label, name, id, context, className }: { icon: React
   const a = action(id);
   const key = hintOf(a);
   return (
-    <button
+    <ToolButton
       className={`dock-btn${className ? ` ${className}` : ''}`}
       aria-label={name}
       data-tip={key ? `${name} (${key})` : name}
+     
       disabled={!isEnabled(a, context)}
       onClick={() => a.run(context)}
     >
       {icon}
       <span className="dock-label">{label}</span>
-    </button>
+    </ToolButton>
   );
 }
 
@@ -119,6 +122,8 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
 
   /** The grid moves by row with ↑ and ↓; the picker's key leaves the menu for the picker. */
   const onMenuKey = (e: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) => {
+    // The menu's keys stay in the menu: through the portal they would reach the dock's toolbar too.
+    if (e.key.startsWith('Arrow')) e.stopPropagation();
     const pick = action('create.element');
     if (pick.keys?.some((k) => matchesKey(e.nativeEvent, k))) {
       e.preventBaseUIHandler();
@@ -136,7 +141,7 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
     items[Math.min(items.length - 1, Math.max(0, i + step))].focus();
   };
   return (
-    <div className="canvas-dock" ref={dock} role="toolbar" aria-label="Create">
+    <Toolbar.Root className="canvas-dock" ref={dock} aria-label="Create">
       {recent.map((key) => {
         const kind = resolve(key);
         if (!kind) return null;
@@ -144,10 +149,10 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
         if (!p && !k) return <DockButton key={key} icon={<GlyphTile type={t} />} label={t.label} name={`New ${t.label}`} id={`create.type.${t.name}`} context={context} className="dock-recent" />;
         const name = p?.name ?? k!.name;
         return (
-          <button key={key} className="dock-btn dock-recent" aria-label={`New ${name}`} data-tip={`New ${name} (${t.label})`} disabled={!isEnabled(action('create.element'), context)} onClick={() => (p ? addProfile(p) : addKind(k!))}>
+          <ToolButton key={key} className="dock-btn dock-recent" aria-label={`New ${name}`} data-tip={`New ${name} (${t.label})`} disabled={!isEnabled(action('create.element'), context)} onClick={() => (p ? addProfile(p) : addKind(k!))}>
             {p ? <ProfileTile profile={p} type={t} /> : <KindTile kind={k!} type={t} />}
             <span className="dock-label">{name}</span>
-          </button>
+          </ToolButton>
         );
       })}
       <Menu.Root
@@ -158,6 +163,7 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
         modal={false}
       >
         <Menu.Trigger
+          render={<ToolButton />}
           className="dock-btn"
           aria-label="All element types"
           data-tip="All element types"
@@ -183,12 +189,12 @@ export function CanvasDock({ context, mm }: { context: ActionContext; mm: Metamo
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-      <span className="dock-sep" />
+      <Toolbar.Separator className="dock-sep" />
       <DockButton icon={<NoteIcon size={18} />} label="Note" name="Add note" id="create.note" context={context} />
       <DockButton icon={<GroupIcon size={18} />} label="Group" name="Add group" id="create.group" context={context} />
-      <span className="dock-sep" />
+      <Toolbar.Separator className="dock-sep" />
       <DockButton icon={<ConnectIcon size={18} />} label="Connect" name="Connect" id="create.connect" context={context} />
-    </div>
+    </Toolbar.Root>
   );
 }
 

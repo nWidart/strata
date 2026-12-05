@@ -1,6 +1,8 @@
+import { Toolbar } from '@base-ui/react/toolbar';
 import { useReactFlow, useViewport } from '@xyflow/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { action, hintOf, isEnabled, labelOf, type ActionContext } from './actions';
+import { ToolButton } from './toolbar';
 import { useDismissOutside } from './ElementPicker';
 import { ChevronUpIcon, FitIcon, LayoutIcon, PaperIcon, ZoomInIcon, ZoomOutIcon } from './icons';
 import { directed, isLayered, LAYOUT_CHOICES, type LayoutOptions } from './layout';
@@ -16,29 +18,30 @@ export function ViewportPill({ context }: { context: ActionContext }) {
   const percent = `${Math.round(zoom * 100)}%`;
   const tip = (label: string, id: string) => `${label} (${hintOf(id)})`;
   return (
-    <div className="viewport-pill" role="toolbar" aria-label="Zoom">
-      <button aria-label="Zoom out" data-tip={tip('Zoom out', 'view.zoomOut')} onClick={() => zoomOut({ duration: 150 })}><ZoomOutIcon /></button>
-      <button className="zoom-level" aria-label={`Zoom ${percent}, reset to 100%`} data-tip={tip('Actual size', 'view.actualSize')} onClick={() => zoomTo(1, { duration: 150 })}>
+    <Toolbar.Root className="viewport-pill" aria-label="Zoom">
+      <ToolButton aria-label="Zoom out" data-tip={tip('Zoom out', 'view.zoomOut')} onClick={() => zoomOut({ duration: 150 })}><ZoomOutIcon /></ToolButton>
+      <ToolButton className="zoom-level" aria-label={`Zoom ${percent}, reset to 100%`} data-tip={tip('Actual size', 'view.actualSize')} onClick={() => zoomTo(1, { duration: 150 })}>
         {percent}
-      </button>
-      <button aria-label="Zoom in" data-tip={tip('Zoom in', 'view.zoomIn')} onClick={() => zoomIn({ duration: 150 })}><ZoomInIcon /></button>
-      <span className="pill-sep" />
-      <button aria-label={labelOf(fit, context)} data-tip={tip(labelOf(fit, context), 'view.fit')} onClick={() => fit.run(context)}><FitIcon /></button>
+      </ToolButton>
+      <ToolButton aria-label="Zoom in" data-tip={tip('Zoom in', 'view.zoomIn')} onClick={() => zoomIn({ duration: 150 })}><ZoomInIcon /></ToolButton>
+      <Toolbar.Separator className="pill-sep" />
+      <ToolButton aria-label={labelOf(fit, context)} data-tip={tip(labelOf(fit, context), 'view.fit')} onClick={() => fit.run(context)}><FitIcon /></ToolButton>
       <LayoutButton context={context} />
       {context.theme === 'dark' && (
-        <button
+        <ToolButton
           className={context.paper ? 'on' : undefined}
           aria-pressed={context.paper}
           aria-label="Paper"
           data-tip="Paper: show this view light, with its exact colours"
+         
           disabled={!isEnabled(paper, context)}
           onClick={() => paper.run(context)}
         >
           <PaperIcon />
           <span className="pill-label">Paper</span>
-        </button>
+        </ToolButton>
       )}
-    </div>
+    </Toolbar.Root>
   );
 }
 
@@ -60,10 +63,10 @@ function LayoutButton({ context }: { context: ActionContext }) {
   };
   return (
     <div className="layout-split" ref={box}>
-      <button aria-label={label} data-tip={key ? `${label} (${key})` : label} disabled={!enabled} onClick={() => run.run(context)}>
+      <ToolButton aria-label={label} data-tip={key ? `${label} (${key})` : label} disabled={!enabled} onClick={() => run.run(context)}>
         <LayoutIcon />
-      </button>
-      <button
+      </ToolButton>
+      <ToolButton
         ref={trigger}
         className={`layout-more${open ? ' on' : ''}`}
         aria-label="Layout options"
@@ -73,7 +76,7 @@ function LayoutButton({ context }: { context: ActionContext }) {
         onClick={() => setOpen((o) => !o)}
       >
         <ChevronUpIcon />
-      </button>
+      </ToolButton>
       {open && <LayoutPopover context={context} label={label} enabled={enabled} onRun={() => { setOpen(false); run.run(context); }} onClose={close} />}
     </div>
   );

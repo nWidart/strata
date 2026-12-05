@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { changed, expect, expectInspectorTitle, fileText, fixture, mod, node, openFixture, openSample, openView, test } from './helpers';
+import { changed, expect, expectInspectorTitle, fileText, fixture, mod, node, openFixture, openSample, openView, test, toastWith } from './helpers';
 
 // Editing (M3): move, resize, nudge, rename, documentation and properties, remove from view,
 // delete from model, undo and redo, unsaved changes and saving. Every check on the file reads the
@@ -322,7 +322,7 @@ test('unsaved changes show a dot, ask before closing and are saved with ⌘S int
   let downloaded = false;
   page.on('download', () => { downloaded = true; });
   await page.locator('.ws-toolbar').getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('.app-toast')).toContainText('Saved viewer-cases.archimate to your library');
+  await expect(toastWith(page, 'Saved viewer-cases.archimate to your library')).toBeVisible();
   await expect(page.locator('.dirty-dot')).toHaveCount(0);
   await expect(page.locator('.ws-toolbar').getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
   expect(downloaded).toBe(false);

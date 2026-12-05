@@ -89,6 +89,9 @@ export async function settleCanvas(page: Page) {
 export const fileText = (page: Page) => page.evaluate(() => new TextDecoder().decode(window.__strata.model!()!.save()));
 
 /** A diagram object or connection on the canvas, by id. */
+/** The toast saying `text`; toasts stack, so others may show beside it. */
+export const toastWith = (page: Page, text: string) => page.locator('.app-toast', { hasText: text });
+
 export const node = (page: Page, id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
 
 /** Lines that differ between two texts (removed, added), after the common prefix and suffix. */

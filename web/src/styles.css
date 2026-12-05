@@ -428,14 +428,21 @@ kbd { font: 500 11px/1 var(--sans); color: var(--text-secondary); border: 1px so
 body.resizing { cursor: col-resize; user-select: none; }
 body.resizing * { pointer-events: none; }
 
+/* Toasts (toast.tsx): newest at the bottom, up to three at once. */
+.toasts {
+  position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 2000; width: max-content; max-width: min(560px, calc(100vw - 32px));
+  display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; outline: none;
+}
 .toast.app-toast {
-  position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 2000; max-width: min(560px, calc(100vw - 32px));
+  display: flex; align-items: baseline; max-width: 100%;
   font-size: 13px; color: var(--toast-text); background: var(--toast-bg); border: 1px solid var(--toast-border); padding: 7px 13px; border-radius: 8px; box-shadow: var(--shadow-pop);
 }
+.toast.app-toast[data-limited] { display: none; }
+.toast-message { margin: 0; }
 .toast-action { margin-left: 14px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; }
 .toast-action:hover { text-decoration: underline; }
 /* Above the canvas's creation dock. */
-.workspace ~ .toast.app-toast { bottom: 92px; }
+.workspace ~ .toasts { bottom: 92px; }
 
 /* Toolbar: 40px */
 .ws-toolbar { height: 40px; flex: none; padding: 0 8px 0 6px; gap: 6px; }
@@ -577,6 +584,8 @@ body.resizing * { pointer-events: none; }
 .matrix-empty p { color: var(--text-secondary); }
 
 /* Tabs: 34px */
+/* Tabs.tsx: the root only holds the value; the list is the strip. */
+.tabs-root { display: contents; }
 .tabs {
   flex: none; height: 34px; display: flex; align-items: stretch; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
   background: var(--bg-chrome); border-bottom: 1px solid var(--border-subtle);

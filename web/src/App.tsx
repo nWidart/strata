@@ -19,7 +19,7 @@ import type { OpenError } from './openError';
 import { overlayOpen } from './overlay';
 import { SAMPLE, exampleFile, makeModel, type Example, type Starter } from './starters';
 import { setThemeSetting, useTheme } from './theme';
-import { useToast } from './toast';
+import { toast, Toasts } from './toast';
 import { Workspace, type WorkspaceHandle } from './Workspace';
 
 interface Doc {
@@ -53,7 +53,6 @@ export function App({ host }: { host: Host }) {
   const [unsaved, setUnsaved] = useState<((c: UnsavedChoice) => void) | null>(null);
   /** The open file changed on disk: its path, while the app asks whether to reload it. */
   const [changedOnDisk, setChangedOnDisk] = useState<string | null>(null);
-  const [toast, showToast] = useToast();
   const { theme } = useTheme();
   const handle = useRef<WorkspaceHandle | null>(null);
   /** Models told that saving changed their file's form (`save`). */
@@ -115,12 +114,12 @@ export function App({ host }: { host: Host }) {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      if (docRef.current) showToast(`Could not open ${name ?? 'the model'}: ${message}`);
+      if (docRef.current) toast(`Could not open ${name ?? 'the model'}: ${message}`);
       else setError({ file: name, message });
     } finally {
       setBusy(false);
     }
-  }, [host, showToast]);
+  }, [host]);
 
   /** The save running now: one at a time, so a double-click does not save (or add) twice. */
   const saving = useRef<Promise<boolean> | null>(null);
@@ -153,18 +152,18 @@ export function App({ host }: { host: Host }) {
             : `Saved ${where.name} as an archive (a ZIP with model.xml and its images), as Archi saves a model with images`)
           : null;
         if (format) formatNoticed.current.add(d.id);
-        if (format) showToast(format);
-        else if (where.downloaded) showToast(`Downloaded a copy as ${where.name}`);
-        else if (where.added) showToast(`Saved ${where.name} to your library`);
+        if (format) toast(format);
+        else if (where.downloaded) toast(`Downloaded a copy as ${where.name}`);
+        else if (where.added) toast(`Saved ${where.name} to your library`);
         return true;
       } catch (e) {
-        showToast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+        toast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
         return false;
       }
     };
     saving.current ??= run().finally(() => { saving.current = null; });
     return saving.current;
-  }, [host, showToast]);
+  }, [host]);
 
   /** Before the model is closed or replaced: true to go ahead (saved, or discarded). */
   const confirmLeave = useCallback(async (): Promise<boolean> => {
@@ -259,12 +258,12 @@ export function App({ host }: { host: Host }) {
       closeRequested: (kind) => {
         void confirmLeave().then((go) => { if (go) host.close(kind); });
       },
-      error: showToast,
+      error: toast,
     };
     events.current = e;
     const off = host.connect(e);
     return () => { off(); events.current = null; };
-  }, [host, replace, closeModel, save, confirmLeave, textOrModel, runFirst, showToast]);
+  }, [host, replace, closeModel, save, confirmLeave, textOrModel, runFirst]);
 
   const base = useMemo(() => ({
     openFile: () => void replace(host.pickFile()),
@@ -278,13 +277,13 @@ export function App({ host }: { host: Host }) {
     showNotationSheet: () => { location.hash = '#/notation'; },
     setTheme: setThemeSetting,
     copy: (text: string, what: string) => {
-      navigator.clipboard.writeText(text).then(() => showToast(`${what} copied`), () => showToast(`Could not copy the ${what.toLowerCase()}`));
+      navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), () => toast(`Could not copy the ${what.toLowerCase()}`));
     },
     save: () => void save(false),
     saveAs: () => void save(true),
-    toast: showToast,
+    toast,
     host,
-  }), [replace, host, closeModel, save, showToast]);
+  }), [replace, host, closeModel, save]);
 
   /** The context in the library and the notation sheet: no model. */
   const startContext = useCallback((): ActionContext => {
@@ -377,7 +376,7 @@ export function App({ host }: { host: Host }) {
           onNewModel={base.newModel}
           onExample={base.openExample}
           onNotation={base.showNotationSheet}
-          toast={showToast}
+          toast={toast}
           dropped={libraryDrop}
         />
       )}
@@ -397,12 +396,7 @@ export function App({ host }: { host: Host }) {
           }}
         />
       )}
-      {toast && (
-        <div className="toast app-toast" role="status">
-          {toast.message}
-          {toast.action && <button className="toast-action" onClick={toast.action.run}>{toast.action.label}</button>}
-        </div>
-      )}
+      <Toasts />
     </>
   );
 }
