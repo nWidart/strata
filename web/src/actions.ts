@@ -95,8 +95,9 @@ export interface AppCommands {
   deleteFromModel(ids: string[]): void;
   /** Runs an alignment tool on the objects `ids`, the last being the primary selection. */
   align(ids: string[], alignment: Alignment): void;
-  /** Lays out the active view with ELK, off the main thread, then applies it in one step. */
-  layoutView(): void;
+  /** Lays out the active view, or only the objects `scope` (of one container), with ELK off the
+   *  main thread and the layout options, then applies it in one step. */
+  layoutView(scope: string[] | null): void;
   /** Stops a layout in progress; nothing moves. */
   cancelLayout(): void;
   // Creating (in the active view)
@@ -174,7 +175,10 @@ export interface Action {
 const hasView = (c: ActionContext) => c.view !== null && c.view.kind === 'archimate';
 const concept = (c: ActionContext) => (c.subject && (c.subject.kind === 'element' || c.subject.kind === 'relationship') ? c.subject : null);
 /** Selected diagram objects (not connections) in the active view. */
-const selectedObjects = (c: ActionContext) => (c.view ? c.view.nodes.filter((n) => c.selection.includes(n.id)) : []);
+const selectedObjects = (c: ActionContext) => {
+  const selected = new Set(c.selection);
+  return c.view ? c.view.nodes.filter((n) => selected.has(n.id)) : [];
+};
 
 /** Selected connections with bendpoints in the active view. */
 const bentConnections = (c: ActionContext) =>
@@ -219,19 +223,45 @@ const ordered = (c: ActionContext) => {
   return c.selection.filter((id) => ids.has(id));
 };
 
-/** Whether Align applies (GEF's `AlignmentAction`): two or more objects in one container, the
- *  primary among them once objects inside a selected one are left out. */
-function alignable(c: ActionContext): boolean {
-  const ids = ordered(c);
-  const parent = new Map(c.view?.nodes.map((n) => [n.id, n.parent]) ?? []);
+/** Each object's container in the active view. */
+const parents = (c: ActionContext) => new Map(c.view?.nodes.map((n) => [n.id, n.parent]) ?? []);
+
+/** The selected objects (`ids`, in the order selected) less those inside another selected one,
+ *  which move with it. */
+function outermost(ids: string[], parent: Map<string, string | null>): string[] {
   const selected = new Set(ids);
   const carried = (id: string): boolean => {
     for (let p = parent.get(id); p; p = parent.get(p)) if (selected.has(p)) return true;
     return false;
   };
-  const parts = ids.filter((id) => !carried(id));
+  return ids.filter((id) => !carried(id));
+}
+
+/** Two or more of `ids`, all in one container. */
+function siblings(ids: string[], parent: Map<string, string | null>): boolean {
+  return ids.length >= 2 && ids.every((id) => parent.get(id) === parent.get(ids[0]));
+}
+
+/** Whether Align applies (GEF's `AlignmentAction`): two or more objects in one container, the
+ *  primary among them once objects inside a selected one are left out. */
+function alignable(c: ActionContext): boolean {
+  const ids = ordered(c), parent = parents(c);
+  const parts = outermost(ids, parent);
   const primary = ids.at(-1);
-  return parts.length >= 2 && !!primary && parts.includes(primary) && parts.every((id) => parent.get(id) === parent.get(primary));
+  return !!primary && parts.includes(primary) && siblings(parts, parent);
+}
+
+/** What Lay out selection arranges: two or more selected objects of one container. */
+function layoutSelection(c: ActionContext): string[] | null {
+  const parent = parents(c);
+  const parts = outermost(ordered(c), parent);
+  return hasView(c) && siblings(parts, parent) ? parts : null;
+}
+
+/** What Lay out contents arranges: the objects in the one selected object, two or more. */
+function contents(c: ActionContext): string[] | null {
+  const inside = hasView(c) && c.node ? c.view!.nodes.filter((n) => n.parent === c.node!.id).map((n) => n.id) : [];
+  return inside.length >= 2 ? inside : null;
 }
 
 const position = (alignment: Alignment, label: string, enabled: (c: ActionContext) => boolean): Action => ({
@@ -374,8 +404,10 @@ export const ACTIONS: Action[] = [
   position('defaultSize', 'Default size', (c) => ordered(c).length > 0),
   {
     id: 'view.layout', group: 'View', label: 'Lay out view', keys: ['Shift+Mod+L'],
-    enabled: (c) => hasView(c) && c.view!.nodes.length > 0 && !c.layingOut, run: (c) => c.app.layoutView(),
+    enabled: (c) => hasView(c) && c.view!.nodes.length > 0 && !c.layingOut, run: (c) => c.app.layoutView(null),
   },
+  { id: 'view.layoutSelection', group: 'View', label: 'Lay out selection', enabled: (c) => !c.layingOut && !!layoutSelection(c), run: (c) => c.app.layoutView(layoutSelection(c)) },
+  { id: 'view.layoutContents', group: 'View', label: 'Lay out contents', enabled: (c) => !c.layingOut && !!contents(c), run: (c) => c.app.layoutView(contents(c)) },
   // Before Clear selection, which Esc also does.
   { id: 'view.cancelLayout', group: 'View', label: 'Cancel layout', keys: ['Escape'], enabled: (c) => c.layingOut, run: (c) => c.app.cancelLayout() },
   { id: 'view.fit', group: 'View', label: 'Fit to window', keys: ['Mod+0'], enabled: hasView, run: (c) => c.app.fit() },
@@ -543,7 +575,7 @@ const POSITION: MenuSpec = {
 };
 
 export const MENUS = {
-  node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', POSITION, '-', 'item.copyName', 'item.copyId'],
+  node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', POSITION, 'view.layoutSelection', 'view.layoutContents', '-', 'item.copyName', 'item.copyId'],
   edge: ['edit.rename', 'create.connect', 'item.revealInTree', '-', 'edit.deleteBendpoints', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
   pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'edit.paste', '-', 'view.layout', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper', '-', 'edit.copyImage', 'file.export'],
   tree: [
