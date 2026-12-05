@@ -489,7 +489,7 @@ body.resizing * { pointer-events: none; }
 .segmented button.on { background: var(--surface-elevated); color: var(--text-primary); box-shadow: var(--shadow-node); }
 
 /* Model tree: fixed 26px rows, windowed */
-.tree { flex: 1; min-height: 0; overflow: auto; position: relative; padding: 4px 0 12px; outline: none; font-size: 12.5px; overscroll-behavior: contain; }
+.tree { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; font-size: 12.5px; overscroll-behavior: contain; }
 .tree-space { position: relative; }
 .tree-row {
   position: absolute; left: 4px; right: 4px; height: 26px; display: flex; align-items: center; gap: 4px; padding-right: 8px;
