@@ -62,6 +62,7 @@ test('no two actions share a key unless they apply in different places, and the 
     'Backspace: edit.removeFromView, edit.deleteInTree', // canvas selection / model tree
     'Delete: edit.removeFromView, edit.deleteInTree',
     'Enter: item.openReference, edit.rename', // a view reference opens; anything else renames
+    'Escape: view.cancelLayout, selection.clear', // a layout running / anything else
   ]);
   // Desktop menu accelerators: each is either the app's own (File, Edit, the system's) or the
   // key of the registry action the item runs.

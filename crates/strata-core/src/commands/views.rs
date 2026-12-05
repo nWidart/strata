@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 
 use super::{
-    BoundsChange, CommandError, NestedRelationship, Placement, Tx, create, display_name,
+    BoundsChange, CommandError, NestedRelationship, Placement, Route, Tx, create, display_name,
     label_name, node_of, plural, refuse,
 };
 use crate::geometry::{self, Point};
@@ -15,6 +15,7 @@ use crate::metamodel::RelationshipType;
 use crate::model::{ObjectKind, RefKind, ViewKind};
 use crate::nesting;
 use crate::schema;
+use crate::view::BendpointsOverride;
 use crate::xml::NodeId;
 
 /// Sets the bounds of diagram objects. Bounds are relative to the parent object, as stored.
@@ -640,34 +641,59 @@ fn bent_connection(tx: &Tx, id: &str) -> Result<(NodeId, Vec<NodeId>), CommandEr
     Ok((node, bendpoints))
 }
 
-/// The stored form of a bendpoint at `x`, `y` on `connection` (see [`geometry::offsets`]).
-/// Refused in a view drawn with the Manhattan router, where Archi offers no bendpoint handles.
-fn offsets_at(
-    tx: &Tx,
-    connection: NodeId,
-    x: i32,
-    y: i32,
-) -> Result<(i32, i32, i32, i32), CommandError> {
-    let manhattan =
-        tx.m.connection(connection)
-            .is_some_and(|c| tx.m.router(c.view) == 2);
-    if manhattan {
+/// Refused in a view drawn with the Manhattan router, where Archi offers no bendpoint handles
+/// and routes the connections itself.
+fn refuse_manhattan(tx: &Tx, view: NodeId) -> Result<(), CommandError> {
+    if tx.m.router(view) == 2 {
         return refuse("this view routes its connections automatically (Manhattan router)");
     }
-    let Some((source, target)) = tx.m.connection_references(connection) else {
-        return refuse("the connection is missing an end");
+    Ok(())
+}
+
+/// The stored form of a bendpoint at `x`, `y` on the connection `id` (see
+/// [`geometry::offsets`]); refused in a Manhattan view.
+fn offsets_at(tx: &Tx, id: &str, x: i32, y: i32) -> Result<geometry::Offsets, CommandError> {
+    let Some(view) =
+        tx.m.by_id(id)
+            .and_then(|n| tx.m.connection(n))
+            .map(|c| c.view)
+    else {
+        return refuse(format!("{id} is not a connection"));
     };
-    Ok(geometry::offsets(
-        Point::new(x as f64, y as f64),
-        source,
-        target,
-    ))
+    refuse_manhattan(tx, view)?;
+    let bent = BendpointsOverride {
+        id: id.to_string(),
+        points: vec![Point::new(x as f64, y as f64)],
+    };
+    match tx.m.bendpoint_offsets(view, &[bent]).pop().flatten() {
+        Some(offsets) => Ok(offsets[0]),
+        None => refuse("the connection is missing an end"),
+    }
+}
+
+/// Where a connection's next bendpoint goes: before the first child that follows bendpoints.
+fn after_bendpoints(tx: &Tx, connection: NodeId) -> Option<NodeId> {
+    let doc = tx.doc();
+    schema::class_of(doc, connection)
+        .and_then(|c| schema::child_before(doc, connection, c, "bendpoint"))
+}
+
+/// Writes a bendpoint's offsets (EMF's defaults of 0 removed).
+fn put_offsets(
+    tx: &mut Tx,
+    bendpoint: NodeId,
+    (sx, sy, ex, ey): geometry::Offsets,
+) -> Result<(), CommandError> {
+    for (name, v) in BENDPOINT_ATTRS.iter().zip([sx, sy, ex, ey]) {
+        tx.put_attr(bendpoint, name, Some(&v.to_string()))?;
+    }
+    Ok(())
 }
 
 const BENDPOINT_ATTRS: [&str; 4] = ["startX", "startY", "endX", "endY"];
 
 /// `<bendpoint .../>` with these offsets; values of 0 are EMF's default and are not written.
-pub(super) fn bendpoint_xml((sx, sy, ex, ey): (i32, i32, i32, i32)) -> String {
+pub(super) fn bendpoint_xml((sx, sy, ex, ey): geometry::Offsets) -> String {
     let attrs: String = BENDPOINT_ATTRS
         .iter()
         .zip([sx, sy, ex, ey])
@@ -692,14 +718,10 @@ pub fn create_bendpoint(
             bendpoints.len()
         ));
     }
-    let offsets = offsets_at(tx, node, x, y)?;
+    let offsets = offsets_at(tx, id, x, y)?;
     let before = match bendpoints.get(index) {
         Some(&b) => Some(b),
-        None => {
-            let doc = tx.doc();
-            schema::class_of(doc, node)
-                .and_then(|c| schema::child_before(doc, node, c, "bendpoint"))
-        }
+        None => after_bendpoints(tx, node),
     };
     tx.insert_xml(node, before, &bendpoint_xml(offsets))?;
     tx.label(format!(
@@ -721,10 +743,8 @@ pub fn move_bendpoint(
     let Some(&b) = bendpoints.get(index) else {
         return refuse(format!("the connection has no bendpoint {index}"));
     };
-    let (sx, sy, ex, ey) = offsets_at(tx, node, x, y)?;
-    for (name, v) in BENDPOINT_ATTRS.iter().zip([sx, sy, ex, ey]) {
-        tx.put_attr(b, name, Some(&v.to_string()))?;
-    }
+    let offsets = offsets_at(tx, id, x, y)?;
+    put_offsets(tx, b, offsets)?;
     tx.label(format!(
         "Move a bendpoint of {}",
         label_name(tx.m, node, false)
@@ -772,6 +792,86 @@ pub fn delete_bendpoints(tx: &mut Tx, ids: &[String]) -> Result<(), CommandError
         ),
     };
     tx.label(label);
+    Ok(())
+}
+
+/// Places a view's objects and routes its connections as an automatic layout computed them
+/// (the app runs ELK), in one step. `bounds` are written as [`set_bounds`] writes them;
+/// each of `routes` replaces a connection's bendpoints with its `points`, absolute view
+/// coordinates stored as offsets from the new bounds (an empty list makes it straight). The
+/// connection's existing `<bendpoint>` elements are reused in order, so only what changes is
+/// written, and laying out a laid-out view changes nothing. Bendpoints are refused in a view
+/// drawn with the Manhattan router, as for a drag.
+pub fn apply_layout(
+    tx: &mut Tx,
+    view: &str,
+    bounds: &[BoundsChange],
+    routes: &[Route],
+) -> Result<(), CommandError> {
+    let view_node = create::archimate_view(tx, view)?;
+    let mut objects = Vec::with_capacity(bounds.len());
+    for item in bounds {
+        let node = node_of(tx.m, &item.id)?;
+        if tx.m.object(node).is_none_or(|o| o.view != view_node) {
+            return refuse(format!("{} is not an object of this view", item.id));
+        }
+        objects.push(node);
+    }
+    let mut connections = Vec::with_capacity(routes.len());
+    for route in routes {
+        let (node, bendpoints) = bent_connection(tx, &route.id)?;
+        if tx.m.connection(node).is_none_or(|c| c.view != view_node) {
+            return refuse(format!("{} is not a connection of this view", route.id));
+        }
+        connections.push((node, bendpoints));
+    }
+    if routes.iter().any(|r| !r.points.is_empty()) {
+        refuse_manhattan(tx, view_node)?;
+    }
+    for (item, &node) in bounds.iter().zip(&objects) {
+        put_bounds(tx, node, [item.x, item.y, item.width, item.height])?;
+    }
+    // Offsets from the objects' new places, so every route is worked out before any is written.
+    let bent: Vec<BendpointsOverride> = routes
+        .iter()
+        .map(|r| BendpointsOverride {
+            id: r.id.clone(),
+            points: r
+                .points
+                .iter()
+                .map(|p| Point::new(p.x as f64, p.y as f64))
+                .collect(),
+        })
+        .collect();
+    let offsets = tx.m.bendpoint_offsets(view_node, &bent);
+    for ((route, (node, existing)), offsets) in routes.iter().zip(&connections).zip(offsets) {
+        let Some(offsets) = offsets else {
+            return refuse(format!("{} is missing an end", route.id));
+        };
+        put_bendpoints(tx, *node, existing, &offsets)?;
+    }
+    tx.label(format!("Lay out {}", label_name(tx.m, view_node, false)));
+    Ok(())
+}
+
+/// Gives a connection exactly these bendpoints: its `existing` ones changed in place first,
+/// then the difference added or removed at the end.
+fn put_bendpoints(
+    tx: &mut Tx,
+    node: NodeId,
+    existing: &[NodeId],
+    offsets: &[geometry::Offsets],
+) -> Result<(), CommandError> {
+    for (&b, &o) in existing.iter().zip(offsets) {
+        put_offsets(tx, b, o)?;
+    }
+    for &b in existing.iter().skip(offsets.len()) {
+        tx.detach(b)?;
+    }
+    let before = after_bendpoints(tx, node);
+    for &o in offsets.iter().skip(existing.len()) {
+        tx.insert_xml(node, before, &bendpoint_xml(o))?;
+    }
     Ok(())
 }
 

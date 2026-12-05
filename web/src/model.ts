@@ -666,6 +666,10 @@ export type Command =
   | { type: 'deleteBendpoint'; id: string; index: number }
   /** Every bendpoint of the connections; refused when none has any. */
   | { type: 'deleteBendpoints'; ids: string[] }
+  /** An automatic layout (`layout.ts`) in one step: objects' bounds relative to their parent,
+   *  and connections' new bendpoints in absolute view coordinates (empty: straight). Values that
+   *  do not change are not written. Bendpoints are refused with the Manhattan router. */
+  | { type: 'applyLayout'; view: string; bounds: BoundsChange[]; routes: BendpointsOverride[] }
   /** One end of a connection onto another object or connection of its view (Archi's
    *  reconnect). A relationship's end changes too, and its connections in other views follow
    *  (moved, or removed where the new end is not shown; the outcome's diagnostics say so). */

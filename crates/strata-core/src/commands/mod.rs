@@ -123,6 +123,14 @@ pub enum Command {
     DeleteBendpoints {
         ids: Vec<String>,
     },
+    /// Place a view's objects and route its connections as an automatic layout computed them,
+    /// in one step: `bounds` relative to each object's parent, `routes` each connection's new
+    /// bendpoints in absolute view coordinates (see [`views::apply_layout`]).
+    ApplyLayout {
+        view: String,
+        bounds: Vec<BoundsChange>,
+        routes: Vec<Route>,
+    },
     /// Move one end of a connection to `to`, another object or connection of its view, as
     /// Archi's reconnect does. A relationship's connection changes the relationship's end too,
     /// so its connections in this view and others follow (see [`reconnect`]). Refused where
@@ -326,6 +334,14 @@ pub struct BoundsChange {
     pub height: Option<i32>,
 }
 
+/// A connection's new bendpoints, in absolute view coordinates, first to last: a
+/// [`crate::view::BendpointsOverride`] with whole-pixel points, so a [`Command`] stays `Eq`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Route {
+    pub id: String,
+    pub points: Vec<Point>,
+}
+
 /// Where an object goes, relative to its new parent.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Placement {
@@ -433,6 +449,11 @@ pub fn execute(m: &mut Model, ids: &mut IdGen, command: &Command) -> Result<Chan
         }
         Command::DeleteBendpoint { id, index } => views::delete_bendpoint(&mut tx, id, *index),
         Command::DeleteBendpoints { ids } => views::delete_bendpoints(&mut tx, ids),
+        Command::ApplyLayout {
+            view,
+            bounds,
+            routes,
+        } => views::apply_layout(&mut tx, view, bounds, routes),
         Command::Reconnect { id, end, to } => reconnect::reconnect(&mut tx, id, *end, to),
         Command::Rename { id, name } => concepts::rename(&mut tx, id, name),
         Command::Replace { query, with, ids } => {

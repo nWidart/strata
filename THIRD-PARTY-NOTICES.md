@@ -1,8 +1,16 @@
 # Third-party notices
 
-strata is MIT licensed (see [LICENSE](LICENSE)). The icons in the specialization packs below are
-not: they stay under their owners' terms. [presets/packs/README.md](presets/packs/README.md#vendor-icon-licences)
+strata is MIT licensed (see [LICENSE](LICENSE)). The library and the icons in the specialization
+packs below are not: they stay under their owners' terms. [presets/packs/README.md](presets/packs/README.md#vendor-icon-licences)
 quotes those terms and lists the packages and versions used.
+
+## elkjs
+
+Auto-layout uses [elkjs](https://github.com/kieler/elkjs) 0.12.2, the Eclipse Layout Kernel
+compiled to JavaScript, Copyright (c) Kiel University and others. It is distributed unmodified in
+the web and desktop apps, under the Eclipse Public License 2.0
+(https://www.eclipse.org/legal/epl-2.0/), one of its two licence options (EPL-2.0 OR
+GPL-3.0-or-later). Its source code is available at https://github.com/kieler/elkjs, tag 0.12.2.
 
 ## Microsoft Azure icons
 

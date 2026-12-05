@@ -88,6 +88,10 @@ export interface AppCommands {
   deleteFromModel(ids: string[]): void;
   /** Runs an alignment tool on the objects `ids`, the last being the primary selection. */
   align(ids: string[], alignment: Alignment): void;
+  /** Lays out the active view with ELK, off the main thread, then applies it in one step. */
+  layoutView(): void;
+  /** Stops a layout in progress; nothing moves. */
+  cancelLayout(): void;
   // Creating (in the active view)
   /** Adds an element of `type` (with the specialization `profile`, an id, or the pack kind
    *  `pack`, added on first use) at the pointer or a free spot, named right away; without a
@@ -132,6 +136,8 @@ export interface ActionContext {
   history: HistoryState;
   /** Something copied can be pasted. */
   canPaste: boolean;
+  /** The active view is being laid out (ELK is running). */
+  layingOut: boolean;
   app: AppCommands;
 }
 
@@ -356,6 +362,12 @@ export const ACTIONS: Action[] = [
   position('matchHeight', 'Match height', matchable),
   position('matchSize', 'Match size', matchable),
   position('defaultSize', 'Default size', (c) => ordered(c).length > 0),
+  {
+    id: 'view.layout', group: 'View', label: 'Lay out view', keys: ['Shift+Mod+L'],
+    enabled: (c) => hasView(c) && c.view!.nodes.length > 0 && !c.layingOut, run: (c) => c.app.layoutView(),
+  },
+  // Before Clear selection, which Esc also does.
+  { id: 'view.cancelLayout', group: 'View', label: 'Cancel layout', keys: ['Escape'], enabled: (c) => c.layingOut, run: (c) => c.app.cancelLayout() },
   { id: 'view.fit', group: 'View', label: 'Fit to window', keys: ['Mod+0'], enabled: hasView, run: (c) => c.app.fit() },
   { id: 'view.actualSize', group: 'View', label: 'Actual size (100%)', keys: ['Mod+1'], enabled: hasView, run: (c) => c.app.zoomTo(1) },
   { id: 'view.zoomIn', group: 'View', label: 'Zoom in', keys: ['Mod+=', 'Mod++'], enabled: hasView, run: (c) => c.app.zoomBy(1) },
@@ -523,7 +535,7 @@ const POSITION: MenuSpec = {
 export const MENUS = {
   node: ['edit.rename', 'create.connect', 'item.openReference', 'item.revealInTree', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', POSITION, '-', 'item.copyName', 'item.copyId'],
   edge: ['edit.rename', 'create.connect', 'item.revealInTree', '-', 'edit.deleteBendpoints', '-', 'edit.removeFromView', 'edit.deleteFromModel', '-', 'item.copyName', 'item.copyId'],
-  pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'edit.paste', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
+  pane: ['create.element', 'create.note', 'create.group', '-', 'edit.undo', 'edit.redo', '-', 'edit.paste', '-', 'view.layout', '-', 'view.fit', 'view.actualSize', '-', 'selection.all', '-', 'view.paper'],
   tree: [
     'edit.rename',
     'item.revealInView',
