@@ -2,7 +2,8 @@
 
 Sections 1 to 5 are the proof-of-concept plan. The PoC is complete (M5) and those sections stay as
 the record of how strata is built. Section 6 is the roadmap, section 7 the plan for Phase 2, section 8 the plan for Phase 3,
-section 9 the plan for the library, section 10 the relationship matrix and section 11 the plan for Phase 4.
+section 9 the plan for the library, section 10 the relationship matrix, section 11 the plan for Phase 4 and section 12
+auto-layout.
 From Phase 2 on strata is a product, not a PoC: new work is planned and described as such.
 
 Archi facts marked *(verified)* were checked against `archimatetool/archi` master; *(unverified)*
@@ -533,6 +534,10 @@ Sizes are relative (S/M/L), not dates.
   relationship type, and editable. Planned in section 10.
 - *(Status: X1 and X2 done; see section 10.)*
 
+**Auto-layout (next)**
+- Lay out a view, or a selection, with elkjs, written into the file as bounds and bendpoints in
+  one undo step. Planned in section 12.
+
 **Library (alongside Phase 2)**
 - A library of models in place of the start screen: folders, model cards with thumbnails,
   stars, status and owner, and search across every model. Planned in section 9.
@@ -560,8 +565,7 @@ Sizes are relative (S/M/L), not dates.
 | No gap analysis | Compare two plateaus, two files or two Git revisions; added, removed and changed, on canvas and as a table | After Phase 5 |
 | Paid Excel export | Free XLSX export and import | Phase 4 |
 | Blank-page start; vendor services must be modelled by hand | Specialization packs (Azure, AWS, Google Cloud, Kubernetes) and starter models, stored as Archi specializations so Archi still opens the file | Phase 2 |
-
-Auto-layout with elkjs, which umlaut already integrates, is a further differentiator.
+| Archi computes no layout; imported and generated views are piles to untangle | Auto-layout with elkjs (layered, tree, organic, grid), written as bounds and bendpoints Archi reads | After the matrix |
 
 ## 7. Phase 2: specializations and presets
 
@@ -1522,7 +1526,150 @@ pull request.
 | The HTML report as one file grows large for big models | Measure in E4 on the 20 MB model; fall back to a folder with one data file if it is over 50 MB |
 | A 4.x model edited in strata keeps its old version | It stays a valid 4.x file that Archi upgrades on its next save; strata never upgrades the version silently |
 
-## 12. Open questions and risks
+## 12. Auto-layout
+
+Archi stores a layout and never computes one: every object is placed by hand, and a view built
+from an import, a script or a starter is a pile to untangle. Archi has no layout command
+*(verified in Archi 5.5: the editor plugin has no layout action; Zest's layouts serve only the
+Navigator and Visualiser)*. strata lays out a view
+with [elkjs](https://github.com/kieler/elkjs) (the Eclipse Layout Kernel compiled to JavaScript,
+which umlaut already uses) and writes the result into the file as Archi would store a layout drawn
+by hand: bounds and bendpoints, nothing else. This is the differentiator in section 6.
+
+**Demo script:** on Archisurance, open a view and scramble it; ⌘K "Lay out view" places every object in layers with orthogonal lines,
+groups and nested elements resized to hold their children; ⌘Z puts every object back in one
+step; ⇧⌘Z redoes it; the saved file differs only on `bounds` lines and `bendpoint` elements; Archi
+opens it and draws the same picture.
+
+### Scope
+
+- **A whole view, then a selection.** A1 lays out the whole view. A2 adds "Lay out selection":
+  the selected objects of one container are arranged among themselves, at the top-left of their
+  current bounds, and the rest of the view does not move. The contents of one group or element
+  are laid out by selecting them (or with "Lay out contents" on the container).
+- **ArchiMate views only.** Sketch and Canvas views are not drawn yet (Phase 4).
+- **Out of scope:** incremental layout that keeps the user's mental map (ELK's interactive mode),
+  animating the move, layout on create or paste, and a layout stored in the file. A preview before
+  applying is not needed: one undo step puts everything back.
+
+### Design
+
+- **ELK runs in the web app, the result reaches the file through one core command.** The web app
+  builds the ELK graph from `view(id)`, runs ELK and sends the result as a new command,
+  `ApplyLayout { view, bounds: BoundsChange[], routes: Route[] }`, where a `Route` is a connection
+  id and its bendpoints in absolute view coordinates. The core applies the bounds as `SetBounds`
+  does (EMF defaults removed, `-1` kept where the size does not change), then replaces each
+  routed connection's bendpoints, computing their stored offsets (`geometry::offsets`) from the
+  new bounds. All of it is one journal entry, "Lay out ‹view›". A value that does not change
+  writes nothing, and a connection whose bendpoints come out equal keeps its elements, so laying
+  out a laid-out view twice is a no-op in the file. The layout rules stay in TypeScript beside
+  ELK; the core only checks and writes, as it does for a drag.
+- **Graph.** Every diagram object is an ELK node at its current size (Archi's default sizes
+  resolved). Leaves keep their size; only containers (groups and elements holding children) are
+  resized, to hold their laid-out children with padding that leaves room for the container's
+  label. Nesting is ELK hierarchy (`elk.hierarchyHandling: INCLUDE_CHILDREN`), so lines between
+  objects in different containers are laid out in one pass. Positions are rounded to whole pixels;
+  spacing is a multiple of the grid (12 px). The laid-out view keeps its current top-left, so it
+  does not jump on the canvas.
+- **Edges.** A connection between two objects is an ELK edge, plain note and group connections
+  included. Left out of ELK: connections that end on a connection (ELK joins nodes only),
+  connections hidden because they are nested (they stay untouched), and loops on one object (they
+  keep their bendpoints, which are stored relative to the object and move with it).
+- **Bendpoints are written, not cleared.** ELK's layered algorithm routes lines orthogonally; the
+  inner points of each route become the connection's bendpoints. Archi's `OrthogonalAnchor`
+  aims straight at the first and last bendpoint when it lies within the object's width or
+  height, which ELK's routes guarantee, so Archi draws the same right angles from the stored
+  points. A connection that ends on a connection gets its bendpoints removed, so it runs straight
+  to the middle of its target line wherever that line now goes. In a view drawn with the
+  Manhattan router (`router` 2) no bendpoints are sent: the core refuses them there, as it does
+  for a drag, and Archi routes those lines itself. A2 adds "Straight lines", which clears the
+  bendpoints of every routed connection instead.
+- **Algorithms and options (A2).** A popover from the command, remembered per model by the app
+  (not in the file), as matrix settings are:
+  - *Layered* (`layered`, the default): direction down, right, up or left. With "Keep ArchiMate
+    layers" (on by default, and always on in A1), ELK's partitioning puts Motivation, Strategy,
+    Business, Application, Technology and Physical, then Implementation & Migration, in bands in
+    that order, as architects draw layered views. A group takes the topmost band of the elements
+    it holds. The layer of each type comes from `metamodel()`. Serving, Realization and
+    Specialization lines are given to ELK reversed, so what is served or realized sits above.
+  - *Tree* (`mrtree`): for composition and aggregation hierarchies such as capability maps.
+  - *Organic* (`stress`): for dense views with no direction.
+  - *Grid* (`rectpacking`): for views with few or no lines, such as an application landscape.
+  - *Spacing*: compact, normal or roomy (24, 36 or 48 px between objects).
+- **Off the main thread.** elkjs runs in its own Web Worker (`elk-worker.min.js`, about 1.5 MB),
+  loaded on the first layout, so the canvas keeps responding. While it runs, a pill on the canvas
+  says "Laying out…" with Cancel (and Esc), which terminates the worker. The result is applied only
+  if the view has not changed since it was read (the history position is the same); otherwise it is
+  dropped with a toast.
+- **Licence.** elkjs is "EPL-2.0 OR GPL-3.0-or-later"; strata takes it under EPL-2.0, a weak,
+  file-level copyleft that allows an unmodified library inside an MIT program. elkjs is used
+  unmodified as a dependency; strata's own code stays MIT. EPL-2.0 asks that a binary
+  distribution say where the library's source is: THIRD-PARTY-NOTICES.md gets an elkjs entry
+  (version, licence, source URL), and the About dialog links to it. Pinned at `0.12.2` (npm's
+  `latest`, the version umlaut uses).
+
+### Milestones
+
+**A1 — Lay out a whole view (M)**
+- `ApplyLayout` in the core, wasm and `model.ts`; elkjs pinned, in a worker; layered layout, down,
+  with nesting, routes written as bendpoints and connection-to-connection lines straightened;
+  "Lay out view" in ⌘K and the canvas menu; the running pill with Cancel; the licence notice.
+- *Accepted when:* Rust tests show bounds and bendpoints written in one undo step, undo giving
+  the original bytes, stored offsets that route back to the given points through the new bounds,
+  a second identical layout changing nothing, and routes refused in a Manhattan view; in
+  Playwright, a scrambled view laid out has no overlapping siblings and every child inside its
+  parent, the saved diff touches only `bounds` and `bendpoint` lines, one undo restores the file
+  byte for byte, and a change made while ELK runs drops the result; the oracle has Archi re-save a
+  laid-out model unchanged; on `strata gen --elements 500 --views 1 --density 1.7` the layout
+  finishes in under 5 s with no main-thread frame over 50 ms.
+- *(Status: done. `ApplyLayout` (`commands/views.rs`) writes bounds as `SetBounds` does and
+  reuses a connection's `<bendpoint>` elements in order, with offsets worked out from the new
+  bounds in one pass (`Model::bendpoint_offsets`), so a connection ending on a routed one aims at
+  its new route; `crates/strata-core/tests/layout.rs` covers it, and the oracle's "layout"
+  scenario has Archi 5.5 re-save it byte for byte. `web/src/layout.ts` builds the ELK graph
+  (layered, down, `INCLUDE_CHILDREN`, orthogonal routes in root coordinates, the bands above),
+  runs elkjs 0.12.2 in its worker, keeps the view's top-left and rounds absolute coordinates so
+  right angles survive. "Lay out view" is in ⌘K, the canvas menu and ⇧⌘L; the pill's Cancel or
+  Esc terminates the worker; the result is dropped when `view()` no longer returns the same
+  object. `web/e2e/layout.spec.ts` runs the demo script, cancel and the stale drop. The dense
+  gate: 1.65 s, no long task while ELK runs, 15 ms in the core to apply 500 bounds and 811
+  routes; above 150 objects ELK's thoroughness drops to 1 (15 s otherwise). Departures: ELK's
+  model-order option is off (it cost 5× on dense views), and flows and triggers stack downward
+  inside a band, see the risks.)*
+
+**A2 — Options and selection (M)**
+- The options popover (algorithm, direction, ArchiMate layer bands, spacing, straight lines),
+  remembered per model; "Lay out selection" and "Lay out contents".
+- *Accepted when:* with layer bands, every Business object sits above every Application object
+  and that above every Technology object on Archisurance's Layered View; laying out a selection
+  moves only the selected objects and keeps their top-left; each algorithm runs on a fixture
+  view in Playwright; screenshots of a laid-out view in both themes in `docs/`.
+
+### Tests
+
+- **Rust** (`crates/strata-core/tests/layout.rs`): `ApplyLayout` on
+  `fixtures/viewer-cases.archimate` and Archisurance: one journal entry, byte-identical undo,
+  minimal edits (only `bounds` attributes and `bendpoint` elements change), idempotence, nested
+  bounds kept relative to the parent, Manhattan refusal, unknown or foreign ids refused.
+- **Playwright** (`web/e2e/layout.spec.ts`): the demo script; overlap and containment checks on
+  the laid-out view through `window.__strata`; the diff check; cancel and the stale-result drop.
+- **Oracle**: a laid-out fixture re-saved by Archi byte for byte.
+- **Performance**: the opt-in gate in `layout.spec.ts` (`STRATA_PERF_DENSE`) times layout on the
+  dense synthetic view.
+
+### Risks and questions
+
+| Risk or question | Plan |
+|---|---|
+| ELK's right angles look bent in Archi if its anchors do not aim as expected | A1 checks Archi's drawing of a laid-out fixture by hand and with the oracle; if needed, straight lines become the default |
+| Layered layout of a dense 500-object view takes several seconds | Worker plus Cancel; the A1 gate measures it; if too slow, Organic or Grid is offered for large views |
+| A layout throws away hand-made arrangement | One undo step; "Lay out selection" in A2 limits the blast radius |
+| Leaf objects keep sizes too small for their labels | Out of scope; Default size (alignment tools) fixes them first |
+| Snap positions to the grid? | No (decided 2026-12-05): snapping moves objects off ELK's routes, so lines would bend. Spacing on the grid keeps most positions near it |
+| Flow and triggering chains stack downward inside a band (Register, Accept, Valuate, Pay in a column), where architects draw them left to right | Found in A1. Leaving them out of ELK puts them in one row but in no particular order, with straight lines crossing boxes; ELK's in-layer order constraints do not keep nodes in one layer. A2 tries laying out such chains as rows of their own |
+| EPL-2.0 obligations in the bundled web and desktop app | Notice and source link in THIRD-PARTY-NOTICES.md and About; the library is not modified |
+
+## 13. Open questions and risks
 
 Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3 have their own in sections 7 and 8.
 
@@ -1614,3 +1761,12 @@ Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3
     library's header.
 19. Phase 3 is on hold until strata shows adoption. That includes share links, hosted or not.
     The relationship matrix comes next.
+
+## Decisions (2026-12-05)
+
+1. Auto-layout (section 12) is approved. A1 lays out a whole view; A2 adds options and the
+   selection.
+2. "Keep ArchiMate layers" is on by default.
+3. Laid-out positions are not snapped to the grid, so ELK's right angles survive.
+4. elkjs is taken under EPL-2.0, unmodified, pinned at 0.12.2, with a notice in
+   THIRD-PARTY-NOTICES.md and About.

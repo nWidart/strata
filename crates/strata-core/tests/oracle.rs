@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
-use strata_core::commands::{BoundsChange, NewEnd, Place, StyleEdit};
+use strata_core::commands::{BoundsChange, NewEnd, Place, Point, Route, StyleEdit};
 use strata_core::{Command, Editor};
 
 const ARCHISURANCE: &[u8] = include_bytes!("../../../fixtures/archi/Archisurance.archimate");
@@ -79,6 +79,13 @@ fn bounds(items: Vec<BoundsChange>) -> Command {
     Command::SetBounds {
         items,
         nudge: false,
+    }
+}
+
+fn route(id: &str, points: &[(i32, i32)]) -> Route {
+    Route {
+        id: id.into(),
+        points: points.iter().map(|&(x, y)| Point { x, y }).collect(),
     }
 }
 
@@ -433,6 +440,25 @@ fn scenarios() -> Vec<(&'static str, &'static [u8], Vec<Command>)> {
                     relationship_type: s("FlowRelationship"),
                 },
             ],
+        ),
+        (
+            // Auto-layout (PLAN.md §12): bounds, a container resized, new bendpoints on a
+            // connection that had none (its tag opens), one changed in place, one already straight.
+            "layout",
+            ARCHISURANCE,
+            vec![Command::ApplyLayout {
+                view: s("4165"),
+                bounds: vec![
+                    b("4196", Some(864), Some(72), None, None),
+                    b("4194", Some(696), Some(216), None, None),
+                    b("4174", Some(240), Some(24), Some(468), Some(504)),
+                ],
+                routes: vec![
+                    route("4a9bb550", &[(756, 300), (900, 300)]),
+                    route("4220", &[(900, 360)]),
+                    route("40d54571", &[]),
+                ],
+            }],
         ),
         ("notes and another model", TESTMODEL1, vec![]),
     ]

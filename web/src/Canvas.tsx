@@ -25,7 +25,7 @@
 // - Reconnecting (Archi's reconnect): a selected connection's end handles drag that end onto
 //   another object or connection (canvasCreate.tsx), in any view, the Manhattan router's too.
 import { clipboard } from './clipboard';
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Background, ReactFlow, ReactFlowProvider, SelectionMode, applyEdgeChanges, applyNodeChanges, useReactFlow,
   type EdgeChange, type NodeChange, type Viewport,
@@ -741,11 +741,30 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
       <div className="canvas-chrome">
         <ViewportPill context={context} />
         <div className="canvas-center">
-          {create.hint && <div className="canvas-above"><div className="hint-pill" role="status">{create.hint}</div></div>}
+          <LayoutPill view={view.id} cancel={context.app.cancelLayout}>
+            {create.hint && <div className="canvas-above"><div className="hint-pill" role="status">{create.hint}</div></div>}
+          </LayoutPill>
           <CanvasDock context={context} mm={mm} />
         </div>
       </div>
       {create.overlays}
+    </div>
+  );
+}
+
+/** While ELK lays `view` out, a pill in place of `children`: Cancel (or Esc, the
+ *  `view.cancelLayout` action) stops it and nothing moves. Subscribes on its own, so the canvas
+ *  does not redraw when a layout starts or ends. */
+function LayoutPill({ view, cancel, children }: { view: string; cancel(): void; children: ReactNode }) {
+  const { store } = useWorkspace();
+  const layingOut = useStore(store, (s) => s.layingOut === view);
+  if (!layingOut) return children;
+  return (
+    <div className="canvas-above">
+      <div className="hint-pill layout-pill" role="status">
+        Laying out…
+        <button className="layout-cancel" onClick={cancel}>Cancel</button>
+      </div>
     </div>
   );
 }

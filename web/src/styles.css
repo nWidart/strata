@@ -1232,6 +1232,11 @@ dialog.confirm::backdrop { background: color-mix(in srgb, var(--backdrop) 70%, t
   border: 1px solid var(--border-node); border-radius: 999px; padding: 4px 12px; box-shadow: var(--shadow-node);
   max-width: 100%; overflow: hidden; text-overflow: ellipsis;
 }
+.layout-pill { display: flex; align-items: center; gap: 8px; pointer-events: auto; padding-right: 4px; }
+.layout-cancel {
+  font: inherit; color: var(--text-primary); background: none; border: 0; border-radius: 999px; padding: 2px 8px; cursor: pointer;
+}
+.layout-cancel:hover { background: var(--surface-hover); }
 .canvas-dock {
   display: flex; align-items: center; gap: 2px; padding: 4px; pointer-events: auto;
   background: var(--surface-elevated); border: 1px solid var(--border-node); border-radius: 12px;

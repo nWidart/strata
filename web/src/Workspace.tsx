@@ -16,6 +16,7 @@ import type { OpenedFile } from './host';
 import { ElementPicker } from './ElementPicker';
 import { BackIcon, CheckCircleIcon, DiagramIcon, ErrorIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
 import { Inspector } from './Inspector';
+import { layoutView } from './layout';
 import { defaultMatrix, folderName, isMatrixTab, keepOpenMatrices, loadMatrices, matrixTitle, newMatrixId, type MatrixSettings } from './matrix';
 import { MatrixPane } from './MatrixPane';
 import { viewpointName } from './viewpoints';
@@ -129,6 +130,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   /** "Create element “X”" from ⌘P with no view open: the picker, then the element in the model. */
   const [modelPicker, setModelPicker] = useState<string | null>(null);
   const canvas = useRef<CanvasApi | null>(null);
+  /** The layout in progress, to stop it. */
+  const layout = useRef<AbortController | null>(null);
+  useEffect(() => () => layout.current?.abort(), []);
   const [canPaste, setCanPaste] = useState(() => clipboard.get() !== null);
 
   const active = useStore(store, (s) => s.active);
@@ -328,6 +332,31 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
     align: (ids, alignment) => {
       if (ids.length) run({ type: 'align', ids, alignment });
     },
+    layoutView: () => {
+      const id = store.get().active;
+      const v = id ? model.view(id) : null;
+      // The action checks the view; one layout runs at a time.
+      if (!v || layout.current) return;
+      const running = new AbortController();
+      layout.current = running;
+      store.set({ layingOut: v.id });
+      layoutView(v, mm, running.signal)
+        .then((command) => {
+          // `view()` returns the same object until the view changes.
+          if (model.view(v.id) !== v) return base.toast('The view changed while it was being laid out, so nothing moved');
+          if (!run(command)) return;
+          // Bring the laid-out view into view.
+          const ids = model.view(v.id)?.nodes.filter((n) => !n.parent).map((n) => n.id) ?? [];
+          store.set({ canvasReveal: { ids, seq: ++seq.current } });
+        }, (e) => {
+          if (!running.signal.aborted) base.toast(`The view could not be laid out: ${e instanceof Error ? e.message : String(e)}`);
+        })
+        .finally(() => {
+          layout.current = null;
+          store.set({ layingOut: null });
+        });
+    },
+    cancelLayout: () => layout.current?.abort(),
     addElement: (type, profile, pack) => canvas.current ? canvas.current.addElement(type, profile, pack) : base.toast('Open a view to add elements to it'),
     addNote: () => canvas.current ? canvas.current.addNote() : base.toast('Open a view to add a note to it'),
     addGroup: () => canvas.current ? canvas.current.addGroup() : base.toast('Open a view to add a group to it'),
@@ -361,6 +390,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
       sidebarMode: s.sidebarMode,
       history,
       canPaste,
+      layingOut: !!v && s.layingOut === v.id,
       app: commands,
       ...over,
     };

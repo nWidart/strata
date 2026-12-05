@@ -616,90 +616,103 @@ impl Model {
         };
         let overrides: HashMap<&str, BoundsOverride> =
             moved.iter().map(|m| (m.id.as_str(), m.clone())).collect();
-        let (objs, index) = self.layout(view, &overrides);
-        // Objects that moved: the overridden ones and everything nested in them.
-        let mut shifted = vec![false; objs.len()];
-        for (i, o) in objs.iter().enumerate() {
-            let own = self
-                .id(o.node)
-                .is_some_and(|id| overrides.contains_key(id.as_ref()));
-            shifted[i] = own || o.parent.is_some_and(|p| shifted[p]);
-        }
-        let (conn_nodes, conn_index) = self.connections_in(view);
-        let bends: HashMap<usize, &[Point]> = bent
+        self.with_ctx(view, &overrides, bent, |ctx| {
+            // Objects that moved: the overridden ones and everything nested in them.
+            let mut shifted = vec![false; ctx.objs.len()];
+            for (i, o) in ctx.objs.iter().enumerate() {
+                let own = self
+                    .id(o.node)
+                    .is_some_and(|id| overrides.contains_key(id.as_ref()));
+                shifted[i] = own || o.parent.is_some_and(|p| shifted[p]);
+            }
+            // Affected connections: bent ones, and those with an end on a shifted object or on
+            // an affected connection.
+            let mut affected = vec![false; ctx.conns.len()];
+            for &i in ctx.bends.keys() {
+                affected[i] = true;
+            }
+            let mut changed = true;
+            while changed {
+                changed = false;
+                for (i, &c) in ctx.conns.iter().enumerate() {
+                    if affected[i] {
+                        continue;
+                    }
+                    let hit = ["source", "target"]
+                        .iter()
+                        .any(|end| match ctx.end(c, end) {
+                            Some(Ref::Obj(o)) => shifted[o],
+                            Some(Ref::Conn(k)) => affected[k],
+                            None => false,
+                        });
+                    if hit {
+                        affected[i] = true;
+                        changed = true;
+                    }
+                }
+            }
+            let mut routes: Vec<Option<Vec<Point>>> = vec![None; ctx.conns.len()];
+            let mut out = Vec::new();
+            for (i, &c) in ctx.conns.iter().enumerate() {
+                if !affected[i] {
+                    continue;
+                }
+                ctx.route(i, &mut routes, 0);
+                if let (Some(points), Some(id)) = (routes[i].clone(), self.id(c)) {
+                    out.push(RouteUpdate {
+                        id: id.into_owned(),
+                        points,
+                    });
+                }
+            }
+            out
+        })
+    }
+
+    /// The stored form of new bendpoints for connections of `view`: each one's absolute points
+    /// as offsets from its ends' reference points (see [`geometry::offsets`]), with the view as
+    /// it is now and every connection in `bent` taking its new bendpoints, so a connection that
+    /// ends on a bent one aims at that one's new route. `None` for an id that is not a
+    /// connection of the view or has a missing end.
+    pub fn bendpoint_offsets(
+        &self,
+        view: NodeId,
+        bent: &[BendpointsOverride],
+    ) -> Vec<Option<Vec<geometry::Offsets>>> {
+        self.with_ctx(view, &HashMap::new(), bent, |ctx| {
+            let mut routes = vec![None; ctx.conns.len()];
+            bent.iter()
+                .map(|b| {
+                    let &i = ctx.conn_index.get(&b.id)?;
+                    let (s, t) = ctx.ends(i, &mut routes, 0)?;
+                    Some(stored(&b.points, &s, &t))
+                })
+                .collect()
+        })
+    }
+
+    /// Runs `f` on `view` laid out with `moved` bounds and `bent` connections' bendpoints.
+    fn with_ctx<R>(
+        &self,
+        view: NodeId,
+        moved: &HashMap<&str, BoundsOverride>,
+        bent: &[BendpointsOverride],
+        f: impl FnOnce(&Ctx) -> R,
+    ) -> R {
+        let (objs, index) = self.layout(view, moved);
+        let (conns, conn_index) = self.connections_in(view);
+        let bends = bent
             .iter()
             .filter_map(|b| Some((*conn_index.get(&b.id)?, b.points.as_slice())))
             .collect();
-        let ctx = Ctx {
+        f(&Ctx {
             m: self,
             objs: &objs,
             index: &index,
-            conns: &conn_nodes,
+            conns: &conns,
             conn_index: &conn_index,
             bends: &bends,
-        };
-        // Affected connections: bent ones, and those with an end on a shifted object or on an
-        // affected connection.
-        let mut affected = vec![false; conn_nodes.len()];
-        for &i in bends.keys() {
-            affected[i] = true;
-        }
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for (i, &c) in conn_nodes.iter().enumerate() {
-                if affected[i] {
-                    continue;
-                }
-                let hit = ["source", "target"]
-                    .iter()
-                    .any(|end| match ctx.end(c, end) {
-                        Some(Ref::Obj(o)) => shifted[o],
-                        Some(Ref::Conn(k)) => affected[k],
-                        None => false,
-                    });
-                if hit {
-                    affected[i] = true;
-                    changed = true;
-                }
-            }
-        }
-        let mut routes: Vec<Option<Vec<Point>>> = vec![None; conn_nodes.len()];
-        let mut out = Vec::new();
-        for (i, &c) in conn_nodes.iter().enumerate() {
-            if !affected[i] {
-                continue;
-            }
-            ctx.route(i, &mut routes, 0);
-            if let (Some(points), Some(id)) = (routes[i].clone(), self.id(c)) {
-                out.push(RouteUpdate {
-                    id: id.into_owned(),
-                    points,
-                });
-            }
-        }
-        out
-    }
-
-    /// The reference points of a connection's ends, which its stored bendpoints are offsets
-    /// from: the centres of the objects (or of the routes of the connections) it joins. `None`
-    /// when `connection` is not a connection in a view or an end is missing.
-    pub fn connection_references(&self, connection: NodeId) -> Option<(Point, Point)> {
-        let view = self.connection(connection)?.view;
-        let (objs, index) = self.layout(view, &HashMap::new());
-        let (conn_nodes, conn_index) = self.connections_in(view);
-        let ctx = Ctx {
-            m: self,
-            objs: &objs,
-            index: &index,
-            conns: &conn_nodes,
-            conn_index: &conn_index,
-            bends: &HashMap::new(),
-        };
-        let i = conn_nodes.iter().position(|&c| c == connection)?;
-        let mut routes = vec![None; conn_nodes.len()];
-        let (s, t) = ctx.ends(i, &mut routes, 0)?;
-        Some((s.reference(), t.reference()))
+        })
     }
 
     /// A view's connections in document order, and their indexes by id.
@@ -838,6 +851,15 @@ impl Model {
     }
 }
 
+/// Absolute bendpoints in their stored form, offsets from the reference points of the ends.
+fn stored(points: &[Point], s: &End, t: &End) -> Vec<geometry::Offsets> {
+    let (sref, tref) = (s.reference(), t.reference());
+    points
+        .iter()
+        .map(|&p| geometry::offsets(p, sref, tref))
+        .collect()
+}
+
 struct Ctx<'a> {
     m: &'a Model,
     objs: &'a [Obj],
@@ -928,13 +950,7 @@ impl Ctx<'_> {
             return;
         };
         let bends: Vec<_> = match self.bends.get(&i) {
-            Some(points) => {
-                let (sref, tref) = (s.reference(), t.reference());
-                points
-                    .iter()
-                    .map(|&p| geometry::offsets(p, sref, tref))
-                    .collect()
-            }
+            Some(points) => stored(points, &s, &t),
             None => self
                 .m
                 .bendpoints(node)

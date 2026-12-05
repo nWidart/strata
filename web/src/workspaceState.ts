@@ -29,6 +29,8 @@ export interface WorkspaceState {
   canvasReveal: { ids: string[]; seq: number } | null;
   /** An inline rename in progress: of a diagram object on the canvas or an item in the tree. */
   renaming: Renaming | null;
+  /** The view being laid out (`layout.ts`), while ELK runs. */
+  layingOut: string | null;
 }
 
 export interface Renaming {
@@ -66,6 +68,7 @@ export function createWorkspaceStore(): Store<WorkspaceState> {
     treeReveal: null,
     canvasReveal: null,
     renaming: null,
+    layingOut: null,
   });
 }
 

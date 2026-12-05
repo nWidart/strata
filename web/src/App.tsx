@@ -276,11 +276,11 @@ export function App({ host }: { host: Host }) {
       selectAll: none, clearSelection: none, revealInView: none, revealInTree: none, viewsShowing: () => [],
       undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteBendpoints: none, deleteFromModel: none,
       addElement: none, addNote: none, addGroup: none, connect: none,
-      copyObjects: () => null, paste: none, duplicate: none, newView: none, newMatrix: none, align: none,
+      copyObjects: () => null, paste: none, duplicate: none, newView: none, newMatrix: none, align: none, layoutView: none, cancelLayout: none,
     };
     return {
       hasModel: false, view: null, selection: [], node: null, subject: null, group: null, tabs: [], tab: null, theme, paper: false,
-      panes: { sidebar: false, inspector: false, problems: false, specializations: false }, profiles: [], sidebarMode: 'views', history: NO_HISTORY, canPaste: false, app,
+      panes: { sidebar: false, inspector: false, problems: false, specializations: false }, profiles: [], sidebarMode: 'views', history: NO_HISTORY, canPaste: false, layingOut: false, app,
     };
   }, [base, theme]);
 

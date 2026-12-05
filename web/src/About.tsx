@@ -1,5 +1,5 @@
 // About strata: the version, what it reads and writes, the licence, the trademark notice and the
-// third-party notices (the packs' icons; THIRD-PARTY-NOTICES.md).
+// third-party notices (elkjs and the packs' icons; THIRD-PARTY-NOTICES.md).
 import { useEffect, useRef } from 'react';
 import { coreVersion } from './core';
 import { LogoMark } from './icons';
@@ -32,6 +32,8 @@ export function About({ desktop, onClose }: { desktop: boolean; onClose(): void 
         </p>
         <details className="about-notices">
           <summary>Third-party notices</summary>
+          <p>Auto-layout uses elkjs 0.12.2 (the Eclipse Layout Kernel), unmodified, under the Eclipse Public License 2.0
+            (eclipse.org/legal/epl-2.0). Its source code is at github.com/kieler/elkjs.</p>
           <p>The specialization packs’ icons are not covered by strata’s MIT licence (see presets/packs/README.md).</p>
           <p>Microsoft Azure icons © Microsoft Corporation. Azure is a trademark of the Microsoft group of companies. Used
             under Microsoft’s terms for architecture diagrams.</p>

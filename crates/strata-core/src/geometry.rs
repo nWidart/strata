@@ -170,10 +170,13 @@ pub fn bendpoint(
     Point::new((x + 1e-9).floor(), (y + 1e-9).floor())
 }
 
+/// A bendpoint's stored form: `(startX, startY, endX, endY)`, see [`offsets`].
+pub type Offsets = (i32, i32, i32, i32);
+
 /// The stored form of a bendpoint at `p`, as Archi's `ManualBendpointEditPolicy` makes it:
 /// `(startX, startY, endX, endY)`, its offsets from the source and target reference points.
 /// [`bendpoint`] gives `p` back from them, whatever its index.
-pub fn offsets(p: Point, source: Point, target: Point) -> (i32, i32, i32, i32) {
+pub fn offsets(p: Point, source: Point, target: Point) -> Offsets {
     let (x, y) = (p.x.round(), p.y.round());
     (
         (x - source.x) as i32,

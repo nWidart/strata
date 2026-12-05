@@ -37,6 +37,9 @@ The proof of concept is complete. Phase 1 (finish the editor) is in progress and
 - Remove from a view or delete from the model, with undo and redo.
 - Copy, cut and paste diagram objects within a view, between views or between models, and duplicate elements and views, as Archi does.
 - Find and replace names in a view or across the model (⌘F), as Archi's Find/Replace does.
+- Lay out a view automatically (⇧⌘L) with elkjs: ArchiMate layers in bands, groups and nested
+  elements sized to hold their children, right-angled lines; written as bounds and bendpoints, in
+  one undo step.
 - Align objects with the last one selected, match its width or height, or give them their default size, as Archi's Position tools do.
 - In the desktop app, each model opens in its own window; opening a model that is already open brings its window to the front.
 - Problems panel and `strata check` report what is wrong with a model; specialization problems
@@ -109,6 +112,9 @@ presets/starters/    starter models: sources, the built .archimate files and the
   asks the core for routes every frame (under 1 ms for 500 objects).
 - **Creating** (`commands/create.rs`) writes what Archi writes for the same action: default folder,
   name, id format, size and placement. New groups go behind the first object they overlap.
+- **Auto-layout** (`web/src/layout.ts`): elkjs's layered algorithm runs in a worker; the core's
+  `ApplyLayout` writes its result as bounds and bendpoints, stored as Archi stores them, in one
+  undo step. Values that do not change are not written.
 - **Relationship rules** live only in the core. `rules.rs` is Archi's `relationships.xml` compiled
   to a table, plus Archi's extra rules for junctions and relationship ends. The canvas asks
   `Session.connectOptions` what a connection may reach.
@@ -162,7 +168,8 @@ cd desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D wa
 - `STRATA_SCREENSHOTS=1 npm run test:e2e` refreshes the screenshots in `docs/`.
 - `web/e2e/demo.spec.ts` runs the demo script end to end and checks the saved file's diff;
   `web/e2e/starters.spec.ts` does the same for Phase 2's.
-- `STRATA_PERF_MODEL=/tmp/big.archimate npm run test:e2e -- perf` times commands in the browser.
+- `STRATA_PERF_MODEL=/tmp/big.archimate npm run test:e2e -- perf` times commands in the browser;
+  `STRATA_PERF_DENSE=/tmp/dense.archimate npm run test:e2e -- layout` times auto-layout.
 - `scripts/gen-schema`, `scripts/gen-rules` and `scripts/gen-viewpoints` regenerate the core's
   tables; `cargo test` fails while any is stale.
 - `scripts/build-packs` rebuilds the specialization packs from their manifests and icons;
