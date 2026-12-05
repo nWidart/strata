@@ -1062,7 +1062,8 @@ The design mock: <https://claude.ai/artifact/1Wgm6RhuLCnVBfYM9W8vku>.
   folder. Files outside the library still open with Open…, a drop on the window or recents.
 - **Browser:** IndexedDB, as umlaut's `browserLibrary.ts`: folders and models (their bytes),
   private to the browser. Saving a library model writes it back there; Download gives the file.
-  A model opened with Open… outside the library saves by download, as today.
+  A model opened with Open… outside the library, or an example, is added to the library on its
+  first save; Save as downloads a copy and leaves the model where it was.
 - **Phase 3:** a hosted workspace is another place in the sidebar, with the same page.
 
 Every path is relative to the library and checked (`library.rs`, as umlaut's), so the web app

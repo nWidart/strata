@@ -177,7 +177,7 @@ test('problems offer repairs; an image chosen for one saves the plain model as a
   expect(await xml(page)).toMatch(/id="p-image" imagePath="images\/_[\w-]{22}\.png" conceptType="Node"/);
 
   // Saved as an archive (a ZIP), and told so once.
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`${mod}+s`)]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`Shift+${mod}+s`)]);
   const bytes = await (await download.createReadStream()).toArray();
   expect(Buffer.concat(bytes).subarray(0, 4).toString('latin1')).toBe('PK\x03\x04');
   await expect(page.locator('.app-toast')).toContainText('as an archive (a ZIP with model.xml and its images)');

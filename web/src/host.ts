@@ -5,7 +5,7 @@
 // watches the open file for changes by other programs. The Tauri host is loaded only inside the
 // desktop app, so the browser build never runs Tauri code.
 import { BrowserLibrary } from './browserLibrary';
-import type { Library } from './library';
+import { baseName, fileStem, type Library } from './library';
 
 /** A file's bytes, as read: line endings and encoding untouched. */
 export interface OpenedFile {
@@ -31,8 +31,10 @@ export interface Saved {
   path: string | null;
   /** The images went to an `images` folder beside the file (a `.git` folder is there). */
   imagesFolder?: boolean;
-  /** The browser downloaded the file, having nowhere to keep it. */
+  /** The browser downloaded a copy (Save As); the model still saves where it did. */
   downloaded?: boolean;
+  /** The browser added the model to its library (it had no place there before). */
+  added?: boolean;
 }
 
 /** What the host tells the app. */
@@ -74,8 +76,8 @@ export interface Host {
   connect(events: HostEvents): () => void;
   /** Saves the model. Desktop: atomically to the file's path, or, for Save As or a file
    *  without one, to a path the user picks; beside a `.git` folder, `source.folder()` when it
-   *  has one. Browser: a library model back into the library; Save As or any other file
-   *  downloads `source.bytes()` under the file's name. Returns where it went (the file to show
+   *  has one. Browser: a library model back into the library, any other file into the library
+   *  as a new model; Save As downloads a copy of `source.bytes()` under the file's name. Returns where it went (the file to show
    *  from now on), or null when the user cancelled. */
   save(file: Pick<OpenedFile, 'name' | 'path'>, source: SaveSource, saveAs: boolean): Promise<Saved | null>;
   /** Desktop: an image a plain model refers to, from the `images` folder beside it; null when
@@ -124,14 +126,21 @@ function createBrowserHost(library: BrowserLibrary): Host {
     showing: () => {},
     connect: () => () => {},
     save: async (file, source, saveAs) => {
-      if (file.path && !saveAs) {
+      if (saveAs) {
+        // The browser cannot write files where the user picks: hand a copy over as a download.
+        // The model stays where it was (a library model still saves back into the library). An
+        // archive model (a ZIP with images) stays one; see core.ts.
+        download(file.name, source.bytes());
+        return { name: file.name, path: file.path, downloaded: true };
+      }
+      if (file.path) {
         await library.write(file.path, source.bytes());
         return { name: file.name, path: file.path };
       }
-      // The browser cannot write files in place: hand the bytes over as a download.
-      // An archive model (a ZIP with images) stays one; see core.ts.
-      download(file.name, source.bytes());
-      return { name: file.name, path: null, downloaded: true };
+      // A file the browser was handed, or an example: it has nowhere to go back to, so the
+      // library keeps it from now on.
+      const path = await library.createModel('', fileStem(file.name.replace(/\.[^.]*$/, '')), source.bytes());
+      return { name: baseName(path), path, added: true };
     },
     setDirty: () => {},
     setTitle: () => {},

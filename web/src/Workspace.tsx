@@ -145,6 +145,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   const tabName = view ? view.name || 'Unnamed view' : matrix ? matrixTitle(matrix, mm, model) : null;
   const report = useProblems(model);
   const problemCount = report.errors + report.warnings;
+  // Saved: nothing to write. A model with no place yet (an example, a file the browser was
+  // handed) always offers to save, which keeps it somewhere.
+  const unsaved = history.dirty || !file.path;
   const summary = model.summary;
 
   // The window is named after the file, as document windows are (so Save As renames it), with
@@ -618,6 +621,9 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
             )}
           </div>
           <span className="spacer" />
+          <button className="btn small save-btn" disabled={!unsaved} onClick={base.save} title={`Save (${hintOf('file.save')})`}>
+            {unsaved ? 'Save' : 'Saved'}
+          </button>
           <div className="history-btns" role="group" aria-label="History">
             <button className="icon-btn" disabled={!history.undo} onClick={commands.undo} aria-label={history.undo ? `Undo ${history.undo}` : 'Undo'} title={history.undo ? `Undo ${history.undo} (${hintOf('edit.undo')})` : 'Nothing to undo'}>
               <UndoIcon />

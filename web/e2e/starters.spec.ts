@@ -176,8 +176,8 @@ test('an .architemplate opened with Open… is a new model with no file yet', as
   const e = expected(model);
   await expect(docName(page)).toHaveText(e.name);
   expect(await page.evaluate(() => window.__strata.model!()!.images.length)).toBe(e.images);
-  // Outside the library, the browser saves by download, under the model's name.
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`${mod}+s`)]);
+  // Save as downloads it under the model's name.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`Shift+${mod}+s`)]);
   expect(download.suggestedFilename()).toBe(`${e.name}.archimate`);
 });
 

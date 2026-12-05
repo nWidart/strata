@@ -138,11 +138,10 @@ test('the demo script: open, browse, edit, create, connect, undo, save, check', 
   expect(await fileText(page)).toBe(beforeMistake);
   await expect(page.locator('.problems-btn')).toHaveText('No problems');
 
-  // 10. Save: the browser downloads the file.
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`${mod}+s`)]);
+  // 10. Save as: the browser downloads a copy.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`Shift+${mod}+s`)]);
   expect(download.suggestedFilename()).toBe('Archisurance.archimate');
   const saved = readFileSync(await download.path()).toString('utf8');
-  await expect(page.locator('.dirty-dot')).toHaveCount(0);
 
   // The saved file differs only on the lines the demo touched.
   const { removed, added } = lineDiff(ORIGINAL, saved);
