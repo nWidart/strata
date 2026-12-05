@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+### Model
+
+- Relationship matrices are saved in the model, each as one model property, and listed by name
+  in a new Matrices tab of the sidebar (⌘⇧X). Open, rename, duplicate and delete matrices there.
+  New relationship matrix saves the matrix right away, named after its axes. Matrices that were
+  only open as tabs in 0.2.0 are not carried over.
+
+### Interface
+
+- Resize the problems and specializations panels from their top edge, and double-click the edge
+  to hide a panel. Each panel remembers its height.
+
 ## 0.2.0
 
 ### Library
