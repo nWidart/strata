@@ -1,6 +1,6 @@
 [package]
 name = "strata-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "strata desktop app: the web app in a native window, editing .archimate files on disk"
 edition = "2024"
 license = "MIT"
