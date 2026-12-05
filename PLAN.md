@@ -532,7 +532,7 @@ Sizes are relative (S/M/L), not dates.
 **Relationship matrix**
 - Elements × elements with the relationships between them, filtered by type, folder and
   relationship type, and editable. Planned in section 10.
-- *(Status: X1 and X2 done; see section 10.)*
+- *(Status: X1, X2 and X3 done; see section 10.)*
 
 **Auto-layout (next)**
 - Lay out a view, or a selection, with elkjs, written into the file as bounds and bendpoints in
@@ -1182,9 +1182,15 @@ the saved file differs by the added relationship's lines only.
 - **A matrix is a tab** in the workspace beside the views, with a grid icon. ⌘K "New
   relationship matrix" opens one, Application Components × Application Services to start. A
   model can have several matrix tabs open.
-- **Not stored in the file.** Archi has nowhere to keep a matrix, and the file stays Archi's. A
-  matrix's settings (rows, columns, relationship types, direction, hide empty) are kept by the
-  app per model (by the model's id), so reopening the model restores its open matrices.
+- **Saved in the model, by name** (X3, decision 20). Archi has no matrix, but it keeps any
+  property: each matrix is one property of the model, key `strata:matrix`, whose value is its
+  id, name and settings (rows, columns, relationship types, direction, hide empty) as JSON. It
+  travels with the file and Git, Archi re-saves it unchanged and shows it in Properties, and a
+  change is one line in `git diff`. The sidebar has a third list, Matrices (⌘⇧X), beside Views
+  and Model: by name, click or ↵ to open, F2 or a double-click to rename, ⌫ to delete, and a menu
+  with Rename, Duplicate and Delete; the tab's menu has them too. New relationship matrix saves
+  one at once, named after its axes, and puts its name in edit there. Changing a setting is one
+  undo step, as any edit.
 - **Axes:** each axis is a set of element types and, optionally, one folder (its subfolders
   included). The axis bar shows them as chips, each with a picker grouped by layer. Rows and
   columns swap with one button. Elements sort by name; rows and columns are virtualized, so a
@@ -1246,13 +1252,24 @@ Phase 4.
   `web/e2e/matrix.spec.ts` runs the whole demo script. Departure: the delete dialog asks every
   time, as Delete from model does elsewhere, not only when a view shows the relationship.)*
 
+**X3 — Saved and named matrices (S)**
+- Matrices saved in the model as properties, the sidebar's Matrices list, rename, duplicate and
+  delete; the tab is titled by the matrix's name. Replaces keeping open matrices in localStorage.
+- *Accepted when:* a new matrix adds one `property` line to the file and a change of settings or
+  name changes only that line; delete closes the tab and undo brings it back; a saved file opens
+  with its matrices listed and as they were.
+- *(Status: done. `matrix.ts` reads and writes the properties (`savedMatrices`, `matrixValue`);
+  `MatrixList.tsx` is the list; `matrix.spec.ts` runs the whole flow, with the one-line diffs and
+  the file opened again. Matrices left open in localStorage by X1 are not carried over: they were
+  never in the file.)*
+
 ### Risks and questions
 
 | Risk or question | Plan |
 |---|---|
 | A large axis (thousands of elements) is unreadable even when fast | Folder filter and "Hide empty"; a search box on each axis |
 | A relationship on no view surprises Archi users | It is ordinary in Archi's model tree; the inspector's Analysis lists it, and the tree shows it in Relations |
-| Matrix settings lost when the app's storage is cleared | Only the layout is lost, never model data; saving a matrix in the file is not planned |
+| A matrix's property shows in the model's Properties, in Archi and the inspector | Its key names it as strata's (`strata:matrix`). JSON broken by a hand edit is left as it is, and that matrix drops out of the list |
 
 ## 11. Phase 4: data exchange
 
@@ -1797,6 +1814,9 @@ Questions and risks for the PoC, answered by the decisions below. Phases 2 and 3
     library's header.
 19. Phase 3 is on hold until strata shows adoption. That includes share links, hosted or not.
     The relationship matrix comes next.
+20. Relationship matrices are saved in the model as properties (`strata:matrix`, settings as
+    JSON) and listed by name in the sidebar, as decision 14 keeps library metadata: they travel
+    with the file and Git, and Archi keeps them. Replaces "not stored in the file" (section 10).
 
 ## Decisions (2026-12-05)
 

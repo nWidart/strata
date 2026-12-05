@@ -294,7 +294,7 @@ export function App({ host }: { host: Host }) {
       selectAll: none, clearSelection: none, revealInView: none, revealInTree: none, viewsShowing: () => [],
       undo: none, redo: none, rename: none, nudge: none, removeFromView: none, deleteBendpoints: none, deleteFromModel: none,
       addElement: none, addNote: none, addGroup: none, connect: none,
-      copyObjects: () => null, paste: none, duplicate: none, newView: none, newMatrix: none, align: none, layoutView: none, cancelLayout: none,
+      copyObjects: () => null, paste: none, duplicate: none, newView: none, newMatrix: none, renameMatrix: none, duplicateMatrix: none, deleteMatrix: none, align: none, layoutView: none, cancelLayout: none,
       openExport: none, exportAgain: none, copyImage: none,
     };
     return {

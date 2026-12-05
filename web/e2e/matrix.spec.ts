@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
-import { changed, choose, closeModel, expect, expectInspectorTitle, fileText, mod, openSample, runFromPalette, test } from './helpers';
+import { changed, choose, expect, expectInspectorTitle, fileText, mod, open, openSample, runFromPalette, test } from './helpers';
 
-// The relationship matrix (PLAN.md §10, X1): a tab of elements × elements with the
-// relationships between them, its pickers, selection and the inspector, kept per model.
+// The relationship matrix (PLAN.md §10): a tab of elements × elements with the relationships
+// between them, its pickers, selection and the inspector (X1), editing (X2), and matrices saved
+// in the model, listed in the sidebar by name (X3).
 
 const newMatrix = (page: Page) => runFromPalette(page, 'New relationship matrix');
 
@@ -75,7 +76,7 @@ test('pickers choose the axes, relationship types and direction', async ({ page 
   await pop.getByLabel('Application Service').uncheck();
   await pop.getByLabel('Application Component').check();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.tab.active')).toContainText('Application Component × Application Component');
+  await expect(page.getByRole('button', { name: /^Columns/ })).toContainText('Application Component');
   const serving = await cell(page, 'CRM System', 'Web portal');
   await expect(serving.locator('[data-rel-glyph]')).toHaveAttribute('data-rel-glyph', 'ServingRelationship');
 
@@ -99,29 +100,68 @@ test('pickers choose the axes, relationship types and direction', async ({ page 
   await page.getByRole('button', { name: /^Rows/ }).click();
   await choose(page.locator('.matrix-pop').getByLabel('Rows folder'), /^\s*Application$/);
   await page.keyboard.press('Escape');
-  await expect(page.locator('.tab.active')).toContainText('Application Component in Application ×');
+  await expect(page.getByRole('button', { name: /^Rows/ })).toContainText('Application Component in Application');
 });
 
-test('open matrices come back when the model opens again, and swap keeps the cells', async ({ page }) => {
+test('a matrix is saved in the model: named, listed, duplicated, renamed, deleted and back on opening', async ({ page }) => {
   await openSample(page);
+  const original = await fileText(page);
   await newMatrix(page);
+
+  // A new matrix is named right away in the sidebar's Matrices list.
+  const name = page.getByRole('textbox', { name: /^Rename/ });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('Application Component × Application Service');
+  await name.fill('Application support');
+  await name.press('Enter');
+  await expect(page.locator('.tab.active')).toContainText('Application support');
+  const list = page.getByRole('listbox', { name: 'Matrices' });
+  await expect(list.getByRole('option')).toHaveText(['Application support']);
+  // It is one property of the model: one line in the file.
+  const made = changed(original, await fileText(page));
+  expect(made.removed).toEqual([]);
+  expect(made.added).toHaveLength(1);
+  expect(made.added[0]).toMatch(/^\s*<property key="strata:matrix" value="\{&quot;id&quot;:&quot;[0-9a-f]{8}&quot;,&quot;name&quot;:&quot;Application support&quot;,/);
+
+  // A change of settings changes that line; swapped, the cells read from column to row.
   await page.getByRole('button', { name: 'Swap rows and columns' }).click();
-  await expect(page.locator('.tab.active')).toContainText('Application Service × Application Component');
-  // Swapped, the cells read from column to row: CIS is realized by CRM System.
   const back = await cell(page, 'CIS', 'CRM System');
   await expect(back.locator('.reverse')).toBeVisible();
+  const swapped = changed(original, await fileText(page));
+  expect(swapped.added).toHaveLength(1);
+  expect(swapped.added[0]).toContain('&quot;direction&quot;:&quot;reverse&quot;');
 
-  await closeModel(page);
-  await openSample(page);
+  // Duplicate, from the list's menu: a copy opens, named.
+  await list.getByRole('option', { name: 'Application support' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+  await expect(name).toHaveValue('Application support copy');
+  await name.press('Enter');
+  await expect(list.getByRole('option')).toHaveText(['Application support', 'Application support copy']);
+  await expect(page.locator('.tab')).toHaveCount(2);
+
+  // F2 renames; the tab follows.
+  await list.getByRole('option', { name: 'Application support copy' }).click();
+  await page.keyboard.press('F2');
+  await page.keyboard.type('Services by component');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab.active')).toContainText('Services by component');
+
+  // ⌫ deletes it and closes its tab; undo brings it back.
+  await page.keyboard.press('Backspace');
+  await expect(list.getByRole('option')).toHaveText(['Application support']);
   await expect(page.locator('.tab')).toHaveCount(1);
-  await expect(page.locator('.tab')).toContainText('Application Service × Application Component');
-  await page.locator('.tab').click();
-  await expect(grid(page)).toBeVisible();
-  // Closing the tab forgets it.
-  await page.locator('.tab .tab-close').click();
-  await closeModel(page);
-  await openSample(page);
-  await expect(page.locator('.tab')).toHaveCount(0);
+  await page.keyboard.press(`${mod}+z`);
+  await expect(list.getByRole('option')).toHaveText(['Application support', 'Services by component']);
+
+  // Saved, the file opens with both matrices listed, as they were.
+  const saved = await fileText(page);
+  await open(page);
+  await page.evaluate((bytes) => window.__strata.openBytes!('Archisurance.archimate', bytes), [...Buffer.from(saved)]);
+  await page.getByRole('tab', { name: 'Matrices' }).click();
+  await expect(list.getByRole('option')).toHaveText(['Application support', 'Services by component']);
+  await list.getByRole('option', { name: 'Services by component' }).click();
+  await expect(page.locator('.tab.active')).toContainText('Services by component');
+  await expect(page.locator('.matrix-count')).toHaveText('3 × 10 · 3 filled');
 });
 
 test('a cell with several relationships lists them in the inspector', async ({ page }) => {
@@ -148,8 +188,9 @@ test('a cell with several relationships lists them in the inspector', async ({ p
 
 test('an empty cell adds a relationship the rules allow, undo removes it, Delete deletes one', async ({ page }) => {
   await openSample(page);
-  const original = await fileText(page);
   await newMatrix(page);
+  await page.keyboard.press('Enter');
+  const original = await fileText(page);
 
   // Financial Application and CIS are not related: a click offers what may go from one to the other.
   await clickCell(page, 'Financial Application', 'CIS');

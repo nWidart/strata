@@ -6,9 +6,11 @@
 import type { ReactNode } from 'react';
 import type { MenuItem } from './ContextMenu';
 import type { Alignment, ElementTypeName, HistoryState, ItemKind, Metamodel, ProfileData, Snapshot, ViewData, ViewNode } from './model';
+import { isMatrixTab } from './matrix';
 import { inModel, type Pack, type PackKind } from './packs';
 import type { Theme, ThemeSetting } from './theme';
 import { allowsElement } from './viewpoints';
+import type { SidebarMode } from './workspaceState';
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -41,7 +43,7 @@ export interface AppCommands {
   toggleSpecializations(open?: boolean): void;
   /** Opens the import of specializations from a bundled pack or a model file. */
   importSpecializations(): void;
-  setSidebarMode(mode: 'views' | 'model'): void;
+  setSidebarMode(mode: SidebarMode): void;
   // Views and tabs
   openView(id: string): void;
   closeTab(id: string): void;
@@ -85,8 +87,14 @@ export interface AppCommands {
   /** Creates an ArchiMate view in `folder` (when it is the Views folder or one in it, else in
    *  the Views folder), opens it and names it in the tree. */
   newView(folder?: string): void;
-  /** Opens a new relationship matrix tab. */
+  /** Saves a new relationship matrix in the model, opens it and names it in the sidebar. */
   newMatrix(): void;
+  /** Starts naming the saved matrix of tab `tab` in the sidebar's list. */
+  renameMatrix(tab: string): void;
+  /** Saves a copy of a matrix, opens it and names it. */
+  duplicateMatrix(tab: string): void;
+  /** Deletes a saved matrix from the model (undoable); its tab closes. */
+  deleteMatrix(tab: string): void;
   /** The tree's Duplicate of elements and views. */
   duplicate(ids: string[]): void;
   /** Removes every bendpoint of the connections, so they run straight. */
@@ -139,7 +147,7 @@ export interface ActionContext {
   panes: { sidebar: boolean; inspector: boolean; problems: boolean; specializations: boolean };
   /** The model's specializations (none in the library). */
   profiles: ProfileData[];
-  sidebarMode: 'views' | 'model';
+  sidebarMode: SidebarMode;
   /** The undo history (all null in the library). */
   history: HistoryState;
   /** Something copied can be pasted. */
@@ -187,6 +195,8 @@ const bentConnections = (c: ActionContext) =>
 /** Keys go to the model tree (it has the focus): its item, not the canvas selection, is acted on. */
 const inTree = () => typeof document !== 'undefined' && !!document.activeElement?.closest('.tree');
 /** Keys go to a relationship matrix: its selected cell or header is acted on. */
+/** A right-clicked matrix, in the sidebar or its tab. */
+const onMatrixTab = (c: ActionContext) => !!c.tab && isMatrixTab(c.tab);
 const inMatrix = () => typeof document !== 'undefined' && !!document.activeElement?.closest('.matrix');
 
 /** What "Delete from model" deletes: the concepts the selection shows (a view reference stands
@@ -389,6 +399,10 @@ export const ACTIONS: Action[] = [
     enabled: (c) => c.hasModel, run: (c) => c.app.newView(c.subject?.kind === 'folder' ? c.subject.id : undefined),
   },
   { id: 'create.matrix', group: 'Create', label: 'New relationship matrix', enabled: (c) => c.hasModel, run: (c) => c.app.newMatrix() },
+  // A saved matrix's, from its menu in the sidebar or on its tab.
+  { id: 'matrix.rename', group: 'Matrix', label: 'Rename', enabled: onMatrixTab, run: (c) => c.app.renameMatrix(c.tab!) },
+  { id: 'matrix.duplicate', group: 'Matrix', label: 'Duplicate', enabled: onMatrixTab, run: (c) => c.app.duplicateMatrix(c.tab!) },
+  { id: 'matrix.delete', group: 'Matrix', label: 'Delete matrix', enabled: onMatrixTab, run: (c) => c.app.deleteMatrix(c.tab!) },
   { id: 'create.importSpecializations', group: 'Create', label: 'Import specializations…', enabled: (c) => c.hasModel, run: (c) => c.app.importSpecializations() },
 
   // Archi's View › Position, on the selection's primary object (the last selected).
@@ -466,6 +480,10 @@ export const ACTIONS: Action[] = [
   {
     id: 'layout.model', group: 'Layout', label: 'Sidebar: model tree', keys: ['Mod+Shift+M'],
     checked: (c) => c.sidebarMode === 'model', enabled: (c) => c.hasModel, run: (c) => c.app.setSidebarMode('model'),
+  },
+  {
+    id: 'layout.matrices', group: 'Layout', label: 'Sidebar: matrices', keys: ['Mod+Shift+X'],
+    checked: (c) => c.sidebarMode === 'matrices', enabled: (c) => c.hasModel, run: (c) => c.app.setSidebarMode('matrices'),
   },
 
   { id: 'theme.light', group: 'Theme', label: 'Light theme', run: (c) => c.app.setTheme('light') },
@@ -588,6 +606,9 @@ export const MENUS = {
   /** The Views folder and its folders. */
   viewsFolder: ['create.view', '-', 'edit.rename', '-', 'item.copyName', 'item.copyId'],
   tab: ['tab.close', 'tab.closeOthers', '-', 'view.paper'],
+  /** A saved matrix, in the sidebar's list. */
+  matrix: ['matrix.rename', 'matrix.duplicate', '-', 'matrix.delete'],
+  matrixTab: ['tab.close', 'tab.closeOthers', '-', 'matrix.rename', 'matrix.duplicate', 'matrix.delete'],
 } satisfies Record<string, MenuSpec[]>;
 
 /** One entry per view showing the subject concept. */

@@ -60,7 +60,9 @@ export function useProfiles(): Map<string, ProfileData> {
 export const itemLabel = (item: Pick<TreeItem, 'name' | 'kind' | 'source' | 'target'>) =>
   item.name || (item.kind === 'relationship' ? `${item.source ?? '?'} → ${item.target ?? '?'}` : '');
 
-export function ModelTree({ onOpenView, onSelect, onMenu }: {
+export function ModelTree({ hidden, onOpenView, onSelect, onMenu }: {
+  /** Out of sight (the sidebar shows the matrices), still mounted to answer reveals. */
+  hidden?: boolean;
   onOpenView(id: string): void;
   /** A concept or folder was chosen in the tree. */
   onSelect(item: TreeItem): void;
@@ -199,6 +201,7 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
     <div
       ref={scroller}
       className="tree"
+      hidden={hidden}
       role="tree"
       aria-label={label}
       tabIndex={0}
