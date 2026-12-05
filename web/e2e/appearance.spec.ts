@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { changed, expect, fileText, fixture, mod, node, openSample, openView, test } from './helpers';
+import { changed, choose, expect, fileText, fixture, mod, node, openSample, openView, test } from './helpers';
 
 // Editing appearance in the inspector, as Archi's Fill, Line, Font and Text sections do: each
 // control changes one attribute (or one `<feature>`) of every selected item in one undo step,
@@ -31,12 +31,12 @@ test('fill colour, opacity, line width and gradient of an element, and Default',
 
   await appearance(page).getByLabel('Opacity', { exact: true }).fill('100');
   await appearance(page).getByLabel('Opacity', { exact: true }).press('Enter');
-  await appearance(page).getByLabel('Line width').selectOption('Heavy');
+  await choose(appearance(page).getByLabel('Line width'), 'Heavy');
   await expect.poll(() => changedLine(page)).toEqual(['        <child xsi:type="archimate:DiagramObject" id="4071" lineWidth="3" fillColor="#00c000" alpha="100" archimateElement="1337">']);
   await expect(node(page, '4071').locator('.am-node')).toHaveCSS('border-top-width', '3px');
 
   // The gradient is a feature, written after the bounds; the alternate figure fills with it.
-  await appearance(page).getByLabel('Gradient').selectOption('Left');
+  await choose(appearance(page).getByLabel('Gradient'), 'Left');
   let text = await fileText(page);
   expect(text).toContain('<feature name="gradient" value="1"/>');
   await expect(node(page, '4071').locator('.am-node')).toHaveAttribute('data-gradient', 'left');
@@ -45,7 +45,7 @@ test('fill colour, opacity, line width and gradient of an element, and Default',
 
   // Default removes the fill colour; None removes the gradient's feature.
   await appearance(page).getByRole('button', { name: 'Default fill colour' }).click();
-  await appearance(page).getByLabel('Gradient').selectOption('None');
+  await choose(appearance(page).getByLabel('Gradient'), 'None');
   text = await fileText(page);
   expect(text).not.toContain('<feature name="gradient"');
   expect(changed(ARCHISURANCE, text).added).toEqual(['        <child xsi:type="archimate:DiagramObject" id="4071" lineWidth="3" alpha="100" archimateElement="1337" type="1">']);
@@ -58,6 +58,49 @@ test('fill colour, opacity, line width and gradient of an element, and Default',
   for (let i = 0; i < 8; i++) await page.keyboard.press(`${mod}+z`);
   expect(await fileText(page)).toBe(ARCHISURANCE);
   await expect(page.locator('.dirty-dot')).toHaveCount(0);
+});
+
+test('the controls work from the keyboard: a select, a number stepped by arrows, a checkbox', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Layered View');
+  await node(page, '4071').click();
+  // A select opens from the keyboard and takes the highlighted option; the canvas's keys stay
+  // quiet while its list is open.
+  const width = appearance(page).getByLabel('Line width');
+  await width.focus();
+  await page.keyboard.press('Enter');
+  const list = page.locator('.select-popup[data-open]');
+  await expect(list.getByRole('option', { name: 'Normal' })).toBeVisible();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(list).toHaveCount(0);
+  await expect(width).toHaveText('Medium');
+  await expect(node(page, '4071')).toBeVisible();
+
+  // Arrow keys step a number; leaving the field commits one edit, and Esc puts the value back.
+  const opacity = appearance(page).getByLabel('Opacity', { exact: true });
+  await opacity.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await expect(opacity).toHaveValue('240');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => changedLine(page)).toEqual([expect.stringMatching(/id="4071" lineWidth="2" .*alpha="240"/)]);
+  await opacity.fill('10');
+  await opacity.press('Escape');
+  await expect(opacity).toHaveValue('240');
+  await expect.poll(() => changedLine(page)).toEqual([expect.stringMatching(/alpha="240"/)]);
+
+  // Space ticks a checkbox.
+  const derive = appearance(page).getByRole('checkbox', { name: 'From fill' });
+  await derive.focus();
+  await page.keyboard.press('Space');
+  await expect(derive).not.toBeChecked();
+  expect(await fileText(page)).toContain('<feature name="deriveElementLineColor" value="false"/>');
+
+  // Three edits, three undo steps.
+  await page.locator('.canvas-surface').click({ position: { x: 5, y: 5 } });
+  for (let i = 0; i < 3; i++) await page.keyboard.press(`${mod}+z`);
+  expect(await fileText(page)).toBe(ARCHISURANCE);
 });
 
 test('the line colour shows once the object stops deriving it from the fill', async ({ page }) => {
@@ -117,7 +160,7 @@ test('a connection: line colour and width, font and label position', async ({ pa
   await expect(position.getByRole('radio', { name: 'Middle' })).toHaveAttribute('aria-checked', 'true');
   await position.getByRole('radio', { name: 'Source' }).click();
   await appearance(page).getByLabel('Line colour', { exact: true }).fill('#c00000');
-  await appearance(page).getByLabel('Line width').selectOption('Medium');
+  await choose(appearance(page).getByLabel('Line width'), 'Medium');
   await appearance(page).getByRole('button', { name: 'Bold' }).click();
   await expect.poll(async () => (await changedLine(page))[0]).toBe(
     '        <sourceConnection xsi:type="archimate:Connection" id="3757" font="1|Arial|9.0|1|" lineWidth="2" lineColor="#c00000" textPosition="0" source="3732" target="3738" archimateRelationship="1778">',
@@ -129,6 +172,6 @@ test('a connection: line colour and width, font and label position', async ({ pa
   expect((await changedLine(page))[0]).not.toContain('textPosition');
   await appearance(page).getByRole('button', { name: 'Default font', exact: true }).click();
   await appearance(page).getByRole('button', { name: 'Default line colour' }).click();
-  await appearance(page).getByLabel('Line width').selectOption('Normal');
+  await choose(appearance(page).getByLabel('Line width'), 'Normal');
   expect(await fileText(page)).toBe(ARCHISURANCE);
 });

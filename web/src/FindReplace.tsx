@@ -4,6 +4,7 @@
 // selects the hit on the canvas; in the model it searches the tree (relationships and the
 // user's folders when asked) and shows the hit there. ↵ finds the next, ⇧↵ the previous.
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, PressButton, Segmented } from './controls';
 import { CloseIcon } from './icons';
 import type { FindHit, FindQuery } from './model';
 import { ItemIcon } from './ModelTree';
@@ -89,11 +90,6 @@ export function FindReplace({ view, onShow, onShowAll, onClose }: FindPanelProps
   };
 
   const count = !text ? '' : hits.length ? `${current < 0 ? '–' : current + 1} of ${hits.length}` : 'No match';
-  const toggle = (on: boolean, set: (v: boolean) => void, label: string, short: ReactNode) => (
-    <button type="button" className={`icon-btn insp-toggle${on ? ' on' : ''}`} aria-pressed={on} aria-label={label} data-tip={label} onClick={() => set(!on)}>
-      {short}
-    </button>
-  );
 
   return (
     <section
@@ -120,8 +116,8 @@ export function FindReplace({ view, onShow, onShowAll, onClose }: FindPanelProps
           }}
         />
         <span className="find-count" aria-live="polite">{count}</span>
-        {toggle(caseSensitive, setCase, 'Match case', 'Aa')}
-        {toggle(wholeWord, setWhole, 'Whole word', <u>ab</u>)}
+        <PressButton label="Match case" pressed={caseSensitive} onChange={setCase}>Aa</PressButton>
+        <PressButton label="Whole word" pressed={wholeWord} onChange={setWhole}><u>ab</u></PressButton>
         <button type="button" className="icon-btn" aria-label="Close" data-tip="Close (Esc)" onClick={onClose}><CloseIcon /></button>
       </div>
       <div className="find-row">
@@ -141,23 +137,14 @@ export function FindReplace({ view, onShow, onShowAll, onClose }: FindPanelProps
         <button type="button" className="btn small" disabled={!hits.length} onClick={replaceAll}>Replace all</button>
       </div>
       <div className="find-row find-options">
-        <div className="segmented" role="radiogroup" aria-label="Scope">
-          {(['view', 'model'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="radio"
-              aria-checked={scope === s}
-              className={scope === s ? 'on' : ''}
-              disabled={s === 'view' && !view}
-              onClick={() => setScope(s)}
-            >
-              {s === 'view' ? 'This view' : 'Model'}
-            </button>
-          ))}
-        </div>
-        <label className="insp-check"><input type="checkbox" checked={relations} onChange={(e) => setRelations(e.target.checked)} />Relations</label>
-        {scope === 'model' && <label className="insp-check"><input type="checkbox" checked={folders} onChange={(e) => setFolders(e.target.checked)} />Folders</label>}
+        <Segmented
+          aria-label="Scope"
+          value={scope}
+          choices={[{ value: 'view', label: 'This view', disabled: !view }, { value: 'model', label: 'Model' }]}
+          onChange={setScope}
+        />
+        <Check className="insp-check" checked={relations} onChange={setRelations}>Relations</Check>
+        {scope === 'model' && <Check className="insp-check" checked={folders} onChange={setFolders}>Folders</Check>}
         {scope === 'view' && (
           <button type="button" className="link-btn" disabled={!hits.length} onClick={() => onShowAll(hits)}>Select all</button>
         )}

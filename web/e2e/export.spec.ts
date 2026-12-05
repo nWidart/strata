@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
-import { expect, mod, node, openFixture, openSample, openView, runFromPalette, test, toastWith } from './helpers';
+import { choose, expect, mod, node, openFixture, openSample, openView, runFromPalette, test, toastWith } from './helpers';
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Export' });
 
@@ -81,8 +81,12 @@ test('SVG export: a standalone file with its labels as text, fonts embedded on r
   const d = dialog(page);
   await d.getByRole('option', { name: /SVG/ }).click();
   await expect(d.getByRole('slider', { name: 'Scale' })).toHaveCount(0);
-  await expect(d.getByRole('combobox', { name: 'Text' })).toHaveValue('text');
-  await expect(d.getByRole('option', { name: /Shapes/ })).toBeDisabled();
+  await expect(d.getByRole('combobox', { name: 'Text' })).toHaveText('Text, selectable and searchable');
+  await d.getByRole('combobox', { name: 'Text' }).click();
+  await expect(page.locator('.select-popup[data-open]').getByRole('option', { name: /Shapes/ })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.select-popup[data-open]')).toHaveCount(0);
+  await expect(d).toBeVisible();
   await expect(d.getByTestId('export-size')).toHaveText('830 × 719 px');
   const file = await download(page, () => d.getByRole('button', { name: 'Export' }).click());
   expect(file.name).toBe('Archisurance - Business Process View.svg');
@@ -124,12 +128,12 @@ test('settings are remembered per model and per format', async ({ page }) => {
   await runFromPalette(page, 'Export…');
   const d = dialog(page);
   await d.getByRole('slider', { name: 'Margin' }).fill('30');
-  await d.getByRole('combobox', { name: 'Background' }).selectOption('transparent');
+  await choose(d.getByRole('combobox', { name: 'Background' }), 'Transparent');
   await expect(d.getByTestId('export-size')).toHaveText('1740 × 1518 px');
   await d.getByRole('option', { name: /SVG/ }).click();
   // SVG has its own settings, Archi's defaults until changed.
   await expect(d.getByRole('slider', { name: 'Margin' })).toHaveValue('10');
-  await d.getByRole('combobox', { name: 'Colours' }).selectOption('theme');
+  await choose(d.getByRole('combobox', { name: 'Colours' }), /^The app’s theme/);
   await d.getByRole('button', { name: 'Cancel' }).click();
   await expect(d).toBeHidden();
 
@@ -139,10 +143,10 @@ test('settings are remembered per model and per format', async ({ page }) => {
   await openView(page, 'Business Process View');
   await runFromPalette(page, 'Export…');
   await expect(d.getByRole('option', { name: /SVG/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(d.getByRole('combobox', { name: 'Colours' })).toHaveValue('theme');
+  await expect(d.getByRole('combobox', { name: 'Colours' })).toHaveText(/^The app’s theme/);
   await d.getByRole('option', { name: /PNG/ }).click();
   await expect(d.getByRole('slider', { name: 'Margin' })).toHaveValue('30');
-  await expect(d.getByRole('combobox', { name: 'Background' })).toHaveValue('transparent');
+  await expect(d.getByRole('combobox', { name: 'Background' })).toHaveText('Transparent');
   // Arrows move between formats.
   await d.getByRole('option', { name: /PNG/ }).focus();
   await page.keyboard.press('ArrowDown');

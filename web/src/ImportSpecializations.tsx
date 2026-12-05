@@ -7,7 +7,8 @@
 // A pack's icons can come from the vendor's icon set the user downloaded, a folder or its ZIP
 // as is: files are matched to kinds by name (packIcons.ts), drawn at the pack's icon size, and
 // used for this session (the dock, the picker, first use and this import).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Check } from './controls';
 import { openModel, openZip, type OpenModel } from './core';
 import { Modal, ModalTitle } from './Dialog';
 import { GlyphTile } from './ElementPicker';
@@ -207,18 +208,16 @@ export function ImportSpecializationsDialog({ onImport, onClose }: {
                 const all = list.every((r) => checked.has(r.key)), some = list.some((r) => checked.has(r.key));
                 return (
                   <section key={category} aria-label={category}>
-                    <label className="import-category">
-                      <Check checked={all} mixed={some && !all} onChange={(on) => toggle(list.map((r) => r.key), on)} />
+                    <Check className="import-category" checked={all} mixed={some && !all} onChange={(on) => toggle(list.map((r) => r.key), on)}>
                       {category}
-                    </label>
+                    </Check>
                     {list.map((r) => (
-                      <label key={r.key} className="import-row">
-                        <Check checked={checked.has(r.key)} onChange={(on) => toggle([r.key], on)} />
+                      <Check key={r.key} className="import-row" checked={checked.has(r.key)} onChange={(on) => toggle([r.key], on)}>
                         <Tile row={r} type={types.get(r.conceptType)} />
                         <span className="confirm-name">{r.name}</span>
                         {present(r) && <span className="picker-badge">in model</span>}
                         <span className="confirm-meta">{types.get(r.conceptType)?.label ?? r.conceptType}</span>
-                      </label>
+                      </Check>
                     ))}
                   </section>
                 );
@@ -234,14 +233,6 @@ export function ImportSpecializationsDialog({ onImport, onClose }: {
       </div>
     </Modal>
   );
-}
-
-function Check({ checked, mixed, onChange }: { checked: boolean; mixed?: boolean; onChange(on: boolean): void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = !!mixed;
-  }, [mixed]);
-  return <input ref={ref} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />;
 }
 
 function Tile({ row, type }: { row: Row; type?: ElementType }): ReactNode {

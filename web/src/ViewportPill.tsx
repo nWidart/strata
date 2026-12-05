@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { action, hintOf, isEnabled, labelOf, type ActionContext } from './actions';
 import { ToolButton } from './toolbar';
 import { ChevronUpIcon, FitIcon, LayoutIcon, PaperIcon, ZoomInIcon, ZoomOutIcon } from './icons';
+import { Check, Segmented } from './controls';
 import { directed, isLayered, LAYOUT_CHOICES, type LayoutOptions } from './layout';
 import { useFinalFocus } from './overlay';
 import { useStore } from './store';
@@ -113,21 +114,13 @@ function LayoutOptions({ context, label, enabled, onRun }: { context: ActionCont
   const row = <K extends keyof typeof LAYOUT_CHOICES>(key: K, title: string, on: boolean) => (
     <div className="layout-row" aria-disabled={!on}>
       <span className="layout-row-label" id={`layout-${key}`}>{title}</span>
-      <div className="segmented" role="group" aria-labelledby={`layout-${key}`}>
-        {LAYOUT_CHOICES[key].map((v) => (
-          <button
-            key={v}
-            className={options[key] === v ? 'on' : undefined}
-            aria-pressed={options[key] === v}
-            aria-label={key === 'direction' ? TIPS[v] : undefined}
-            data-tip={TIPS[v]}
-            disabled={!on}
-            onClick={() => set({ [key]: v })}
-          >
-            {NAMES[v]}
-          </button>
-        ))}
-      </div>
+      <Segmented<string>
+        aria-labelledby={`layout-${key}`}
+        value={options[key]}
+        disabled={!on}
+        choices={LAYOUT_CHOICES[key].map((v) => ({ value: v, label: NAMES[v], name: key === 'direction' ? TIPS[v] : undefined, tip: TIPS[v] }))}
+        onChange={(v) => set({ [key]: v })}
+      />
     </div>
   );
   return (
@@ -135,10 +128,9 @@ function LayoutOptions({ context, label, enabled, onRun }: { context: ActionCont
       {row('algorithm', 'Algorithm', true)}
       {row('direction', 'Direction', directed(options))}
       {row('lines', 'Lines', layered && context.view?.router !== 2)}
-      <label className="layout-check" aria-disabled={!layered}>
-        <input type="checkbox" checked={options.bands} disabled={!layered} onChange={(e) => set({ bands: e.currentTarget.checked })} />
+      <Check className="layout-check" checked={options.bands} disabled={!layered} onChange={(bands) => set({ bands })}>
         Keep ArchiMate layers in bands
-      </label>
+      </Check>
       {row('spacing', 'Spacing', true)}
       <p className="layout-note">
         {context.view?.router === 2 ? 'This view uses the Manhattan router: Archi draws its lines.'

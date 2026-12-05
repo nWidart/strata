@@ -191,7 +191,7 @@ test('each algorithm lays out the view in one undo step, with the options kept f
   await openView(page, 'Layered View');
   for (const algorithm of ['Tree', 'Organic', 'Grid', 'Layered']) {
     const options = await layoutOptions(page);
-    await options.getByRole('button', { name: algorithm, exact: true }).click();
+    await options.getByRole('radio', { name: algorithm, exact: true }).click();
     await options.getByRole('button', { name: 'Lay out view' }).click();
     await expect.poll(() => undoLabel(page), algorithm).toBe('Lay out “Layered View”');
     const v = await view(page, LAYERED);
@@ -205,14 +205,14 @@ test('each algorithm lays out the view in one undo step, with the options kept f
   }
   // Straight lines with the layered algorithm: no bendpoints.
   const options = await layoutOptions(page);
-  await options.getByRole('button', { name: 'Straight', exact: true }).click();
-  await options.getByRole('button', { name: 'Right', exact: true }).click();
+  await options.getByRole('radio', { name: 'Straight', exact: true }).click();
+  await options.getByRole('radio', { name: 'Right', exact: true }).click();
   await options.getByRole('button', { name: 'Lay out view' }).click();
   await expect.poll(() => undoLabel(page)).toBe('Lay out “Layered View”');
   expect((await view(page, LAYERED)).connections.every((c) => c.bendpoints.length === 0)).toBe(true);
   // Esc closes the options and gives focus back to their button; Run does not take it back.
   await layoutOptions(page);
-  await expect(page.getByRole('dialog', { name: 'Layout options' }).getByRole('button', { name: 'Layered', exact: true })).toBeFocused();
+  await expect(page.getByRole('dialog', { name: 'Layout options' }).getByRole('radio', { name: 'Layered', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Layout options' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Layout options' })).toBeFocused();

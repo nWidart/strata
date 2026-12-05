@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { changed, closeModel, expect, expectInspectorTitle, fileText, mod, openSample, runFromPalette, test } from './helpers';
+import { changed, choose, closeModel, expect, expectInspectorTitle, fileText, mod, openSample, runFromPalette, test } from './helpers';
 
 // The relationship matrix (PLAN.md §10, X1): a tab of elements × elements with the
 // relationships between them, its pickers, selection and the inspector, kept per model.
@@ -71,7 +71,7 @@ test('pickers choose the axes, relationship types and direction', async ({ page 
 
   // Columns: application components too, so components serving components show.
   await page.getByRole('button', { name: /^Columns/ }).click();
-  const pop = page.locator('.matrix-pop:popover-open');
+  const pop = page.locator('.matrix-pop');
   await pop.getByLabel('Application Service').uncheck();
   await pop.getByLabel('Application Component').check();
   await page.keyboard.press('Escape');
@@ -81,7 +81,7 @@ test('pickers choose the axes, relationship types and direction', async ({ page 
 
   // Only compositions: the serving cell goes.
   await page.getByRole('button', { name: /^Relationships/ }).click();
-  await page.locator('.matrix-pop:popover-open').getByLabel('Composition').check();
+  await page.locator('.matrix-pop').getByLabel('Composition').check();
   await page.keyboard.press('Escape');
   await expect(page.locator('.matrix-cell')).toHaveCount(2);
   await expect(page.locator('.matrix-cell [data-rel-glyph]').first()).toHaveAttribute('data-rel-glyph', 'CompositionRelationship');
@@ -97,7 +97,7 @@ test('pickers choose the axes, relationship types and direction', async ({ page 
 
   // A folder narrows an axis: the Application folder still holds every component.
   await page.getByRole('button', { name: /^Rows/ }).click();
-  await page.locator('.matrix-pop:popover-open').getByLabel('Rows folder').selectOption({ label: 'Application' });
+  await choose(page.locator('.matrix-pop').getByLabel('Rows folder'), /^\s*Application$/);
   await page.keyboard.press('Escape');
   await expect(page.locator('.tab.active')).toContainText('Application Component in Application ×');
 });
@@ -129,7 +129,7 @@ test('a cell with several relationships lists them in the inspector', async ({ p
   await newMatrix(page);
   for (const axis of ['Rows', 'Columns']) {
     await page.getByRole('button', { name: new RegExp(`^${axis}`) }).click();
-    const pop = page.locator('.matrix-pop:popover-open');
+    const pop = page.locator('.matrix-pop');
     await pop.getByRole('button', { name: 'All types' }).click();
     await pop.getByLabel('Business Function').check();
     await page.keyboard.press('Escape');

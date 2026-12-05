@@ -87,7 +87,7 @@ test('the tree and the inspector name the specialization', async ({ page }) => {
   await openView(page, 'Specializations');
   await node(page, 'o-orders').click();
   const row = page.locator('.inspector .insp-specialization').first();
-  const chosen = row.locator('select option:checked');
+  const chosen = row.getByRole('combobox', { name: 'Specialization' });
   await expect(chosen).toHaveText('Azure Function');
   await expect(row.locator('img')).toHaveCount(1);
   await node(page, 'o-plain').click();

@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Dialog } from './Dialog';
 import { ProfileTile } from './ElementPicker';
+import { Select } from './controls';
 import { CloseIcon, ImageIcon, PlusIcon } from './icons';
 import { InlineEdit } from './InlineEdit';
 import type { ItemRef, ProfileData } from './model';
@@ -175,16 +176,16 @@ function NewSpecialization({ onDone }: { onDone(): void }) {
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onDone(); } }}
       />
-      <select className="insp-select" aria-label="New specialization type" value={type} onChange={(e) => setType(e.target.value)}>
-        {mm.layers.map((l) => (
-          <optgroup key={l.id} label={l.label}>
-            {mm.elements.filter((e) => e.layer === l.id).map((e) => <option key={e.name} value={e.name}>{e.label}</option>)}
-          </optgroup>
-        ))}
-        <optgroup label="Relationships">
-          {mm.relationships.map((r) => <option key={r.name} value={r.name}>{r.label}</option>)}
-        </optgroup>
-      </select>
+      <Select
+        className="insp-select"
+        label="New specialization type"
+        value={type}
+        onChange={setType}
+        choices={[
+          ...mm.layers.map((l) => ({ label: l.label, choices: mm.elements.filter((e) => e.layer === l.id).map((e) => ({ value: e.name as string, label: e.label })) })),
+          { label: 'Relationships', choices: mm.relationships.map((r) => ({ value: r.name as string, label: r.label })) },
+        ]}
+      />
       <button className="btn small primary" type="submit">Add</button>
       <button className="btn small" type="button" onClick={onDone}>Cancel</button>
     </form>

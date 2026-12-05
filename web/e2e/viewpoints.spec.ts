@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { changed, expect, fileText, fixture, mod, node, openSample, openView, test } from './helpers';
+import { changed, choose, expect, fileText, fixture, mod, node, openSample, openView, optionsOf, test } from './helpers';
 
 // Viewpoints, ported from Archi's ViewpointManager and viewpoints.xml (in strata-core): a view's
 // viewpoint, chosen in the inspector, limits the element types the dock, the palette, the
@@ -20,14 +20,14 @@ test('choosing a viewpoint writes it, ghosts what it does not allow and filters 
   // Business actors, collaborations, interfaces and roles; no viewpoint.
   await openView(page, 'Actor Cooperation view');
   await viewInspector(page);
-  await expect(viewpoint(page)).toHaveValue('');
+  await expect(viewpoint(page)).toHaveText('None');
   // None first, then every viewpoint by name.
-  const options = await viewpoint(page).locator('option').allTextContents();
+  const options = await optionsOf(viewpoint(page));
   expect(options).toHaveLength(26);
   expect(options.slice(0, 3)).toEqual(['None', 'Application Cooperation', 'Application Structure']);
   await expect(page.locator('.canvas-surface .react-flow__node.ghost')).toHaveCount(0);
 
-  await viewpoint(page).selectOption({ label: 'Motivation' });
+  await choose(viewpoint(page), 'Motivation');
   expect(changed(ARCHISURANCE, await fileText(page))).toEqual({
     removed: ['    <element xsi:type="archimate:ArchimateDiagramModel" name="Actor Cooperation view" id="4165">'],
     added: ['    <element xsi:type="archimate:ArchimateDiagramModel" name="Actor Cooperation view" id="4165" viewpoint="motivation">'],
@@ -70,7 +70,7 @@ test('choosing a viewpoint writes it, ghosts what it does not allow and filters 
 
   // Back to None: the original bytes, nothing ghosted.
   await viewInspector(page);
-  await viewpoint(page).selectOption({ label: 'None' });
+  await choose(viewpoint(page), 'None');
   expect(await fileText(page)).toBe(ARCHISURANCE);
   await expect(page.locator('.canvas-surface .react-flow__node.ghost')).toHaveCount(0);
   // Undo twice: the viewpoint, then nothing.

@@ -6,6 +6,7 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { hintOf, isTyping } from './actions';
 import { ContextMenu, type MenuItem, type MenuState } from './ContextMenu';
+import { Select, ToggleChoice } from './controls';
 import { Modal, ModalTitle } from './Dialog';
 import { coreVersion, metamodel } from './core';
 import { download, readFile, revealLabel, type Host, type OpenedFile } from './host';
@@ -589,26 +590,24 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
           </label>
           <span className="spacer" />
           {current.kind !== 'home' && (
-            <label className="sort">
+            <div className="sort">
               <span>Status</span>
-              <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-                <option value="">Any</option>
-                {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </label>
+              <Select label="Status" value={status} choices={[{ value: '', label: 'Any' }, ...STATUS_CHOICES]} onChange={setStatus} />
+            </div>
           )}
           {current.kind !== 'home' && (
-            <label className="sort">
+            <div className="sort">
               <span>Sort by</span>
-              <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-                {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-              </select>
-            </label>
+              <Select label="Sort by" value={sort} choices={SORTS.map((s) => ({ value: s.key, label: s.label }))} onChange={setSort} />
+            </div>
           )}
-          <div className="segmented layout-toggle" role="group" aria-label="Layout">
-            <button className={layout === 'grid' ? 'on' : undefined} aria-pressed={layout === 'grid'} aria-label="Grid" data-tip="Grid" onClick={() => setLayout('grid')}><GridIcon /></button>
-            <button className={layout === 'list' ? 'on' : undefined} aria-pressed={layout === 'list'} aria-label="List" data-tip="List" onClick={() => setLayout('list')}><ListIcon /></button>
-          </div>
+          <ToggleChoice
+            className="segmented layout-toggle"
+            label="Layout"
+            value={layout}
+            choices={[{ value: 'grid', label: <GridIcon />, name: 'Grid', tip: 'Grid' }, { value: 'list', label: <ListIcon />, name: 'List', tip: 'List' }]}
+            onChange={setLayout}
+          />
         </div>
 
         <div className="lib-content" ref={content} onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
@@ -974,18 +973,25 @@ function ModelPanel({ entry, file, overview, starred, onOpen, onProperty, onStar
   );
 }
 
+const STATUS_CHOICES = STATUSES.map((s) => ({ value: s, label: s }));
+
 /** Status, owner and tags, edited in place; each change is saved to the file as it is made. */
 function MetadataFields({ meta, onProperty }: { meta: Metadata; onProperty(key: string, value: string): void }) {
   return (
     <div className="panel-meta">
-      <label>
+      <div>
         <span>Status</span>
-        <select value={meta.status} onChange={(e) => onProperty(STATUS, e.target.value)}>
-          <option value="">No status</option>
-          {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-          {meta.status && !isKnownStatus(meta.status) && <option value={meta.status}>{meta.status}</option>}
-        </select>
-      </label>
+        <Select
+          label="Status"
+          value={meta.status}
+          choices={[
+            { value: '', label: 'No status' },
+            ...STATUS_CHOICES,
+            ...(meta.status && !isKnownStatus(meta.status) ? [{ value: meta.status, label: meta.status }] : []),
+          ]}
+          onChange={(v) => onProperty(STATUS, v)}
+        />
+      </div>
       <label>
         <span>Owner</span>
         <MetadataField value={meta.owner} placeholder="Team or person" onCommit={(text) => onProperty(OWNER, text.trim())} />
@@ -1069,9 +1075,13 @@ function LibraryDialog({ dialog, folders, onClose, onSubmit }: {
           {dialog.kind === 'move' && (
             <div className="lib-field">
               <label htmlFor="lib-target">Folder</label>
-              <select id="lib-target" value={value} onChange={(e) => { setValue(e.target.value); setError(null); }}>
-                {targets.map((p) => <option key={p} value={p}>{p ? p.split('/').join(' / ') : 'Library (top level)'}</option>)}
-              </select>
+              <Select
+                id="lib-target"
+                label="Folder"
+                value={value}
+                choices={targets.map((p) => ({ value: p, label: p ? p.split('/').join(' / ') : 'Library (top level)' }))}
+                onChange={(v) => { setValue(v); setError(null); }}
+              />
             </div>
           )}
           {dialog.kind === 'delete' && (

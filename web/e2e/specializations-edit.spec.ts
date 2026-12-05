@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { changed, expect, fileText, fixture, keepName, mod, node, openFixture, openView, test } from './helpers';
+import { changed, choose, expect, fileText, fixture, keepName, mod, node, openFixture, openView, optionsOf, test } from './helpers';
 
 // Editing specializations (Phase 2, S2): the inspector's choice and its «specialization» label,
 // the manager, specializations as kinds to create, and the problems' repairs. Every edit goes
@@ -32,19 +32,19 @@ test('the inspector sets one specialization, names a new one and shows it in the
   await node(page, 'o-plain').click();
   const select = page.locator('.inspector').getByRole('combobox', { name: 'Specialization' });
   // Only the Node specializations are offered.
-  await expect(select.locator('option')).toHaveText(['None', 'Azure Function', 'AKS Cluster', 'Virtual Machine', 'New specialization…']);
-  await select.selectOption({ label: 'Virtual Machine' });
+  expect(await optionsOf(select)).toEqual(['None', 'Azure Function', 'AKS Cluster', 'Virtual Machine', 'New specialization…']);
+  await choose(select, 'Virtual Machine');
   expect(changed(before, await xml(page))).toEqual({
     removed: ['    <element xsi:type="archimate:Node" name="Plain node" id="e-plain"/>'],
     added: ['    <element xsi:type="archimate:Node" name="Plain node" id="e-plain" profiles="p-vm"/>'],
   });
 
   // A new one, named in place and given to it in one step.
-  await select.selectOption({ label: 'New specialization…' });
+  await choose(select, 'New specialization…');
   const name = page.getByRole('textbox', { name: 'New specialization name' });
   await name.fill('Batch Node');
   await name.press('Enter');
-  await expect(select.locator('option:checked')).toHaveText('Batch Node');
+  await expect(select).toHaveText('Batch Node');
   expect(await xml(page)).toMatch(/\n {2}<profile name="Batch Node" id="[^"]+" conceptType="Node"\/>\n<\/archimate:model>/);
   await expect(page.getByRole('button', { name: /^Undo/ })).toHaveAccessibleName('Undo Create specialization “Batch Node”');
 
@@ -54,7 +54,7 @@ test('the inspector sets one specialization, names a new one and shows it in the
   expect(await xml(page)).toContain('<feature name="labelExpression" value="${name}${if:${specialization}: «${specialization}»}"/>');
 
   // None removes it from the concept; undo walks back to the original bytes.
-  await select.selectOption({ label: 'None' });
+  await choose(select, 'None');
   await expect(node(page, 'o-plain').locator('.dn-label')).toHaveText('Plain node');
   await undoAll(page);
   expect(await saved(page)).toEqual(original());
