@@ -6,7 +6,7 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { hintOf, isTyping } from './actions';
 import { ContextMenu, type MenuItem, type MenuState } from './ContextMenu';
-import { Modal, ModalTitle, modalOpen } from './Dialog';
+import { Modal, ModalTitle } from './Dialog';
 import { coreVersion, metamodel } from './core';
 import { download, readFile, revealLabel, type Host, type OpenedFile } from './host';
 import {
@@ -19,6 +19,7 @@ import {
 import { setModelProperty, useOverviews, type OverviewResult, type OverviewSource } from './libraryIndex';
 import type { Layer, Overview } from './model';
 import { ErrorPanel, type OpenError } from './openError';
+import { overlayOpen } from './overlay';
 import { EXAMPLES, SAMPLE, templateModel, type Example } from './starters';
 import { useStored } from './stored';
 import { revert, TextInput } from './TextInput';
@@ -306,7 +307,7 @@ export function LibraryPage({ host, busy, error, onOpen, onOpenFile, onNewModel,
   // "/" or ⌘F focuses the search field; Esc clears it, then the selection.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (dialog || menu || modalOpen()) return;
+      if (dialog || menu || overlayOpen()) return;
       if ((e.key === '/' && !isTyping(e.target)) || (e.key === 'f' && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         search.current?.focus();

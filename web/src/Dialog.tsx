@@ -9,10 +9,6 @@ import { useRef, type ReactNode } from 'react';
 /** The dialog's name: give each modal one. */
 export const ModalTitle = BaseDialog.Title;
 
-/** Whether a modal is open (Base UI's, or a palette's native `<dialog>`): the global shortcuts
- *  stay quiet meanwhile. */
-export const modalOpen = () => !!document.querySelector('.modal, dialog[open]');
-
 /** An open modal; its owner closes it by unmounting it. Focus goes to the element marked
  *  `data-autofocus` (a field's text selected), else the first one that takes focus. */
 export function Modal({ className, alert, outsidePress = true, onDismiss, children }: {

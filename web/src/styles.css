@@ -959,14 +959,15 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
 .palette-empty { padding: 12px 10px; color: var(--text-secondary); }
 
 /* Context menu (umlaut's) */
+.ctx-positioner, .dock-positioner { z-index: 1000; }
 .ctx-menu {
-  position: fixed; z-index: 1000; min-width: 210px; max-width: 340px; max-height: 70vh; overflow: auto; padding: 4px; outline: none;
+  min-width: 210px; max-width: 340px; max-height: 70vh; overflow: auto; padding: 4px; outline: none;
   background: var(--surface-elevated); border: 1px solid var(--border-node); border-radius: 8px; box-shadow: var(--shadow-pop); font-size: 13px;
 }
 .ctx-title { font-size: 11px; font-weight: 600; color: var(--text-secondary); padding: 4px 8px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ctx-item { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; padding: 5px 8px; border-radius: 5px; text-align: left; color: var(--text-primary); }
-.ctx-item.active:not(:disabled) { background: var(--accent-soft); }
-.ctx-item:disabled { color: var(--text-tertiary); cursor: default; }
+.ctx-item { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 5px; color: var(--text-primary); cursor: default; outline: none; user-select: none; }
+.ctx-item[data-highlighted]:not([data-disabled]), .ctx-item[data-popup-open] { background: var(--accent-soft); }
+.ctx-item[data-disabled] { color: var(--text-tertiary); }
 .ctx-check { width: 12px; flex: none; display: inline-flex; color: var(--accent); }
 .ctx-icon { display: inline-flex; color: var(--text-secondary); }
 .ctx-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1267,14 +1268,15 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
   background: var(--surface-elevated); border: 1px solid var(--border-node); border-radius: 12px;
   box-shadow: var(--shadow-node-hover); font-size: 13px;
 }
-.dock-btn, .dock-popover button {
+.dock-btn, .dock-item {
   display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-primary);
   padding: 5px 8px; border-radius: 8px; white-space: nowrap; font: inherit; font-size: 12.5px;
 }
-.dock-btn:hover:not(:disabled), .dock-popover button:hover:not(:disabled), .dock-popover button:focus-visible { background: var(--accent-soft); color: var(--accent-text); outline: none; }
+.dock-btn:hover:not(:disabled), .dock-item[data-highlighted] { background: var(--accent-soft); color: var(--accent-text); outline: none; }
+.dock-item { cursor: default; user-select: none; }
 .dock-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dock-btn:disabled { opacity: 0.45; cursor: default; }
-.dock-btn[aria-expanded='true'] { background: var(--accent-soft); }
+.dock-btn[data-popup-open] { background: var(--accent-soft); }
 .dock-btn svg { color: var(--text-secondary); flex: none; }
 .dock-btn .item-icon svg { color: inherit; }
 .dock-sep { width: 1px; height: 20px; margin: 0 3px; background: var(--border-node); }
@@ -1287,18 +1289,17 @@ dialog.palette::backdrop { background: color-mix(in srgb, var(--backdrop) 60%, t
 .canvas-chrome[data-compact] .viewport-pill .pill-label { display: none; }
 .canvas-chrome[data-dock='stack'] { grid-template-columns: 1fr; align-content: end; }
 .canvas-chrome[data-dock='stack'] .canvas-center { justify-self: center; grid-row: 1; }
-.dock-more { position: relative; display: flex; }
 .dock-popover {
-  position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: min(620px, calc(100cqw - 32px));
+  width: min(620px, var(--available-width)); outline: none;
   background: var(--surface-elevated); border: 1px solid var(--border-node); border-radius: 12px; box-shadow: var(--shadow-pop);
-  display: flex; flex-direction: column; max-height: min(560px, calc(100vh - 220px));
+  display: flex; flex-direction: column; max-height: min(560px, var(--available-height));
 }
 .dock-popover-scroll { overflow: auto; padding: 6px 8px; overscroll-behavior: contain; }
 .dock-layer + .dock-layer { margin-top: 4px; }
 .dock-layer-head { margin: 6px 4px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
 .dock-popover-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; }
-.dock-popover-grid button { padding: 4px 6px; min-width: 0; }
-.dock-popover-grid button span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.dock-popover-grid .dock-item { padding: 4px 6px; min-width: 0; }
+.dock-popover-grid .dock-item span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .dock-popover-foot { padding: 7px 12px; border-top: 1px solid var(--border-subtle); font-size: 11.5px; color: var(--text-secondary); }
 .dock-popover-foot kbd, .empty-canvas kbd, .use-existing kbd, .connect-pop kbd, .picker-foot kbd {
   font: 11px/1 var(--sans); color: var(--text-secondary); border: 1px solid var(--border-node); border-radius: 4px; padding: 2px 5px; background: var(--surface-elevated);

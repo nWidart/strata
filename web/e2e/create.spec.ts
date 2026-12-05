@@ -483,3 +483,21 @@ test('a rename field over an object at the canvas edge is moved inside the canva
   expect(f.x + f.width).toBeLessThanOrEqual(s.x + s.width);
   await field.press('Escape');
 });
+
+test('arrow keys move through the dock popover as a grid of three columns', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await openView(page, 'Other view');
+  await page.getByRole('toolbar', { name: 'Create' }).getByRole('button', { name: 'All element types' }).click();
+  const items = page.getByRole('menu', { name: 'All element types' }).getByRole('menuitem');
+  await expect(items.nth(0)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.nth(3)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(items.nth(4)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(items.nth(1)).toBeFocused();
+  const name = (await items.nth(1).textContent())!;
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.canvas-rename')).toBeFocused();
+  await expect(page.locator('.canvas-rename')).toHaveValue(name);
+});
