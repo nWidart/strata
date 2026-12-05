@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
-import { expect, mod, node, openFixture, openSample, openView, runFromPalette, test } from './helpers';
+import { expect, mod, node, openFixture, openSample, openView, runFromPalette, test, toastWith } from './helpers';
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Export' });
 
@@ -50,7 +50,7 @@ test('Export opens on the view with PNG at 200 %, previews it with its size and 
   expect(file.name).toBe('Archisurance - Business Process View.png');
   expect(pngSize(file.bytes)).toEqual({ width: 1660, height: 1438 });
   await expect(d).toBeHidden();
-  await expect(page.getByRole('status').filter({ hasText: 'Downloaded “Archisurance - Business Process View.png”' })).toBeVisible();
+  await expect(toastWith(page, 'Downloaded “Archisurance - Business Process View.png”')).toBeVisible();
 });
 
 /** What a browser makes of an SVG file on its own: parse errors, the root, its text elements,
@@ -232,11 +232,11 @@ test('Copy as image puts the view, or the selection, on the clipboard as a PNG',
     return { width: bitmap.width, height: bitmap.height };
   });
   await page.keyboard.press(`Shift+${mod}+c`);
-  await expect(page.getByRole('status').filter({ hasText: '“Business Process View” copied as an image' })).toBeVisible();
+  await expect(toastWith(page, '“Business Process View” copied as an image')).toBeVisible();
   expect(await read()).toEqual({ width: 1660, height: 1438 });
   await page.locator('.canvas-surface .react-flow__node', { hasText: /^Damage Occured$/ }).click();
   await runFromPalette(page, 'Copy as image');
-  await expect(page.getByRole('status').filter({ hasText: 'The selection copied as an image' })).toBeVisible();
+  await expect(toastWith(page, 'The selection copied as an image')).toBeVisible();
   const one = await page.evaluate(() => window.__strata.model!()!.view(window.__strata.state!()!.active!)!.nodes.find((n) => n.name === 'Damage Occured')!.absolute);
   expect(await read()).toEqual({ width: (one.width + 20) * 2, height: (one.height + 20) * 2 });
 });

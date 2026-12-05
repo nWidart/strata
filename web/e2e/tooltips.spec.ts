@@ -45,7 +45,7 @@ test('a tooltip shows soon on hover, at once on the next button, and on focus', 
 
   // Keyboard focus shows it as well.
   await page.locator('.ws-toolbar').getByRole('button', { name: 'Sidebar' }).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight');
   await expect(tooltip).toHaveText(/^Inspector \(.+\)$/);
 });
 

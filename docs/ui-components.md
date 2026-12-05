@@ -8,8 +8,9 @@ component that replaces it, in the order to do it. Every step is its own branch,
 rules in AGENTS.md.
 
 Done so far: tooltips (`web/src/Tooltip.tsx`), dialogs (`Modal` in `web/src/Dialog.tsx`), menus
-(`web/src/ContextMenu.tsx`, the dock's menu in `web/src/CanvasDock.tsx`), and the command palette
-and Go to (`web/src/PaletteSearch.tsx`).
+(`web/src/ContextMenu.tsx`, the dock's menu in `web/src/CanvasDock.tsx`), the command palette and
+Go to (`web/src/PaletteSearch.tsx`), view tabs (`web/src/Tabs.tsx`), toasts (`web/src/toast.tsx`)
+and toolbars.
 
 ## What stays as it is
 
@@ -35,9 +36,9 @@ and Go to (`web/src/PaletteSearch.tsx`).
 | Selects (Inspector, Appearance, library status/sort/target) | native `<select>` | Base UI Select | Do it as one branch, so all selects look the same. |
 | Number, checkbox, colour fields (Appearance) | native inputs | Base UI Number Field, Checkbox; colour stays native | Base UI has no colour picker. |
 | Segmented controls (theme toggle, sidebar mode, library grid/list, find options) | buttons with `aria-pressed` | Base UI Toggle Group (or Radio Group) | |
-| View tabs (`Tabs.tsx`) | buttons with `role="tab"` | Base UI Tabs | Middle-click close, ⌃Tab and the context menu stay ours. |
-| Toasts (`toast.ts`) | one message, timer | Base UI Toast | Stacks messages and announces them. |
-| Toolbars (workspace toolbar, dock, viewport pill) | `div role="toolbar"` | Base UI Toolbar | Arrow keys between buttons, one tab stop. |
+| View tabs (`Tabs.tsx`) | buttons with `role="tab"` | Base UI Tabs | Done: ← and → move between tabs, Enter or Space opens one. Middle-click close, the × buttons, ⌃Tab and the context menu stay ours. |
+| Toasts (`toast.ts`) | one message, timer | Base UI Toast | Done: `toast(message, action?)` from anywhere; up to three stack, newest at the bottom, in a live region (F6 focuses it). The same message again restarts its timer. |
+| Toolbars (workspace toolbar, dock, viewport pill) | `div role="toolbar"` | Base UI Toolbar | Done: ← and → move between buttons, wrapping at the ends; each toolbar is one tab stop. Disabled buttons are skipped. The theme toggle in the workspace toolbar stays its own tab stop until the segmented controls move. |
 | Sidebar tree (`ModelTree.tsx`) | own 26 px row windowing | TanStack Virtual | Keeps 100,000 rows fast with less code; keyboard stays ours. |
 | Matrix grid (`MatrixPane.tsx`) | own 2-D windowing | TanStack Virtual (rows and columns) | Sticky headers stay CSS. |
 | Library list (`LibraryPage.tsx`) | `<table>`, `sortEntries` | TanStack Table, with TanStack Virtual for large libraries | Only when columns grow (resizing, more sorts); today's sort is small. |
@@ -48,7 +49,7 @@ and Go to (`web/src/PaletteSearch.tsx`).
 2. Menus: context menu, then the dock's menu. Done.
 3. Popovers and pickers, then the palette and Go to (Combobox).
 4. Selects, fields and segmented controls, in one branch for a uniform look.
-5. Tabs, toasts and toolbars.
+5. Tabs, toasts and toolbars. Done.
 6. TanStack Virtual in the tree, then the matrix. Measure with `e2e/perf.spec.ts` before and after.
 7. TanStack Table in the library, if its columns grow.
 

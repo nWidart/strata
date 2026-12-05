@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { REPO, STARTERS, card, changed, closeModel, expect, expectInspectorTitle, fileText, fixture, importFiles, mod, node, open, openView, test } from './helpers';
+import { REPO, STARTERS, card, changed, closeModel, expect, expectInspectorTitle, fileText, fixture, importFiles, mod, node, open, openView, test, toastWith } from './helpers';
 
 // The library (PLAN.md §9, L1): in the browser it lives in IndexedDB, and each test starts with
 // an empty one (a fresh browser context).
@@ -140,7 +140,7 @@ test('folders, moving, stars, search, the list and renaming', async ({ page }) =
   await page.locator('.ctx-menu').getByText('Move to…').click();
   await page.locator('.modal.lib-dialog').getByLabel('Folder').selectOption('Payments');
   await page.getByRole('button', { name: 'Move', exact: true }).click();
-  await expect(page.locator('.app-toast')).toHaveText('Moved “Cases” to “Payments”.');
+  await expect(toastWith(page, 'Moved “Cases”')).toHaveText('Moved “Cases” to “Payments”.');
   await page.locator('.nav-tree .nav-item', { hasText: 'Payments' }).click();
   await expect(page.locator('.crumbs')).toHaveText('Library/Payments');
   await expect(page.locator('.card')).toHaveCount(1);

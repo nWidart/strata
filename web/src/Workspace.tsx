@@ -3,8 +3,10 @@
 // actions.ts run the commands implemented here. Every edit goes through `run`, which hands the
 // command to the core and applies its outcome here: the core says what changed (its delta), the
 // caches drop what it names, and the selection, tabs and focus follow.
+import { Toolbar } from '@base-ui/react/toolbar';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react';
 import { MENUS, action, buildMenu, hintOf, isEnabled, isTyping, type ActionContext, type AppCommands, type MenuSpec, type Subject } from './actions';
+import { ToolButton } from './toolbar';
 import { Canvas, type CanvasApi, type CanvasTarget } from './Canvas';
 import { clipboard, SNAPSHOT_MIME } from './clipboard';
 import { ContextMenu, type MenuState } from './ContextMenu';
@@ -662,16 +664,16 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   return (
     <WorkspaceContext value={ws}>
       <div className="app workspace">
-        <header className="toolbar ws-toolbar">
-          <button className="icon-btn back" onClick={base.closeModel} aria-label="Close model and go back to the library" data-tip="Back to the library">
+        <Toolbar.Root render={<header />} className="toolbar ws-toolbar" aria-label="Workspace">
+          <ToolButton className="icon-btn back" onClick={base.closeModel} aria-label="Close model and go back to the library" data-tip="Back to the library">
             <BackIcon />
-          </button>
+          </ToolButton>
           <div className="doc-title">
             {/* The model itself, in the inspector: its name is edited there. */}
-            <button className="doc-name" data-tip={`${file.path ?? file.name}: show the model in the inspector`} onClick={() => {
+            <ToolButton className="doc-name" data-tip={`${file.path ?? file.name}: show the model in the inspector`} onClick={() => {
               focus({ id: summary.id, kind: 'other', name: summary.name }, false);
               inspector.setPane((p) => ({ ...p, open: true }));
-            }}>{summary.name || file.name}</button>
+            }}>{summary.name || file.name}</ToolButton>
             {history.dirty && <span className="dirty-dot" role="img" aria-label="Unsaved changes" data-tip={`Unsaved changes (${hintOf('file.save')} to save)`} />}
             {tabName && (
               <>
@@ -681,28 +683,28 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
             )}
           </div>
           <span className="spacer" />
-          <button className="btn small save-btn" disabled={!unsaved} onClick={base.save} data-tip={`Save (${hintOf('file.save')})`}>
+          <ToolButton className="btn small save-btn" disabled={!unsaved} onClick={base.save} data-tip={`Save (${hintOf('file.save')})`}>
             {unsaved ? 'Save' : 'Saved'}
-          </button>
-          <div className="history-btns" role="group" aria-label="History">
-            <button className="icon-btn" disabled={!history.undo} onClick={commands.undo} aria-label={history.undo ? `Undo ${history.undo}` : 'Undo'} data-tip={history.undo ? `Undo ${history.undo} (${hintOf('edit.undo')})` : 'Nothing to undo'}>
+          </ToolButton>
+          <Toolbar.Group className="history-btns" aria-label="History">
+            <ToolButton className="icon-btn" disabled={!history.undo} onClick={commands.undo} aria-label={history.undo ? `Undo ${history.undo}` : 'Undo'} data-tip={history.undo ? `Undo ${history.undo} (${hintOf('edit.undo')})` : 'Nothing to undo'}>
               <UndoIcon />
-            </button>
-            <button className="icon-btn" disabled={!history.redo} onClick={commands.redo} aria-label={history.redo ? `Redo ${history.redo}` : 'Redo'} data-tip={history.redo ? `Redo ${history.redo} (${hintOf('edit.redo')})` : 'Nothing to redo'}>
+            </ToolButton>
+            <ToolButton className="icon-btn" disabled={!history.redo} onClick={commands.redo} aria-label={history.redo ? `Redo ${history.redo}` : 'Redo'} data-tip={history.redo ? `Redo ${history.redo} (${hintOf('edit.redo')})` : 'Nothing to redo'}>
               <RedoIcon />
-            </button>
-          </div>
-          <span className="toolbar-sep" />
-          <button className="search-btn" onClick={commands.openGoTo} data-tip={`Go to an element, relationship or view (${hintOf('goto.open')})`}>
+            </ToolButton>
+          </Toolbar.Group>
+          <Toolbar.Separator className="toolbar-sep" />
+          <ToolButton className="search-btn" onClick={commands.openGoTo} data-tip={`Go to an element, relationship or view (${hintOf('goto.open')})`}>
             <SearchIcon />
             <span className="search-label">Go to…</span>
             <kbd>{hintOf('goto.open')}</kbd>
-          </button>
-          <button className="kbd-btn" onClick={base.openPalette} data-tip={`Command palette (${hintOf('palette.open')})`} aria-label="Command palette">
+          </ToolButton>
+          <ToolButton className="kbd-btn" onClick={base.openPalette} data-tip={`Command palette (${hintOf('palette.open')})`} aria-label="Command palette">
             <kbd>{hintOf('palette.open')}</kbd>
-          </button>
-          <span className="toolbar-sep" />
-          <button
+          </ToolButton>
+          <Toolbar.Separator className="toolbar-sep" />
+          <ToolButton
             className={`problems-btn${report.errors ? ' has errors' : report.warnings ? ' has' : ''}${problemsOpen ? ' on' : ''}`}
             onClick={() => setProblemsOpen((o) => !o)}
             aria-pressed={problemsOpen}
@@ -710,12 +712,12 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
           >
             {report.errors ? <ErrorIcon /> : report.warnings ? <WarningIcon /> : <CheckCircleIcon />}
             <span>{problemCount ? `${problemCount} problem${problemCount === 1 ? '' : 's'}` : 'No problems'}</span>
-          </button>
-          <span className="toolbar-sep" />
-          <button className={`icon-btn${sidebar.pane.open ? ' on' : ''}`} aria-pressed={sidebar.pane.open} aria-label="Sidebar" data-tip={`Sidebar (${hintOf('layout.sidebar')})`} onClick={sidebar.toggle}><SidebarIcon /></button>
-          <button className={`icon-btn${inspector.pane.open ? ' on' : ''}`} aria-pressed={inspector.pane.open} aria-label="Inspector" data-tip={`Inspector (${hintOf('layout.inspector')})`} onClick={inspector.toggle}><InspectorIcon /></button>
+          </ToolButton>
+          <Toolbar.Separator className="toolbar-sep" />
+          <ToolButton className={`icon-btn${sidebar.pane.open ? ' on' : ''}`} aria-pressed={sidebar.pane.open} aria-label="Sidebar" data-tip={`Sidebar (${hintOf('layout.sidebar')})`} onClick={sidebar.toggle}><SidebarIcon /></ToolButton>
+          <ToolButton className={`icon-btn${inspector.pane.open ? ' on' : ''}`} aria-pressed={inspector.pane.open} aria-label="Inspector" data-tip={`Inspector (${hintOf('layout.inspector')})`} onClick={inspector.toggle}><InspectorIcon /></ToolButton>
           <ThemeToggle />
-        </header>
+        </Toolbar.Root>
         <div className="ws-body">
           {sidebar.pane.open && (
             <aside className="sidebar" style={sidebarStyle} aria-label="Model">
