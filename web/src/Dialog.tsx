@@ -11,8 +11,10 @@ export const ModalTitle = BaseDialog.Title;
 
 /** An open modal; its owner closes it by unmounting it. Focus goes to the element marked
  *  `data-autofocus` (a field's text selected), else the first one that takes focus. */
-export function Modal({ className, alert, outsidePress = true, onDismiss, children }: {
+export function Modal({ className, label, alert, outsidePress = true, onDismiss, children }: {
   className: string;
+  /** The dialog's name, for a modal without a visible `ModalTitle`. */
+  label?: string;
   /** A confirmation: an alert dialog, which a press outside does not close. */
   alert?: boolean;
   /** Whether a press outside dismisses it (not for alerts). */
@@ -30,6 +32,7 @@ export function Modal({ className, alert, outsidePress = true, onDismiss, childr
         <Parts.Popup
           ref={popup}
           className={`modal ${className}`}
+          aria-label={label}
           initialFocus={() => {
             const el = popup.current?.querySelector<HTMLElement>('[data-autofocus]');
             if (el instanceof HTMLInputElement) el.select();

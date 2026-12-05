@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Autocomplete } from '@base-ui/react/autocomplete';
+import { useMemo, useState } from 'react';
 import { ACTIONS, hintOf, isEnabled, labelOf, matchesKey, packActions, profileActions, type Action, type ActionContext } from './actions';
 import { fuzzyMatch } from './fuzzy';
-import { SearchIcon } from './icons';
+import { Modal } from './Dialog';
 import type { Metamodel } from './model';
 import { usePacks } from './packs';
-import { TextInput } from './TextInput';
+import { closeFirst, marked, PaletteItem, PaletteSearch } from './PaletteSearch';
 
 interface Entry {
   action: Action;
@@ -19,16 +20,10 @@ interface Entry {
 
 /** ⌘K: every action that applies to `context`, filtered by fuzzy search; ↵ runs, Esc closes.
  *  Without a query the actions are listed under their group; with one, by rank, each tagged
- *  with its group. */
+ *  with its group. Base UI's Autocomplete lists and navigates; the search is ours. */
 export function CommandPalette({ context, mm, onClose }: { context: ActionContext; mm: Metamodel; onClose(): void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const id = useId();
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
   const packs = usePacks();
-
-  useEffect(() => ref.current?.showModal(), []);
 
   const searching = query.trim() !== '';
   const all = useMemo(
@@ -51,31 +46,13 @@ export function CommandPalette({ context, mm, onClose }: { context: ActionContex
       .sort((a, b) => b.score - a.score); // stable: ties keep the registry order
   }, [all, query, searching]);
 
-  useEffect(() => setActive(0), [query]);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
-
-  const run = (entry: Entry | undefined) => {
-    if (!entry) return;
-    ref.current?.close();
-    onClose(); // now, not on the dialog's close event: a shortcut may follow at once
+  const run = (entry: Entry) => {
+    closeFirst(onClose);
     entry.action.run(context);
   };
 
-  const move = (by: number) => entries.length && setActive((i) => (i + by + entries.length) % entries.length);
-
   const option = (e: Entry, i: number) => (
-    <li
-      key={e.action.id}
-      id={`${id}-${i}`}
-      data-index={i}
-      role="option"
-      aria-selected={i === active}
-      className={`palette-item${i === active ? ' active' : ''}${''}`}
-      onPointerMove={() => i !== active && setActive(i)}
-      onClick={() => run(e)}
-    >
+    <PaletteItem key={e.action.id} index={i} value={e} onClick={() => run(e)}>
       {e.action.icon && <span className="palette-icon">{e.action.icon}</span>}
       <span className="palette-label">
         {marked(e.label, e.indices, e.group.length + 2)}
@@ -83,81 +60,45 @@ export function CommandPalette({ context, mm, onClose }: { context: ActionContex
       </span>
       {searching && <span className="palette-group">{marked(e.group, e.indices, 0)}</span>}
       {e.hint && <kbd className="palette-hint">{e.hint}</kbd>}
-    </li>
+    </PaletteItem>
   );
 
   // Consecutive entries of one group, for the headers shown without a query.
   const groups: { name: string; from: number; entries: Entry[] }[] = [];
-  entries.forEach((e, i) => {
+  if (!searching) entries.forEach((e, i) => {
     const last = groups[groups.length - 1];
     if (last?.name === e.group) last.entries.push(e);
     else groups.push({ name: e.group, from: i, entries: [e] });
   });
 
   return (
-    <dialog
-      ref={ref}
-      className="palette"
-      aria-label="Command palette"
-      closedby="any"
-      onClose={onClose}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
-        else if (e.key === 'Enter') { e.preventDefault(); run(entries[active]); }
-        else if (matchesKey(e.nativeEvent, 'Mod+K')) { e.preventDefault(); ref.current?.close(); }
-      }}
-    >
-      <label className="palette-search">
-        <SearchIcon />
-        <TextInput
-          className="palette-input"
-          role="combobox"
-          aria-label="Search actions"
-          aria-expanded="true"
-          aria-controls={`${id}-list`}
-          aria-activedescendant={entries.length ? `${id}-${active}` : undefined}
-          aria-autocomplete="list"
-          placeholder="Type an action…"
-          spellCheck={false}
-          autoComplete="off"
-          autoFocus
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </label>
-      <ul className="palette-list" role="listbox" id={`${id}-list`} aria-label="Actions" ref={list}>
-        {searching
-          ? entries.map(option)
-          : groups.map((g, gi) => (
-            <li key={g.name} role="group" aria-labelledby={`${id}-g${gi}`}>
-              <div className="palette-heading" id={`${id}-g${gi}`} role="presentation">{g.name}</div>
-              <ul role="presentation">{g.entries.map((e, j) => option(e, g.from + j))}</ul>
-            </li>
-          ))}
-        {!entries.length && <li className="palette-empty">No matching action</li>}
-      </ul>
+    <Modal className="palette" label="Command palette" onDismiss={onClose}>
+      <PaletteSearch
+        query={query}
+        onQuery={setQuery}
+        label="Search actions"
+        placeholder="Type an action…"
+        onKeyDown={(e) => {
+          if (matchesKey(e.nativeEvent, 'Mod+K')) { e.preventDefault(); onClose(); }
+        }}
+      >
+        <Autocomplete.List className="palette-list" aria-label="Actions">
+          {searching
+            ? entries.map(option)
+            : groups.map((g) => (
+              <Autocomplete.Group key={g.name}>
+                <Autocomplete.GroupLabel className="palette-heading">{g.name}</Autocomplete.GroupLabel>
+                {g.entries.map((e, j) => option(e, g.from + j))}
+              </Autocomplete.Group>
+            ))}
+          {!entries.length && <div className="palette-empty">No matching action</div>}
+        </Autocomplete.List>
+      </PaletteSearch>
       <div className="palette-foot" aria-hidden="true">
         <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
         <span><kbd>↵</kbd> run</span>
         <span><kbd>Esc</kbd> close</span>
       </div>
-    </dialog>
+    </Modal>
   );
-}
-
-/** `text` with the matched characters marked; `offset` is where `text` starts in the matched string. */
-function marked(text: string, indices: number[], offset: number) {
-  const hit = new Set(indices.map((i) => i - offset).filter((i) => i >= 0 && i < text.length));
-  if (!hit.size) return text;
-  const out: ReactNode[] = [];
-  for (let i = 0; i < text.length; ) {
-    const on = hit.has(i);
-    let j = i + 1;
-    while (j < text.length && hit.has(j) === on) j++;
-    const s = text.slice(i, j);
-    out.push(on ? <mark key={i}>{s}</mark> : s);
-    i = j;
-  }
-  return out;
 }

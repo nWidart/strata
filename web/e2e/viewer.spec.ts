@@ -279,6 +279,49 @@ test('⌘P goes to an element or a view by name', async ({ page }) => {
   await expect(page.locator('.tree-row.selected')).toContainText('Handle Claim');
 });
 
+test('the palette and Go to move with the arrow keys, wrap, and hand focus on', async ({ page }) => {
+  await openSample(page);
+  await openView(page, 'Business Process View');
+  await page.keyboard.press(`${mod}+k`);
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const items = palette.getByRole('option');
+  const active = palette.locator('.palette-item.active');
+  await expect(active).toHaveCount(1);
+  await expect(items.first()).toHaveClass(/active/);
+  // ↑ from the first wraps to the last, ↓ comes back; the list keeps the highlight in view.
+  await page.keyboard.press('ArrowUp');
+  await expect(items.last()).toHaveClass(/active/);
+  await expect(items.last()).toBeInViewport();
+  await page.keyboard.press('ArrowDown');
+  await expect(items.first()).toHaveClass(/active/);
+  await page.keyboard.press('ArrowDown');
+  await expect(items.nth(1)).toHaveClass(/active/);
+  // Groups are named for assistive technology.
+  await expect(palette.getByRole('group', { name: 'General' })).toBeVisible();
+  // ⌘K again closes it.
+  await page.keyboard.press(`${mod}+k`);
+  await expect(palette).toHaveCount(0);
+  // An action that focuses a field keeps the focus there once the palette is gone.
+  await page.locator('.react-flow__node', { hasText: 'Handle Claim' }).first().click({ position: { x: 40, y: 8 } });
+  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.type('rename');
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+  await expect(page.locator('.canvas-rename')).toBeFocused();
+  await page.keyboard.press('Escape');
+  // Go to: ⇧↵ opens a view showing the concept; a click on a result goes to it.
+  await page.keyboard.press(`${mod}+p`);
+  const goto = page.getByRole('dialog', { name: 'Go to' });
+  await expect(goto.getByRole('group', { name: 'Views' })).toBeVisible();
+  await page.keyboard.type('customer information service');
+  await page.keyboard.press('Shift+Enter');
+  await expect(goto).toHaveCount(0);
+  await expect(page.locator('.tab.active')).not.toContainText('Business Process View');
+  await page.keyboard.press(`${mod}+p`);
+  await goto.getByRole('option', { name: /Layered View/ }).click();
+  await expect(page.locator('.tab.active')).toContainText('Layered View');
+});
+
 test('zoom keys fit and reset, and the theme follows the toggle', async ({ page }) => {
   await openSample(page);
   await openView(page, 'Layered View');
