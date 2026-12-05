@@ -30,6 +30,22 @@ export const TREE_DRAG = 'application/x-strata-item';
 const GRID = 12;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 
+/** A point to place at; `over` when it is on top of other objects for want of a free spot, so
+ *  the new object goes on top of them, not inside. */
+type Spot = Point & { over?: boolean };
+
+/** Whether the segment a–b passes through the box (x0, y0)–(x1, y1) (Liang–Barsky clipping). */
+function crosses(a: Point, b: Point, x0: number, y0: number, x1: number, y1: number): boolean {
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [p, q] of [[-dx, a.x - x0], [dx, x1 - a.x], [-dy, a.y - y0], [dy, y1 - a.y]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+
 /** Archi's default size for a new object (ArchimateDiagramModelFactory). */
 export function defaultSize(kind: ElementTypeName | 'Note' | 'Group'): { width: number; height: number } {
   switch (kind) {
@@ -69,7 +85,9 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
   const [picker, setPicker] = useState<{ request: PickerRequest; pick(p: Picked): void } | null>(null);
   const [popover, setPopover] = useState<{ request: ConnectRequest; pick(t: RelationshipTypeName, reverse: boolean): void } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
-  const pointer = useRef<{ x: number; y: number; at: number } | null>(null);
+  /** The last pointer position, and whether it was over the diagram (not the dock, the
+   *  viewport pill or the empty view's prompt, which sit on top of it). */
+  const pointer = useRef<{ x: number; y: number; at: number; diagram: boolean } | null>(null);
   const connecting = useRef<Connecting | null>(null);
   const choosing = useRef(false);
   /** A click that ended (or started) a gesture: its mouse events go nowhere else. */
@@ -93,28 +111,65 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
    *  not on the chrome); else null. */
   const pointerAt = useCallback((): { client: Point } | null => {
     const p = pointer.current;
-    if (!p || Date.now() - p.at > 60_000) return null;
+    if (!p || !p.diagram || Date.now() - p.at > 60_000) return null;
     const r = surface.current?.getBoundingClientRect();
     if (!r || p.x < r.left || p.y < r.top || p.x > r.right || p.y > r.bottom) return null;
     return { client: { x: p.x, y: p.y } };
   }, [surface]);
 
-  /** A free spot in the middle of the visible canvas for an object of `size`. */
-  const freeSpot = useCallback((size: { width: number; height: number }): Point => {
+  /** A spot for an object of `size` in the visible canvas above the dock: the free one nearest
+   *  its middle, else the middle itself (on top of what is there, but in sight). */
+  const freeSpot = useCallback((size: { width: number; height: number }): Spot => {
     const r = rect();
-    const c = flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-    let x = snap(c.x - size.width / 2), y = snap(c.y - size.height / 2);
+    const dock = surface.current?.querySelector('.canvas-dock')?.getBoundingClientRect();
+    const min = flow.screenToFlowPosition({ x: r.left, y: r.top });
+    const max = flow.screenToFlowPosition({ x: r.right, y: dock ? Math.min(r.bottom, dock.top) : r.bottom });
+    const x0 = Math.max(0, snap((min.x + max.x - size.width) / 2)), y0 = Math.max(0, snap((min.y + max.y - size.height) / 2));
     const top = viewRef.current.nodes.filter((n) => !n.parent);
-    const hits = (x: number, y: number) => top.some((n) => x < n.absolute.x + n.absolute.width && x + size.width > n.absolute.x && y < n.absolute.y + n.absolute.height && y + size.height > n.absolute.y);
-    for (let i = 0; i < 40 && hits(x, y); i++) y += 2 * GRID;
-    return { x: x + size.width / 2, y: y + size.height / 2 };
+    const lines = viewRef.current.connections.filter((c) => !c.hidden).map((c) => c.points);
+    // In sight, `gap` clear of every object, and off every connection's line.
+    // (Never left of or above the view's origin, where placeAt would clamp it back.)
+    const free = (x: number, y: number, gap: number) => x >= Math.max(min.x, 0) && y >= Math.max(min.y, 0) && x + size.width <= max.x && y + size.height <= max.y
+      && !top.some((n) => x < n.absolute.x + n.absolute.width + gap && x + size.width + gap > n.absolute.x && y < n.absolute.y + n.absolute.height + gap && y + size.height + gap > n.absolute.y)
+      && !lines.some((pts) => pts.some((a, i) => i > 0 && crosses(pts[i - 1], a, x - gap, y - gap, x + size.width + gap, y + size.height + gap)));
+    // Ring by ring outward from the middle, over the whole visible canvas: the nearest free spot
+    // of the first ring that has one, a grid step clear of its neighbours if there is such a spot.
+    const rings = Math.ceil(Math.max(max.x - min.x, max.y - min.y) / 2 / GRID);
+    const search = (gap: number) => {
+      for (let r = 0; r <= rings; r++) {
+        let best = null as Point | null, bestD = Infinity;
+        const consider = (i: number, j: number) => {
+          const x = x0 + i * GRID, y = y0 + j * GRID, d = i * i + j * j;
+          if (d < bestD && free(x, y, gap)) { best = { x, y }; bestD = d; }
+        };
+        // The ring's edge only: its top and bottom rows, then its sides between them.
+        for (let i = -r; i <= r; i++) { consider(i, -r); if (r) consider(i, r); }
+        for (let j = -r + 1; j <= r - 1; j++) { consider(-r, j); consider(r, j); }
+        if (best) return best;
+      }
+      return null;
+    };
+    const corner = search(GRID) ?? search(0);
+    if (!corner) {
+      // Nothing free in sight: the middle, stepped down and right past objects already there, so
+      // new ones never hide each other.
+      const all = viewRef.current.nodes;
+      let x = x0, y = y0;
+      for (let i = 0; i < 100 && all.some((n) => n.absolute.x === x && n.absolute.y === y); i++) { x += 2 * GRID; y += 2 * GRID; }
+      const centre = { x: x + size.width / 2, y: y + size.height / 2 };
+      // Out of sight (the view is scrolled past the origin): bring it into sight.
+      if (x + size.width > max.x || y + size.height > max.y || x < min.x || y < min.y) void flow.setCenter(centre.x, centre.y, { zoom: flow.getZoom() });
+      // On top of what is there, not inside it.
+      return { ...centre, over: true };
+    }
+    return { x: corner.x + size.width / 2, y: corner.y + size.height / 2 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow]);
 
   /** Where an object of `size` centred on `p` (view coordinates) goes: its parent and its corner
    *  relative to the parent, snapped to the grid in view coordinates, never left of or above the
    *  parent's origin (Archi puts a new object's corner at the click; the core clamps too). */
-  const placeAt = useCallback((p: Point, size: { width: number; height: number }, inside = true) => {
+  const placeAt = useCallback((p: Spot, size: { width: number; height: number }, inside = !p.over) => {
     const parent = inside ? topmostAt(holders(viewRef.current), p) : null;
     const x = snap(p.x - size.width / 2), y = snap(p.y - size.height / 2);
     const ox = parent ? parent.absolute.x : 0, oy = parent ? parent.absolute.y : 0;
@@ -376,7 +431,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
   // the window, while a gesture is on.
   useEffect(() => {
     const move = (e: PointerEvent) => {
-      pointer.current = { x: e.clientX, y: e.clientY, at: Date.now() };
+      pointer.current = { x: e.clientX, y: e.clientY, at: Date.now(), diagram: e.target instanceof Element && !!e.target.closest('.react-flow') };
       const c = connecting.current;
       if (!c) return;
       const l = line.current;
@@ -437,6 +492,8 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
       if (e.type === 'click') swallowing.current = false;
     };
     const key = (e: KeyboardEvent) => {
+      // A dock button pressed with the keyboard creates in sight, not where the mouse last was.
+      if (pointer.current && e.target instanceof Element && e.target.closest('.canvas-chrome')) pointer.current.diagram = false;
       if (e.key === 'Escape' && (connecting.current || choosing.current)) {
         e.preventDefault();
         e.stopPropagation();

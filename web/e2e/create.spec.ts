@@ -16,6 +16,11 @@ const viewNodes = (page: Page) => page.evaluate(() => {
   return window.__strata.model!()!.view(s.active!)!.nodes;
 });
 
+type ViewNode = Awaited<ReturnType<typeof viewNodes>>[number];
+/** Whether two objects' boxes in the view overlap. */
+const overlaps = ({ absolute: a }: ViewNode, { absolute: b }: ViewNode) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
 /** Opens a view at 100% and puts the pointer on an empty spot of the canvas. */
 async function emptySpot(page: Page, view: string) {
   await openView(page, view);
@@ -43,6 +48,12 @@ test('the dock creates the types used last, every type from its popover, and nam
   const created = nodes.find((n) => n.name === 'Broker')!;
   expect(created.type).toBe('BusinessActor');
   expect((await state(page)).selection).toEqual([created.id]);
+  // Placed in the visible canvas, clear of the dock that was clicked (not under the pointer).
+  const box = (await page.locator(`.react-flow__node[data-id="${created.id}"]`).boundingBox())!;
+  const dockBox = (await dock.boundingBox())!;
+  const canvas = (await page.locator('.canvas-surface').boundingBox())!;
+  expect(box.y + box.height <= dockBox.y || box.y >= dockBox.y + dockBox.height).toBe(true);
+  expect(box.y >= canvas.y && box.y + box.height <= canvas.y + canvas.height).toBe(true);
   const text = await fileText(page);
   expect(text).toMatch(/<folder name="Business" id="f-business" type="business">[\s\S]*<element xsi:type="archimate:BusinessActor" name="Broker" id="id-[0-9a-f]{32}"\/>\n {2}<\/folder>/);
   // Every type, grouped by layer, then the packs' kinds under each pack.
@@ -60,6 +71,66 @@ test('the dock creates the types used last, every type from its popover, and nam
   // Undo: the work package, the rename, the actor.
   for (let i = 0; i < 3; i++) await page.keyboard.press(`${mod}+z`);
   expect(await fileText(page)).toBe(CASES);
+});
+
+test('on a full view, the dock places each new element in sight, above the dock', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSample(page);
+  await openView(page, 'Layered View');
+  const dock = page.getByRole('toolbar', { name: 'Create' });
+  const actor = dock.getByRole('button', { name: 'New Business Actor' });
+  const before = new Set((await viewNodes(page)).map((n) => n.id));
+  for (let i = 0; i < 14; i++) {
+    // Clicked, or (every other time) pressed with Space after the mouse rested on the canvas.
+    if (i % 2) {
+      await page.mouse.move(400, 300);
+      await actor.focus();
+      await page.keyboard.press('Space');
+    } else await actor.click();
+    await page.locator('.canvas-rename').press('Enter');
+    const id = (await state(page)).selection[0];
+    const box = (await page.locator(`.react-flow__node[data-id="${id}"]`).boundingBox())!;
+    const canvas = (await page.locator('.canvas-surface').boundingBox())!;
+    const dockTop = (await dock.boundingBox())!.y;
+    expect(box.y).toBeGreaterThanOrEqual(canvas.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(dockTop);
+    expect(box.x).toBeGreaterThanOrEqual(canvas.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+    // While there is room in sight, clear of what the view already has.
+    if (i < 4) {
+      const all = await viewNodes(page);
+      const n = all.find((x) => x.id === id)!;
+      expect(all.some((o) => o.id !== id && !o.parent && overlaps(n, o)), `actor ${i}`).toBe(false);
+    }
+  }
+  // Each one stands on its own: none was nested in another.
+  const made = (await viewNodes(page)).filter((n) => !before.has(n.id));
+  expect(made).toHaveLength(14);
+  expect(made.every((n) => !n.parent)).toBe(true);
+  // Zoomed in until nothing in sight is free, new ones still never land exactly on each other.
+  for (let i = 0; i < 6; i++) {
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await page.waitForTimeout(200);
+  }
+  const crowded = new Set((await viewNodes(page)).map((n) => n.id));
+  for (let i = 0; i < 3; i++) {
+    await actor.click();
+    await page.locator('.canvas-rename').press('Enter');
+  }
+  const added = (await viewNodes(page)).filter((n) => !crowded.has(n.id));
+  expect(new Set(added.map((n) => `${n.absolute.x},${n.absolute.y}`)).size).toBe(3);
+  // Scrolled past the diagram's top-left corner, a new one is brought into sight.
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(-400, -400);
+  await actor.click();
+  const far = (await state(page)).selection[0];
+  await expect(page.locator(`.react-flow__node[data-id="${far}"]`)).toBeInViewport();
+  await page.locator('.canvas-rename').press('Escape');
+  await page.keyboard.press(`${mod}+z`);
+  // On top of what is there (nothing in sight was free), not nested inside it.
+  const others = (await viewNodes(page)).filter((n) => crowded.has(n.id) && !n.parent);
+  expect(added.every((n) => others.some((o) => overlaps(n, o)))).toBe(true);
+  expect(added.every((n) => !n.parent)).toBe(true);
 });
 
 test('E opens the picker at the pointer; fuzzy search finds the type; Enter creates it there', async ({ page }) => {
@@ -206,6 +277,13 @@ test('an empty view offers its first elements', async ({ page }) => {
   await expect(empty.getByRole('heading')).toHaveText('This view is empty');
   await empty.getByRole('button', { name: 'Business Process' }).click();
   await expect(page.locator('.canvas-rename')).toHaveValue('Business Process');
+  // The view does not move after the first object is placed: its rename field stays on it.
+  await page.waitForTimeout(300);
+  const field = (await page.locator('.canvas-rename').boundingBox())!;
+  const made = (await canvasNodes(page).first().boundingBox())!;
+  expect(Math.abs(field.x + field.width / 2 - (made.x + made.width / 2))).toBeLessThan(4);
+  const middle = field.y + field.height / 2;
+  expect(middle > made.y && middle < made.y + made.height).toBe(true);
   await page.locator('.canvas-rename').press('Enter');
   await expect(empty).toHaveCount(0);
   await expect(canvasNodes(page)).toHaveCount(1);
