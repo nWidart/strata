@@ -6,7 +6,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { open, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { baseName, EXTENSIONS, type Host, type HostEvents, type OpenedFile } from './host';
-import type { Library, Listing } from './library';
+import { folderOf, joinPath, type Library, type Listing } from './library';
 
 const FILTERS = [{ name: 'Archi model', extensions: EXTENSIONS }];
 
@@ -154,5 +154,19 @@ export async function createTauriHost(): Promise<Host> {
     },
     setTitle: (title) => void invoke('set_title', { title }),
     close: (kind) => void invoke(kind === 'quit' ? 'quit_app' : 'close_window'),
+    writeExport: async (file, folder) => {
+      const ext = file.name.slice(file.name.lastIndexOf('.') + 1);
+      const path = folder
+        ? joinPath(folder, file.name)
+        : await saveDialog({ defaultPath: current ? joinPath(folderOf(current), file.name) : file.name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+      if (!path) return null;
+      await invoke('write_export', file.bytes, { headers: { path: encodeURIComponent(path) } });
+      return { path };
+    },
+    pickFolder: async () => {
+      const path = await open({ directory: true, multiple: false, title: 'Choose the folder exports go to' });
+      return typeof path === 'string' ? path : null;
+    },
+    reveal: (path) => void invoke('reveal_file', { path }),
   };
 }

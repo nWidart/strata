@@ -1466,6 +1466,18 @@ a 5.0.0 model that Archi re-saves unchanged.
   PNGs match Archi's exports side by side in both Paper and theme colours (a screenshot test per
   figure kind); an exported SVG opens in a browser, Inkscape and PowerPoint with its text as text;
   the 20 MB synthetic model's largest view exports in under 2 s.
+- *(Status: done in the browser and the desktop code. The Export dialog (`ExportDialog.tsx`)
+  offers PNG and SVG for this view, the selection or every view as a ZIP (the core's ZIP
+  writer), and remembers its settings per model and per format; "Export again" (⇧⌘E) and "Copy
+  as image" (⇧⌘C) are in ⌘K and the desktop's File menu has Export…. A view is drawn offscreen
+  by the canvas's own components and its DOM read back as a standalone SVG with computed styles
+  (`imageExport.tsx`, `domToSvg.ts`), so the notation has one source; labels are `<text>`
+  lines. Text as shapes waits for PDF (it needs a font parser) and is shown disabled.
+  `export.spec.ts` checks the dialog, settings, both scopes and the ZIP; `export-figures.spec.ts`
+  compares every figure kind's PNG with the canvas at 100 % in Paper and theme colours (the
+  comparison is with strata's canvas, which matches Archi's figures, not with Archi's own
+  exports); the 20 MB model's largest view exports in 0.1 s (`perf.spec.ts`, opt-in). Opening
+  the SVG in Inkscape and PowerPoint is not tested automatically.)*
 
 **E2 — CSV and XLSX (M)**
 - Export with Archi's options; import into the open model with the report and one undo step;

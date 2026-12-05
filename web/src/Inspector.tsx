@@ -14,6 +14,7 @@ import { itemLabel, ItemIcon, SpecializationImage, useProfiles } from './ModelTr
 import { RelationshipGlyph } from './RelationshipGlyph';
 import { FigurePreview } from './shapes';
 import { useStore } from './store';
+import { formatBytes } from './library';
 import { revert, TextArea, TextInput } from './TextInput';
 import { viewpointName } from './viewpoints';
 import { useWorkspace } from './workspaceState';
@@ -537,8 +538,6 @@ export function ImageSection({ path }: { path: string }) {
     </Section>
   );
 }
-
-const formatBytes = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 function ViewPanel({ view, app }: { view: ViewData; app: AppCommands }) {
   const { mm } = useWorkspace();

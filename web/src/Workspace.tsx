@@ -12,7 +12,11 @@ import { Dialog } from './Dialog';
 import type { OpenModel } from './core';
 import { FindReplace, type FindScope } from './FindReplace';
 import { GoTo } from './GoTo';
-import type { OpenedFile } from './host';
+import { revealLabel, type Host, type OpenedFile } from './host';
+import { ExportDialog } from './ExportDialog';
+import { fitScope, loadRemembered, pngForClipboard, runExport, type ExportResult } from './exporting';
+import { viewName } from './imageExport';
+import type { ToastAction } from './toast';
 import { ElementPicker } from './ElementPicker';
 import { BackIcon, CheckCircleIcon, DiagramIcon, ErrorIcon, InspectorIcon, PaperIcon, RedoIcon, SearchIcon, SidebarIcon, UndoIcon, WarningIcon } from './icons';
 import { Inspector } from './Inspector';
@@ -40,7 +44,8 @@ export interface WorkspaceHandle {
 }
 
 type Base = Pick<AppCommands, 'openFile' | 'openSample' | 'newModel' | 'closeModel' | 'openPalette' | 'openShortcuts' | 'openAbout' | 'showNotationSheet' | 'setTheme' | 'copy' | 'save' | 'saveAs'> & {
-  toast(message: string): void;
+  toast(message: string, action?: ToastAction): void;
+  host: Host;
 };
 
 export function Workspace({ model, mm, file, base, history, handle, restore, at, onTitle }: {
@@ -123,6 +128,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [specsOpen, setSpecsOpen] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [goto, setGoto] = useState(false);
   /** Find and replace: open (a new key each time ⌘F opens it afresh). */
@@ -187,8 +193,49 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
     store.set({ sidebarMode: m, ...(m === 'model' && concept && s.sidebarMode !== m ? { treeReveal: { id: s.subject!.id, seq: ++seq.current } } : {}) });
   };
 
+  /** The active view when it is an ArchiMate view, and the objects selected in it. */
+  const exportView = view?.kind === 'archimate' ? view : null;
+  const selectedObjects = useMemo(() => {
+    const ids = new Set(selection);
+    return exportView ? exportView.nodes.filter((n) => ids.has(n.id)).map((n) => n.id) : [];
+  }, [exportView, selection]);
+  /** Says where an export went: a download, or a file to show in the file manager. */
+  const exported = (r: ExportResult) => {
+    const path = r.path;
+    if (path && base.host.reveal) base.toast(`Exported “${r.name}”`, { label: revealLabel, run: () => base.host.reveal!(path) });
+    else base.toast(path ? `Exported “${r.name}”` : `Downloaded “${r.name}”`);
+  };
+
   const commands: AppCommands = {
     ...base,
+    openExport: () => { setMenu(null); setExporting(true); },
+    exportAgain: () => {
+      const r = loadRemembered(model.summary.id);
+      if (!r.last) {
+        setExporting(true);
+        return;
+      }
+      const scope = fitScope(r.last.scope, exportView, selectedObjects);
+      if (!scope) {
+        base.toast('Open a view to export it again');
+        return;
+      }
+      const job = { format: r.last.format, scope, settings: r.settings[r.last.format], view: exportView, selection: selectedObjects, theme };
+      runExport(ws, base.host, job).then(
+        (done) => { if (done) exported(done); },
+        (e) => base.toast(`Could not export: ${e instanceof Error ? e.message : String(e)}`),
+      );
+    },
+    copyImage: () => {
+      if (!exportView) return;
+      const what = selectedObjects.length ? 'The selection' : `“${viewName(exportView)}”`;
+      const png = pngForClipboard(ws, exportView, selectedObjects, theme);
+      // The promise keeps the key press's permission to write while the picture is drawn.
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).then(
+        () => base.toast(`${what} copied as an image`),
+        (e) => base.toast(`Could not copy the image: ${e instanceof Error ? e.message : String(e)}`),
+      );
+    },
     openGoTo: () => { setMenu(null); setGoto(true); },
     openFind: () => {
       setMenu(null);
@@ -764,6 +811,16 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
           />
         )}
         {importing && <ImportSpecializationsDialog onImport={importProfiles} onClose={() => setImporting(false)} />}
+        {exporting && (
+          <ExportDialog
+            view={exportView}
+            selection={selectedObjects}
+            theme={theme}
+            host={base.host}
+            onDone={(r) => { setExporting(false); exported(r); }}
+            onClose={() => setExporting(false)}
+          />
+        )}
         {goto && <GoTo onPick={pick} onCreate={createNamed} onClose={() => setGoto(false)} />}
       </div>
     </WorkspaceContext>

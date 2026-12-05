@@ -5,6 +5,7 @@
 // watches the open file for changes by other programs. The Tauri host is loaded only inside the
 // desktop app, so the browser build never runs Tauri code.
 import { BrowserLibrary } from './browserLibrary';
+import { isMac } from './actions';
 import { baseName, fileStem, type Library } from './library';
 
 /** A file's bytes, as read: line endings and encoding untouched. */
@@ -35,6 +36,19 @@ export interface Saved {
   downloaded?: boolean;
   /** The browser added the model to its library (it had no place there before). */
   added?: boolean;
+}
+
+/** A file an export writes (a picture, or a ZIP of several). */
+export interface ExportFile {
+  name: string;
+  bytes: Uint8Array;
+  /** Its media type (`image/png`), for the browser's download. */
+  type: string;
+}
+
+/** Where an export went: the file's path (desktop), or null when the browser downloaded it. */
+export interface Exported {
+  path: string | null;
 }
 
 /** What the host tells the app. */
@@ -91,9 +105,20 @@ export interface Host {
   setTitle(title: string | null): void;
   /** Close the window or quit after the user answered a close request (desktop). */
   close(kind: 'close' | 'quit'): void;
+  /** Writes an export. Desktop: into `folder` under the file's name (replacing a file of that
+   *  name), or, without a folder, where the user picks (null when cancelled). Browser: downloads
+   *  it. */
+  writeExport(file: ExportFile, folder: string | null): Promise<Exported | null>;
+  /** Desktop: asks for the folder exports go to; null when cancelled. */
+  pickFolder?(): Promise<string | null>;
+  /** Desktop: shows a file in the system's file manager. */
+  reveal?(path: string): void;
 }
 
 export { baseName } from './library';
+
+/** The name of `Host.reveal` in menus and toasts. */
+export const revealLabel = isMac ? 'Reveal in Finder' : 'Show in folder';
 
 /** What the open dialogs offer: models, and Archi templates (opened as a new model). */
 export const EXTENSIONS = ['archimate', 'xml', 'architemplate'];
@@ -145,6 +170,10 @@ function createBrowserHost(library: BrowserLibrary): Host {
     setDirty: () => {},
     setTitle: () => {},
     close: () => {},
+    writeExport: async (file) => {
+      download(file.name, file.bytes, file.type);
+      return { path: null };
+    },
   };
 }
 
@@ -156,10 +185,11 @@ export async function createHost(): Promise<Host> {
   return createBrowserHost(await BrowserLibrary.open());
 }
 
-/** Hands `bytes` to the user as a download named `name` (browser). */
-export function download(name: string, bytes: Uint8Array) {
+/** Hands `bytes` to the user as a download named `name` (browser): a model (XML, or a ZIP
+ *  archive) unless `type` says otherwise. */
+export function download(name: string, bytes: Uint8Array, type?: string) {
   const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: zip ? 'application/zip' : 'application/xml' }));
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: type ?? (zip ? 'application/zip' : 'application/xml') }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

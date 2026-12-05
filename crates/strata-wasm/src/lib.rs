@@ -93,6 +93,46 @@ impl Zip {
     }
 }
 
+/// A ZIP file being written: files added in order, then `finish` gives its bytes (the exported
+/// pictures of every view).
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct ZipWriter {
+    entries: Vec<(String, Vec<u8>)>,
+}
+
+/// `[year, month, day, hour, minute, second]` from the web as a ZIP date; None when empty.
+fn dos_time(now: &[u32]) -> Option<DosTime> {
+    match *now {
+        [y, mo, d, h, mi, s] => Some(DosTime::new(y, mo, d, h, mi, s)),
+        _ => None,
+    }
+}
+
+#[wasm_bindgen]
+impl ZipWriter {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> ZipWriter {
+        ZipWriter::default()
+    }
+
+    /// Adds a file; `name` may hold folders (`views/one.png`).
+    pub fn add(&mut self, name: &str, bytes: Vec<u8>) {
+        self.entries.push((name.to_string(), bytes));
+    }
+
+    /// The ZIP file, its entries dated `now` (year, month, day, hour, minute, second; empty for
+    /// 1980-01-01, as `Session.save` takes it).
+    pub fn finish(&self, now: &[u32]) -> Vec<u8> {
+        let entries: Vec<(&str, &[u8])> = self
+            .entries
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.as_slice()))
+            .collect();
+        strata_core::archive::zip(&entries, dos_time(now))
+    }
+}
+
 /// Whether the bytes are an Archi template (`.architemplate`), to open with
 /// `Session.fromTemplate`.
 #[wasm_bindgen(js_name = isTemplate)]
@@ -348,11 +388,7 @@ impl Session {
     /// local date and time `[year, month, day, hour, minute, second]` (month from 1), which
     /// dates a rewritten `model.xml` in an archive as Archi dates it; empty leaves the date.
     pub fn save(&self, now: &[u32]) -> Vec<u8> {
-        let now = match *now {
-            [y, mo, d, h, mi, s] => Some(DosTime::new(y, mo, d, h, mi, s)),
-            _ => None,
-        };
-        self.editor.save_at(now)
+        self.editor.save_at(dos_time(now))
     }
 
     /// Runs a command (`Command` as JSON) and returns its `Outcome`. `now` is `Date.now()`:
