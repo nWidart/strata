@@ -7,7 +7,7 @@ import { Modal } from './Dialog';
 import { fuzzyMatch } from './fuzzy';
 import type { SearchHit, TreeItem } from './model';
 import { ItemIcon } from './ModelTree';
-import { closeFirst, marked, PaletteItem, PaletteSearch } from './PaletteSearch';
+import { closeFirst, marked, PaletteItem, PaletteRows, PaletteSearch } from './PaletteSearch';
 import { useWorkspace } from './workspaceState';
 
 const LIMIT = 60;
@@ -43,14 +43,15 @@ export function GoTo({ onPick, onCreate, onClose }: { onPick(hit: SearchHit, inV
   const typeLabel = (h: SearchHit) =>
     h.kind === 'view' ? 'View' : mm.elements.find((e) => e.name === h.type)?.label ?? mm.relationships.find((r) => r.name === h.type)?.label ?? h.type;
 
-  const items = hits.map((h, i) => (
-    <PaletteItem key={h.id} index={i} value={h} onClick={(e) => pick(h, e.shiftKey)}>
+  // A large model has hundreds of views: only the rows in view are drawn.
+  const rows = <PaletteRows<SearchHit> row={(h, i) => (
+    <PaletteItem index={i} of={hits.length} value={h} onClick={(e) => pick(h, e.shiftKey)}>
       <ItemIcon kind={h.kind} type={h.type} />
       <span className="palette-label">{searching ? marked(h.name, fuzzyMatch(query, h.name)?.indices ?? []) : h.name}</span>
       {h.folder && <span className="palette-group">{h.folder}</span>}
       <span className="palette-type">{typeLabel(h)}</span>
     </PaletteItem>
-  ));
+  )} />;
 
   return (
     <Modal className="palette goto" label="Go to" onDismiss={onClose}>
@@ -59,6 +60,7 @@ export function GoTo({ onPick, onCreate, onClose }: { onPick(hit: SearchHit, inV
         onQuery={setQuery}
         label="Go to element or view"
         placeholder="Go to an element, relationship or view…"
+        items={hits}
         onHighlight={(h) => { highlighted.current = h; }}
         onKeyDown={(e) => {
           if (e.key !== 'Enter') return;
@@ -68,10 +70,10 @@ export function GoTo({ onPick, onCreate, onClose }: { onPick(hit: SearchHit, inV
         }}
       >
         <Autocomplete.List className="palette-list" aria-label="Results">
-          {searching ? items : views.length > 0 && (
+          {searching ? rows : views.length > 0 && (
             <Autocomplete.Group>
               <Autocomplete.GroupLabel className="palette-heading">Views</Autocomplete.GroupLabel>
-              {items}
+              {rows}
             </Autocomplete.Group>
           )}
           {searching && !hits.length && (

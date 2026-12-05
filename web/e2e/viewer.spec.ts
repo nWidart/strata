@@ -322,6 +322,33 @@ test('the palette and Go to move with the arrow keys, wrap, and hand focus on', 
   await expect(page.locator('.tab.active')).toContainText('Layered View');
 });
 
+test('Go to draws only the views in sight of a long list, and the keys reach every one', async ({ page }) => {
+  await openSample(page);
+  await page.evaluate(() => {
+    const m = window.__strata.model!()!;
+    for (let i = 0; i < 300; i++) m.execute({ type: 'createView', name: `Bulk view ${String(i).padStart(3, '0')}` });
+  });
+  await page.keyboard.press(`${mod}+p`);
+  const goto = page.getByRole('dialog', { name: 'Go to' });
+  const options = goto.getByRole('option');
+  await expect(options.first()).toHaveClass(/active/);
+  expect(await options.count()).toBeLessThan(60);
+  await expect(options.first()).toHaveAttribute('aria-setsize', '317');
+  // ↑ from the first wraps to the last view, drawn and in sight.
+  await page.keyboard.press('ArrowUp');
+  const last = goto.locator('.palette-item.active');
+  await expect(last).toHaveAttribute('aria-posinset', '317');
+  await expect(last).toBeInViewport();
+  await page.keyboard.press('ArrowDown');
+  await expect(options.first()).toHaveClass(/active/);
+  await expect(options.first()).toBeInViewport();
+  // A search starts again at the top, and ↵ opens the result.
+  await page.keyboard.type('bulk view 150');
+  await expect(options.first()).toContainText('Bulk view 150');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tab.active')).toContainText('Bulk view 150');
+});
+
 test('zoom keys fit and reset, and the theme follows the toggle', async ({ page }) => {
   await openSample(page);
   await openView(page, 'Layered View');

@@ -949,7 +949,7 @@ button.hit:hover { background: var(--surface-sunken); }
 .palette-search { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--border-subtle); color: var(--text-secondary); }
 .palette-search svg { flex: none; }
 .palette-input { display: block; flex: 1; min-width: 0; border: 0; padding: 13px 0; font: inherit; font-size: 15px; outline: none; background: none; color: var(--text-primary); }
-.palette-list { padding: 4px; max-height: min(420px, 60vh); overflow: auto; overscroll-behavior: contain; }
+.palette-list { position: relative; padding: 4px; max-height: min(420px, 60vh); overflow: auto; overscroll-behavior: contain; }
 .palette-heading { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
 .palette-item { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
 .palette-item.active { background: var(--accent-soft); }
