@@ -113,7 +113,7 @@ export function ConnectPopover({ request, bounds, onPick, onClose }: {
         e.preventDefault();
       }}
     >
-      <div className="connect-ends" title={`${from} → ${to}`}>
+      <div className="connect-ends" data-tip={`${from} → ${to}`}>
         <span className="connect-end">{from}</span>
         <ArrowRightIcon />
         <span className="connect-end">{to}</span>

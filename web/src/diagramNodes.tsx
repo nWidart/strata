@@ -33,7 +33,7 @@ function ConnectKnob({ id }: { id: string }) {
       className="dn-connect nodrag nopan"
       role="button"
       aria-label="Connect"
-      title="Drag to connect (R)"
+      data-tip="Drag to connect (R)"
       onPointerDown={(e) => edit.connectStart(id, e)}
     />
   );
@@ -172,8 +172,8 @@ function Label({ text, style, height, pad, defaults, glyph }: {
     const { lines, cut } = fit;
     apply(size, lines);
     el.dataset.size = String(size);
-    if (cut) el.title = text;
-    else el.removeAttribute('title');
+    if (cut) el.dataset.tip = text;
+    else delete el.dataset.tip;
   }, [text, base, avail]);
   if (!text) return null;
   return (
@@ -300,7 +300,7 @@ export const GroupingFrame = memo(function GroupingFrame({ id, selected, width, 
         {...c.attrs}
       >
         <Ends />
-        <div className="am-frame-tab" title={node.name}>{node.label ?? node.name}</div>
+        <div className="am-frame-tab" data-tip={node.name}>{node.label ?? node.name}</div>
         <div className="am-frame-body" />
       </div>
     </>
@@ -321,7 +321,7 @@ export const GroupFrame = memo(function GroupFrame({ id, selected, width, height
         {url && <NodeImage url={url} position={node.imagePosition!} top={tabbed ? GROUP_TAB : 0} />}
         <div
           className="am-frame-tab"
-          title={node.name}
+          data-tip={node.name}
           style={{ textAlign: ALIGN[node.style.textAlignment ?? 1], fontWeight: parseFont(node.style.font)?.bold ? 650 : undefined }}
         >
           {node.label ?? node.name}
@@ -392,12 +392,12 @@ export const OtherBox = memo(function OtherBox({ data: { node } }: NodeProps<Dia
         <Ends />
         {url
           ? <img className="dn-image-object" src={url} alt="" draggable={false} />
-          : <div className="dn-image" title={node.image ? `${node.image} is not in this file` : 'No image'}><ImageIcon size={20} /></div>}
+          : <div className="dn-image" data-tip={node.image ? `${node.image} is not in this file` : 'No image'}><ImageIcon size={20} /></div>}
       </div>
     );
   }
   return (
-    <div className="dn dn-other" style={box(node, {})} title={`${node.type ?? 'Unknown object'}: not drawn yet, kept unchanged on save`}>
+    <div className="dn dn-other" style={box(node, {})} data-tip={`${node.type ?? 'Unknown object'}: not drawn yet, kept unchanged on save`}>
       <Ends />
       <span>{node.name || node.type}</span>
     </div>

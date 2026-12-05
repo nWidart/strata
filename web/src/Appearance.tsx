@@ -115,9 +115,9 @@ function ColourRow({ label, value, fallback, isDefault, disabled, onPick, onDefa
           defaultValue={shown}
           aria-label={label}
           disabled={disabled}
-          title={isDefault ? `${label}: default` : `${label}: ${shown}`}
+          data-tip={isDefault ? `${label}: default` : `${label}: ${shown}`}
         />
-        <button className="btn small insp-default" disabled={disabled || isDefault} onClick={onDefault} aria-label={`Default ${label.toLowerCase()}`} title={`Use the default ${label.toLowerCase()}`}>
+        <button className="btn small insp-default" disabled={disabled || isDefault} onClick={onDefault} aria-label={`Default ${label.toLowerCase()}`} data-tip={`Use the default ${label.toLowerCase()}`}>
           Default
         </button>
         {children}
@@ -248,7 +248,7 @@ export function AppearanceSection({ nodes = [], connections = [] }: { nodes?: Vi
         isDefault={derives || unset('lineColor')} disabled={derives}
         onPick={(c) => set({ key: 'lineColor', value: c })} onDefault={() => set({ key: 'lineColor', value: null })}>
         {objects && has('deriveLineColor') && (
-          <label className="insp-check" title="Draw the line in a darker shade of the fill colour, as Archi does by default">
+          <label className="insp-check" data-tip="Draw the line in a darker shade of the fill colour, as Archi does by default">
             <input type="checkbox" checked={derives} onChange={(e) => set({ key: 'deriveLineColor', value: e.currentTarget.checked ? null : false })} />
             From fill
           </label>
@@ -288,13 +288,13 @@ export function AppearanceSection({ nodes = [], connections = [] }: { nodes?: Vi
             }}
           />
           <NumberField label="Font size" className="insp-number small" value={points} min={4} max={72} step={1} onCommit={(v) => setFont(font.name, v, font.style)} />
-          <button className={`icon-btn insp-toggle${font.style & 1 ? ' on' : ''}`} aria-pressed={(font.style & 1) !== 0} aria-label="Bold" title="Bold" onClick={() => setFont(font.name, points, font.style ^ 1)}>
+          <button className={`icon-btn insp-toggle${font.style & 1 ? ' on' : ''}`} aria-pressed={(font.style & 1) !== 0} aria-label="Bold" data-tip="Bold" onClick={() => setFont(font.name, points, font.style ^ 1)}>
             <b>B</b>
           </button>
-          <button className={`icon-btn insp-toggle${font.style & 2 ? ' on' : ''}`} aria-pressed={(font.style & 2) !== 0} aria-label="Italic" title="Italic" onClick={() => setFont(font.name, points, font.style ^ 2)}>
+          <button className={`icon-btn insp-toggle${font.style & 2 ? ' on' : ''}`} aria-pressed={(font.style & 2) !== 0} aria-label="Italic" data-tip="Italic" onClick={() => setFont(font.name, points, font.style ^ 2)}>
             <i>I</i>
           </button>
-          <button className="btn small insp-default" disabled={unset('font')} onClick={() => set({ key: 'font', value: null })} aria-label="Default font" title="Use the default font">Default</button>
+          <button className="btn small insp-default" disabled={unset('font')} onClick={() => set({ key: 'font', value: null })} aria-label="Default font" data-tip="Use the default font">Default</button>
         </div>
       </div>,
     );

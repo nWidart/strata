@@ -1,0 +1,59 @@
+# UI components: moving to Base UI and TanStack
+
+The web app builds its widgets by hand: dialogs, menus, popovers, tabs, lists and selects. Each
+one carries its own focus handling, dismissal and positioning, and they drift apart. Base UI
+(`@base-ui/react`) supplies unstyled, accessible primitives for these, and TanStack supplies
+headless logic for virtual lists and tables. This document maps each hand-rolled widget to the
+component that replaces it, in the order to do it. Every step is its own branch, under the usual
+rules in AGENTS.md.
+
+The first step is done: tooltips (`web/src/Tooltip.tsx`).
+
+## What stays as it is
+
+- Our styles and tokens. Base UI is unstyled; each part gets the class names the CSS already uses.
+- The action registry (`web/src/actions.ts`) and its keys. The desktop menus and the shortcuts
+  panel read it. TanStack Hotkeys (0.x) would add a second source of keys, not replace one.
+- The canvas (`@xyflow/react`), and the layout (`elkjs`).
+- `Splitter.tsx`. Base UI has no splitter, and ours is 118 lines.
+- `InlineEdit.tsx` and `TextInput.tsx`. They hold our commit and Esc rules, and `TextInput` keeps
+  password managers off; `Input` from Base UI can sit under them later without changing callers.
+
+## The mapping
+
+| Widget | Today | Replace with | Notes |
+| --- | --- | --- | --- |
+| Tooltips | native `title` | Base UI Tooltip | Done: `data-tip` on any element, one tooltip, one delegated listener. |
+| Confirmations (`Dialog.tsx`), shortcuts, about, new model, import specializations | native `<dialog>` | Base UI Alert Dialog, Dialog | Focus return and scroll lock come with it. Keep "Esc closes one thing at a time". |
+| Context menu (`ContextMenu.tsx`) | positioned `div`, own keys | Base UI Context Menu | Submenus and typeahead come with it. |
+| Dock "More" menu (`CanvasDock.tsx`) | own menu, `useDismissOutside` | Base UI Menu | The grid of types stays as items in groups. |
+| Connect, nested-relationship and element pickers (`ConnectPopover`, `NestedPopover`, `ElementPicker`) | positioned `div`s | Base UI Popover; ElementPicker's search as Combobox | Number keys (1–9) and Enter-takes-last-used stay our handlers. |
+| Command palette, Go to (`CommandPalette`, `GoTo`) | `<dialog>` with own list keys | Base UI Dialog with Combobox (or Autocomplete) inside | The search stays in the core and `fuzzy.ts`; Base UI only lists and navigates. |
+| Matrix pickers (`MatrixPane` row/column/direction) | native `popover` | Base UI Popover, Select, Toggle Group | |
+| Selects (Inspector, Appearance, library status/sort/target) | native `<select>` | Base UI Select | Do it as one branch, so all selects look the same. |
+| Number, checkbox, colour fields (Appearance) | native inputs | Base UI Number Field, Checkbox; colour stays native | Base UI has no colour picker. |
+| Segmented controls (theme toggle, sidebar mode, library grid/list, find options) | buttons with `aria-pressed` | Base UI Toggle Group (or Radio Group) | |
+| View tabs (`Tabs.tsx`) | buttons with `role="tab"` | Base UI Tabs | Middle-click close, ⌃Tab and the context menu stay ours. |
+| Toasts (`toast.ts`) | one message, timer | Base UI Toast | Stacks messages and announces them. |
+| Toolbars (workspace toolbar, dock, viewport pill) | `div role="toolbar"` | Base UI Toolbar | Arrow keys between buttons, one tab stop. |
+| Sidebar tree (`ModelTree.tsx`) | own 26 px row windowing | TanStack Virtual | Keeps 100,000 rows fast with less code; keyboard stays ours. |
+| Matrix grid (`MatrixPane.tsx`) | own 2-D windowing | TanStack Virtual (rows and columns) | Sticky headers stay CSS. |
+| Library list (`LibraryPage.tsx`) | `<table>`, `sortEntries` | TanStack Table, with TanStack Virtual for large libraries | Only when columns grow (resizing, more sorts); today's sort is small. |
+
+## Order
+
+1. Dialogs: the base for the palette and Go to, and the most focus code to remove.
+2. Menus: context menu, then the dock's menu.
+3. Popovers and pickers, then the palette and Go to (Combobox).
+4. Selects, fields and segmented controls, in one branch for a uniform look.
+5. Tabs, toasts and toolbars.
+6. TanStack Virtual in the tree, then the matrix. Measure with `e2e/perf.spec.ts` before and after.
+7. TanStack Table in the library, if its columns grow.
+
+## For each step
+
+- Add only the package the step uses, pinned exactly (`@tanstack/react-virtual` arrives with
+  step 6, not before).
+- Keep the existing Playwright tests passing unchanged where they test behaviour, not markup;
+  update selectors only where the markup must change.
+- Check both themes, and refresh the screenshots in `docs/` that show the widget.

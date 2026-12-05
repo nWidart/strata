@@ -24,7 +24,7 @@ export function ProblemsPanel({ report, onReveal, onFix, onClose }: { report: Re
         {problems.length > 0 && <span className="muted">{summary}</span>}
         <span className="spacer" />
         <span className="muted">{count(report.relationships, 'relationship')} checked against ArchiMate 3.2</span>
-        <button className="icon-btn" aria-label="Hide problems" title="Hide problems" onClick={onClose}><CloseIcon size={14} /></button>
+        <button className="icon-btn" aria-label="Hide problems" data-tip="Hide problems" onClick={onClose}><CloseIcon size={14} /></button>
       </div>
       {problems.length === 0 ? (
         <p className="problems-none">

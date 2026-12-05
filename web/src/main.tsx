@@ -6,6 +6,7 @@ import '@fontsource-variable/jetbrains-mono/wght.css';
 import '@xyflow/react/dist/base.css';
 import './styles.css';
 import { App } from './App';
+import { Tooltips } from './Tooltip';
 import { initCore, metamodel, openModel, type OpenModel } from './core';
 import { createHost } from './host';
 import { initTheme } from './theme';
@@ -37,6 +38,7 @@ Promise.all([initCore(), createHost(), fonts]).then(([, host]) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App host={host} />
+      <Tooltips />
     </StrictMode>,
   );
 });
