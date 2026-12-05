@@ -1,7 +1,8 @@
 // The sidebar: Views (the diagrams folder) or Model (the typed folders), as a lazily loaded tree
-// with its own fixed-row windowing (26px rows, only the visible ones rendered), so a folder of
+// windowed by TanStack Virtual (26px rows, only the visible ones rendered), so a folder of
 // 100,000 concepts scrolls like one of ten. Keyboard: arrows, Home/End, Enter.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import type { Subject } from './actions';
 import { Chevron, DiagramIcon, FileIcon, FolderIcon, PaperIcon } from './icons';
@@ -75,8 +76,6 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
   const reveal = useStore(store, (s) => s.treeReveal);
   const profiles = useProfiles();
   const scroller = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [height, setHeight] = useState(600);
   const [cursor, setCursor] = useState<string | null>(null);
 
   // `rev`: the core's caches were cleared by an edit, so read the folders again.
@@ -102,23 +101,14 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roots, expanded, model, rev]);
   const indexOf = useMemo(() => new Map(rows.map((r, i) => [r.item.id, i])), [rows]);
-
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
-    ro.observe(el);
-    setHeight(el.clientHeight);
-    return () => ro.disconnect();
-  }, []);
-
-  const scrollTo = useCallback((i: number) => {
-    const el = scroller.current;
-    if (!el || i < 0) return;
-    const y = i * ROW;
-    if (y < el.scrollTop) el.scrollTop = y;
-    else if (y + ROW > el.scrollTop + el.clientHeight) el.scrollTop = y + ROW - el.clientHeight;
-  }, []);
+  const virtual = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => ROW,
+    overscan: OVERSCAN,
+    paddingStart: 4,
+    paddingEnd: 12,
+  });
 
   const toggle = useCallback((id: string, open?: boolean) => {
     store.set((s) => {
@@ -144,11 +134,12 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
     if (pending.current && indexOf.has(pending.current)) {
       const i = indexOf.get(pending.current)!;
       pending.current = null;
-      const el = scroller.current;
       // Centre it when it is off screen.
-      if (el && (i * ROW < el.scrollTop || i * ROW + ROW > el.scrollTop + el.clientHeight)) el.scrollTop = Math.max(0, i * ROW - el.clientHeight / 2);
+      const { start, end } = virtual.measurementsCache[i];
+      const top = virtual.scrollOffset ?? 0;
+      if (start < top || end > top + (virtual.scrollRect?.height ?? 0)) virtual.scrollToIndex(i, { align: 'center' });
     }
-  }, [indexOf]);
+  }, [indexOf, virtual]);
 
   const activate = (row: Row) => {
     setCursor(row.item.id);
@@ -163,20 +154,22 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
     if (e.metaKey || e.ctrlKey || e.altKey) return; // shortcuts go to the registry
     const i = cursor !== null ? indexOf.get(cursor) ?? -1 : -1;
     const go = (j: number) => {
-      const r = rows[Math.max(0, Math.min(rows.length - 1, j))];
+      const k = Math.max(0, Math.min(rows.length - 1, j));
+      const r = rows[k];
       if (!r) return;
       setCursor(r.item.id);
-      scrollTo(indexOf.get(r.item.id)!);
+      virtual.scrollToIndex(k);
       if (r.item.kind !== 'folder' && r.item.kind !== 'view') onSelect(r.item);
     };
     const row = rows[i];
+    const page = Math.floor((virtual.scrollRect?.height ?? 0) / ROW);
     switch (e.key) {
       case 'ArrowDown': go(i + 1); break;
       case 'ArrowUp': go(i < 0 ? 0 : i - 1); break;
       case 'Home': go(0); break;
       case 'End': go(rows.length - 1); break;
-      case 'PageDown': go(i + Math.floor(height / ROW)); break;
-      case 'PageUp': go(i - Math.floor(height / ROW)); break;
+      case 'PageDown': go(i + page); break;
+      case 'PageUp': go(i - page); break;
       case 'ArrowRight':
         if (row?.item.kind === 'folder') {
           if (!expanded.has(row.item.id) && row.item.hasChildren) toggle(row.item.id, true);
@@ -198,8 +191,6 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
     e.stopPropagation();
   };
 
-  const first = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
-  const last = Math.min(rows.length, Math.ceil((scrollTop + height) / ROW) + OVERSCAN);
   const cursorIndex = cursor !== null ? indexOf.get(cursor) : undefined;
   const selectedId = subject?.id;
   const label = mode === 'views' ? 'Views' : 'Model';
@@ -212,7 +203,6 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
       aria-label={label}
       tabIndex={0}
       aria-activedescendant={cursorIndex !== undefined ? `tree-row-${cursorIndex}` : undefined}
-      onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
       onKeyDown={onKeyDown}
       onFocus={() => { if (cursor === null && rows.length) setCursor(rows[0].item.id); }}
       onContextMenu={(e) => {
@@ -222,9 +212,9 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
         onMenu(diagrams, e.clientX, e.clientY);
       }}
     >
-      <div className="tree-space" style={{ height: rows.length * ROW }}>
-        {rows.slice(first, last).map((row, k) => {
-          const i = first + k;
+      <div className="tree-space" style={{ height: virtual.getTotalSize() }}>
+        {virtual.getVirtualItems().map(({ index: i, start }) => {
+          const row = rows[i];
           const { item, depth } = row;
           const isFolder = item.kind === 'folder';
           const open = isFolder && expanded.has(item.id);
@@ -246,7 +236,7 @@ export function ModelTree({ onOpenView, onSelect, onMenu }: {
                 !item.used ? 'unused' : '',
                 !item.name ? 'unnamed' : '',
               ].filter(Boolean).join(' ')}
-              style={{ top: i * ROW, paddingLeft: 8 + depth * 16 }}
+              style={{ top: start, paddingLeft: 8 + depth * 16 }}
               data-id={item.id}
               data-kind={item.kind}
               data-tip={!item.used ? `${label || 'Unnamed'} — not shown in any view` : label || undefined}

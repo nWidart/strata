@@ -106,6 +106,38 @@ test('the tree is a tree: arrows walk and open folders, Enter opens a view', asy
   await expect(page.locator('.tab.active')).toContainText('Technical Infrastructure View');
 });
 
+test('the tree draws only the rows in view and keys scroll the cursor into view', async ({ page }) => {
+  await openSample(page);
+  await page.keyboard.press(`${mod}+Shift+M`);
+  const tree = page.getByRole('tree', { name: 'Model' });
+  // Every top-level folder open, last first, so each one's row is still at the top.
+  const folders = tree.locator('.tree-row[aria-level="1"][aria-expanded="false"]');
+  for (let n = await folders.count(); n > 0; n--) await folders.nth(n - 1).locator('.twisty').click();
+  const rows = tree.locator('.tree-row');
+  const total = await tree.evaluate((el) => Math.floor((el.firstElementChild as HTMLElement).offsetHeight / 26));
+  expect(await rows.count()).toBeLessThan(total);
+  const cursor = tree.locator('.tree-row.cursor');
+  const inView = () => cursor.evaluate((row) => {
+    const t = row.closest('.tree')!.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    return r.top >= t.top && r.bottom <= t.bottom;
+  });
+  await tree.focus();
+  await page.keyboard.press('End');
+  await expect(cursor).toHaveAttribute('id', `tree-row-${total - 1}`);
+  expect(await inView()).toBe(true);
+  await page.keyboard.press('Home');
+  await expect(cursor).toHaveAttribute('id', 'tree-row-0');
+  expect(await inView()).toBe(true);
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('PageDown');
+  await expect(cursor).not.toHaveAttribute('id', 'tree-row-0');
+  expect(await inView()).toBe(true);
+  // Scrolled by hand to the end, the last rows are drawn.
+  await tree.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(tree.locator(`#tree-row-${total - 1}`)).toBeVisible();
+});
+
 test('Esc closes what is open, one thing at a time, then clears the selection', async ({ page }) => {
   await openSample(page);
   await openView(page, 'Business Process View');

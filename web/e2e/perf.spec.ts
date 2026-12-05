@@ -4,7 +4,8 @@ import { card, expect, fixture, importFiles, open, runFromPalette, test } from '
 
 // The gates on a large model: under 5 ms per command (PLAN.md §3) and its library card filling
 // in without blocking the page (§9, L1), on the synthetic 20 MB model. Opt-in, since they need
-// the model and time the machine they run on:
+// the model and time the machine they run on (CPU=6 also slows the CPU sixfold, to tell close
+// timings apart):
 //
 //   cargo run --release -p strata-cli -- gen --elements 24000 --views 240 --out /tmp/big.archimate
 //   STRATA_PERF_MODEL=/tmp/big.archimate npm run test:e2e -- perf
@@ -26,6 +27,7 @@ async function openPerfModel(page: Page) {
     await window.__strata.openBytes!('perf-model.archimate', new Uint8Array(await res.arrayBuffer()) as unknown as number[]);
   });
   await expect(page.locator('.ws-toolbar')).toBeVisible();
+  if (process.env.CPU) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });
 }
 
 test('commands on a large model stay under 5 ms', async ({ page }) => {
@@ -111,6 +113,62 @@ test('a large model’s card fills in without blocking the page', async ({ page 
   const worst = await page.evaluate(() => (window as unknown as { stopFrames: () => number }).stopFrames());
   console.log(`large card: filled in after ${Date.now() - t} ms; longest frame meanwhile ${worst.toFixed(1)} ms`);
   expect(worst).toBeLessThan(100);
+});
+
+// The sidebar tree with every top-level folder open (about 48,000 rows): opening the largest
+// folder, scrolling it one step a frame, and End then Home from the keyboard, each to the frame
+// that shows its row.
+test('the model tree opens and scrolls fast with every top-level folder open', async ({ page }) => {
+  test.setTimeout(180_000);
+  await openPerfModel(page);
+  await page.getByRole('tab', { name: 'Model' }).click();
+  const tree = page.getByRole('tree', { name: 'Model' });
+  // The top-level folders: those below the largest opened first, then the largest timed, then
+  // those above it, so each one's row is still at the top when it is clicked.
+  const folders = await tree.locator('.tree-row[data-kind="folder"]').evaluateAll((rows) =>
+    rows.map((r) => ({ id: r.getAttribute('data-id')!, size: Number(r.querySelector('.tree-count')?.textContent ?? 0) })));
+  const largest = folders.reduce((a, b, i) => (b.size > folders[a].size ? i : a), 0);
+  const twisty = (i: number) => tree.locator(`.tree-row[data-id="${folders[i].id}"] .twisty`);
+  for (let i = folders.length - 1; i > largest; i--) if (folders[i].size) await twisty(i).click();
+  const opened = await twisty(largest).evaluate(async (el) => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+    const t = performance.now();
+    (el as HTMLElement).click();
+    await frame();
+    return performance.now() - t;
+  });
+  for (let i = largest - 1; i >= 0; i--) if (folders[i].size) await twisty(i).click();
+  const rows = await tree.evaluate((el) => Math.floor((el.firstElementChild as HTMLElement).offsetHeight / 26));
+
+  const worst = await tree.evaluate(async (el) => {
+    const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
+    let last = await frame();
+    let worst = 0;
+    for (let i = 0; i < 120; i++) {
+      el.scrollTop += 400;
+      const t = await frame();
+      worst = Math.max(worst, t - last);
+      last = t;
+    }
+    return worst;
+  });
+  await tree.locator('.tree-row').first().click();
+  const keys = await tree.evaluate(async (el) => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+    // Until the frame that shows the row the key moved to.
+    const press = async (key: string) => {
+      const t = performance.now();
+      el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await frame();
+      while (!el.querySelector('.tree-row.cursor')) await frame();
+      return performance.now() - t;
+    };
+    return { end: await press('End'), home: await press('Home') };
+  });
+  await expect(tree.locator('.tree-row.cursor')).toBeVisible();
+  console.log(`model tree, ${rows.toLocaleString()} rows: largest folder opened in ${opened.toFixed(0)} ms; longest frame scrolling ${worst.toFixed(1)} ms; End ${keys.end.toFixed(1)} ms, Home ${keys.home.toFixed(1)} ms`);
+  expect(opened).toBeLessThan(300);
+  expect(worst).toBeLessThan(50);
 });
 
 // X1 (PLAN.md §10): a matrix of every element against every element opens within 200 ms, and
