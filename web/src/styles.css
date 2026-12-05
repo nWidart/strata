@@ -407,7 +407,7 @@ kbd { font: 500 11px/1 var(--sans); color: var(--text-secondary); border: 1px so
 .icon-btn.on { color: var(--text-primary); }
 .icon-btn:focus-visible, .btn:focus-visible, .search-btn:focus-visible, .kbd-btn:focus-visible, .problems-btn:focus-visible,
 .segmented button:focus-visible, .insp-figure-option:focus-visible, .tab:focus-visible, .link-btn:focus-visible, .insp-link:focus-visible, .insp-rel:focus-visible,
-.insp-heading:focus-visible, .recent:focus-visible, .pick-list button:focus-visible, .problem:focus-visible {
+.insp-heading:focus-visible, .recent:focus-visible, .pick-list button:focus-visible, .problem:focus-visible, .doc-name:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
 .btn {
@@ -438,7 +438,8 @@ body.resizing * { pointer-events: none; }
 /* Toolbar: 40px */
 .ws-toolbar { height: 40px; flex: none; padding: 0 8px 0 6px; gap: 6px; }
 .doc-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding-left: 2px; }
-.doc-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
+.doc-name { font: inherit; font-weight: 600; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28ch; border: 0; background: none; padding: 2px 4px; margin: 0 -4px; border-radius: 6px; cursor: pointer; }
+.doc-name:hover { background: var(--surface-hover); }
 .crumb-sep { color: var(--text-tertiary); }
 .doc-title .crumb { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .search-btn {
@@ -731,7 +732,7 @@ body.resizing * { pointer-events: none; }
 
 /* The library (umlaut's library page; PLAN.md §9) */
 .library { position: relative; height: 100%; display: grid; grid-template-columns: 236px minmax(0, 1fr) auto; background: var(--bg-canvas); color: var(--text-primary); }
-.library button { color: inherit; }
+.library button:not(.btn) { color: inherit; }
 .library :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .lib-side { display: flex; flex-direction: column; min-height: 0; overflow: auto; background: var(--bg-chrome); border-right: 1px solid var(--border-subtle); padding: 14px 10px 0; }
 .lib-brand { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 14px; padding: 2px 8px 14px; }
