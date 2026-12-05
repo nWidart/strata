@@ -297,7 +297,7 @@ test('undo brings forward the view the change was made in', async ({ page }) => 
   expect(changed(CASES, await fileText(page)).added).toHaveLength(1);
 });
 
-test('unsaved changes show a dot, ask before closing and are saved with ⌘S as a download', async ({ page }) => {
+test('unsaved changes show a dot, ask before closing and are saved with ⌘S into the library', async ({ page }) => {
   await openFixture(page, 'viewer-cases');
   await openView(page, 'Cases');
   await expect(page.locator('.dirty-dot')).toHaveCount(0);
@@ -311,13 +311,21 @@ test('unsaved changes show a dot, ask before closing and are saved with ⌘S as 
   await expect(ask.locator('h2')).toHaveText('Save changes to “Viewer cases”?');
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('.ws-toolbar')).toBeVisible();
-  // ⌘S downloads the bytes the core saves.
+  // ⇧⌘S downloads a copy of the bytes the core saves; the changes are still unsaved.
   const expected = await fileText(page);
-  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`${mod}+s`)]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`Shift+${mod}+s`)]);
   expect(download.suggestedFilename()).toBe('viewer-cases.archimate');
   const saved = readFileSync(await download.path());
   expect(saved.toString('utf8')).toBe(expected);
+  await expect(page.locator('.dirty-dot')).toBeVisible();
+  // The opened file has no place in the library yet: ⌘S (or the toolbar's Save) adds it there.
+  let downloaded = false;
+  page.on('download', () => { downloaded = true; });
+  await page.locator('.ws-toolbar').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.app-toast')).toContainText('Saved viewer-cases.archimate to your library');
   await expect(page.locator('.dirty-dot')).toHaveCount(0);
+  await expect(page.locator('.ws-toolbar').getByRole('button', { name: 'Saved', exact: true })).toBeDisabled();
+  expect(downloaded).toBe(false);
   await expect(page).not.toHaveTitle(/^• /);
   // Undo past the save point is unsaved again; Don't Save leaves without asking twice.
   await page.keyboard.press(`${mod}+z`);

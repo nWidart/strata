@@ -121,37 +121,48 @@ export function App({ host }: { host: Host }) {
     }
   }, [host, showToast]);
 
-  /** Saves the open model (Save As asks where on the desktop; the browser downloads). */
-  const save = useCallback(async (saveAs: boolean): Promise<boolean> => {
-    const d = docRef.current;
-    if (!d) return false;
-    // A field being edited commits on blur: blur it first so its change is in what we save.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    try {
-      const m = d.model;
-      const where = await host.save(d.file, {
-        bytes: () => m.save(),
-        folder: () => (!m.isArchive && m.savesAsArchive() ? m.savePlain() : null),
-      }, saveAs);
-      if (!where) return false;
-      m.markSaved();
-      if (where.path !== d.file.path || where.name !== d.file.name) {
-        setDoc((cur) => (cur && cur.id === d.id ? { ...cur, file: { ...cur.file, name: where.name, path: where.path } } : cur));
+  /** The save running now: one at a time, so a double-click does not save (or add) twice. */
+  const saving = useRef<Promise<boolean> | null>(null);
+  /** Saves the open model (Save As asks where on the desktop; the browser downloads a copy). */
+  const save = useCallback((saveAs: boolean): Promise<boolean> => {
+    const run = async (): Promise<boolean> => {
+      const d = docRef.current;
+      if (!d) return false;
+      // A field being edited commits on blur: blur it first so its change is in what we save.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      try {
+        const m = d.model;
+        // The revision the written bytes are of: an edit made while the save runs stays unsaved.
+        let written = -1;
+        const at = <T,>(f: () => T) => () => { written = m.rev(); return f(); };
+        const where = await host.save(d.file, {
+          bytes: at(() => m.save()),
+          folder: at(() => (!m.isArchive && m.savesAsArchive() ? m.savePlain() : null)),
+        }, saveAs);
+        if (!where) return false;
+        // A downloaded copy leaves the model where it was, with its unsaved changes.
+        if (!where.downloaded && m.rev() === written) m.markSaved();
+        if (where.path !== d.file.path || where.name !== d.file.name) {
+          setDoc((cur) => (cur && cur.id === d.id ? { ...cur, file: { ...cur.file, name: where.name, path: where.path } } : cur));
+        }
+        // A plain model that now has images changes form; say so once per file.
+        const format = !m.isArchive && m.savesAsArchive() && !formatNoticed.current.has(d.id)
+          ? (where.imagesFolder
+            ? `Saved ${where.name} as plain XML with its images in the images folder beside it, as Archi does in a Git folder`
+            : `Saved ${where.name} as an archive (a ZIP with model.xml and its images), as Archi saves a model with images`)
+          : null;
+        if (format) formatNoticed.current.add(d.id);
+        if (format) showToast(format);
+        else if (where.downloaded) showToast(`Downloaded a copy as ${where.name}`);
+        else if (where.added) showToast(`Saved ${where.name} to your library`);
+        return true;
+      } catch (e) {
+        showToast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+        return false;
       }
-      // A plain model that now has images changes form; say so once per file.
-      const format = !m.isArchive && m.savesAsArchive() && !formatNoticed.current.has(d.id)
-        ? (where.imagesFolder
-          ? `Saved ${where.name} as plain XML with its images in the images folder beside it, as Archi does in a Git folder`
-          : `Saved ${where.name} as an archive (a ZIP with model.xml and its images), as Archi saves a model with images`)
-        : null;
-      if (format) formatNoticed.current.add(d.id);
-      if (format) showToast(format);
-      else if (where.downloaded) showToast(`Downloaded ${where.name}`);
-      return true;
-    } catch (e) {
-      showToast(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
-      return false;
-    }
+    };
+    saving.current ??= run().finally(() => { saving.current = null; });
+    return saving.current;
   }, [host, showToast]);
 
   /** Before the model is closed or replaced: true to go ahead (saved, or discarded). */
@@ -160,7 +171,13 @@ export function App({ host }: { host: Host }) {
     const choice = await new Promise<UnsavedChoice>((resolve) => setUnsaved(() => resolve));
     setUnsaved(null);
     if (choice === 'cancel') return false;
-    if (choice === 'save') return save(false);
+    // Leave only once what is open now is saved: an edit made while the save ran (a field still
+    // being edited commits first, on blur) stays.
+    if (choice === 'save') {
+      if (!(await save(false))) return false;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      return !(docRef.current?.model.history().dirty ?? false);
+    }
     return true;
   }, [save]);
 
@@ -293,6 +310,8 @@ export function App({ host }: { host: Host }) {
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
     if (e.defaultPrevented || document.querySelector('dialog[open], .ctx-menu')) return;
+    // Enter on a focused button presses it.
+    if (e.key === 'Enter' && e.target instanceof HTMLButtonElement) return;
     const c = context();
     const a = actionForKey(e, c, isTyping(e.target));
     if (!a) return;

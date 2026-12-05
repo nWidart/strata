@@ -84,6 +84,40 @@ test('a single import opens; saving writes the model back into the library', asy
   expect(await fileText(page)).toBe(edited);
 });
 
+test('an example is added to the library once, however fast Save is clicked', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Open the sample' }).click();
+  await expect(page.locator('.ws-toolbar')).toBeVisible();
+  await page.locator('.ws-toolbar').getByRole('button', { name: 'Save', exact: true }).dblclick();
+  await expect(page.locator('.app-toast')).toContainText('Saved Archisurance.archimate to your library');
+  await closeModel(page);
+  await expect(page.locator('.card')).toHaveCount(1);
+});
+
+test('save as downloads a copy; the model still saves into the library', async ({ page }) => {
+  await open(page);
+  await importFiles(page, [{ name: 'Cases.archimate', buffer: Buffer.from(fixture('viewer-cases')) }]);
+  await openView(page, 'Cases');
+  await node(page, 'd-actor').click();
+  await page.keyboard.press('Enter');
+  await page.locator('.canvas-rename').fill('Client');
+  await page.locator('.canvas-rename').press('Enter');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press(`Shift+${mod}+s`)]);
+  expect(download.suggestedFilename()).toBe('Cases.archimate');
+  await expect(page.locator('.dirty-dot')).toBeVisible();
+  // ⌘S still writes the library model, not another download.
+  let downloaded = false;
+  page.on('download', () => { downloaded = true; });
+  await page.keyboard.press(`${mod}+s`);
+  await expect(page.locator('.dirty-dot')).toHaveCount(0);
+  expect(downloaded).toBe(false);
+  const edited = await fileText(page);
+  await closeModel(page);
+  await card(page, 'Cases').locator('.card-open').dblclick();
+  await openView(page, 'Cases');
+  expect(await fileText(page)).toBe(edited);
+});
+
 test('folders, moving, stars, search, the list and renaming', async ({ page }) => {
   await open(page);
   await importFiles(page, [
