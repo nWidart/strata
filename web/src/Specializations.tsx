@@ -60,7 +60,7 @@ export function SpecializationsPanel({ onChooseImage, onSelectUses, onClose }: {
   const kindOf = (t: string) => (mm.relationships.some((r) => r.name === t) ? 'relationship' : 'element');
 
   return (
-    <section className="problems specs" aria-label="Specializations">
+    <section className="problems" aria-label="Specializations">
       <div className="problems-head">
         <span className="pane-title">Specializations</span>
         <span className="muted">{count(profiles.size, 'specialization')}</span>

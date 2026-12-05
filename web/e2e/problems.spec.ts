@@ -101,3 +101,26 @@ test('toasts stack, newest at the bottom, and the same message again shows once'
   const two = await toastWith(page, 'two.archimate').boundingBox();
   expect(two!.y).toBeGreaterThan(one!.y);
 });
+
+test('the problems panel resizes from its top edge, remembers its height and hides on double-click', async ({ page }) => {
+  await openFixture(page, 'problems');
+  await page.locator('.problems-btn').click();
+  const panel = page.locator('.bottom-panel');
+  const splitter = page.getByRole('separator', { name: 'Resize the problems' });
+  await expect(panel).toHaveCSS('height', '220px');
+  const box = (await splitter.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y - 80, { steps: 4 });
+  await page.mouse.up();
+  await expect(panel).toHaveCSS('height', '300px');
+  await expect(splitter).toHaveAttribute('aria-valuenow', '300');
+
+  await openFixture(page, 'problems');
+  await page.locator('.problems-btn').click();
+  await expect(panel).toHaveCSS('height', '300px');
+
+  await splitter.dblclick();
+  await expect(page.locator('.problems')).toHaveCount(0);
+  await expect(page.locator('.problems-btn')).toHaveAttribute('aria-pressed', 'false');
+});
