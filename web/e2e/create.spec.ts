@@ -274,6 +274,29 @@ test('E opens the picker at the pointer; fuzzy search finds the type; Enter crea
   expect(await fileText(page)).toBe(CASES);
 });
 
+test('the picker stays inside the canvas at its corner; arrows move through it; Esc closes it and nothing else', async ({ page }) => {
+  await openFixture(page, 'viewer-cases');
+  await openView(page, 'Other view');
+  await page.locator('.react-flow__node').first().click();
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+  const canvas = (await page.locator('.canvas-surface').boundingBox())!;
+  await page.mouse.move(canvas.x + canvas.width - 12, canvas.y + canvas.height - 12);
+  await page.keyboard.press('e');
+  const picker = page.getByRole('dialog', { name: 'Add element' });
+  await expect(picker.getByRole('combobox')).toBeFocused();
+  const pb = (await picker.boundingBox())!;
+  expect(pb.x).toBeGreaterThanOrEqual(canvas.x);
+  expect(pb.y).toBeGreaterThanOrEqual(canvas.y);
+  expect(pb.x + pb.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+  expect(pb.y + pb.height).toBeLessThanOrEqual(canvas.y + canvas.height);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(picker.getByRole('option').nth(1)).toHaveAttribute('data-highlighted', '');
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+});
+
 test('E in the dock popover leaves it for the picker, as its footer says', async ({ page }) => {
   await openFixture(page, 'viewer-cases');
   await openView(page, 'Other view');

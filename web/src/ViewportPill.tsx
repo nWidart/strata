@@ -1,11 +1,12 @@
+import { Popover } from '@base-ui/react/popover';
 import { Toolbar } from '@base-ui/react/toolbar';
 import { useReactFlow, useViewport } from '@xyflow/react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState } from 'react';
 import { action, hintOf, isEnabled, labelOf, type ActionContext } from './actions';
 import { ToolButton } from './toolbar';
-import { useDismissOutside } from './ElementPicker';
 import { ChevronUpIcon, FitIcon, LayoutIcon, PaperIcon, ZoomInIcon, ZoomOutIcon } from './icons';
 import { directed, isLayered, LAYOUT_CHOICES, type LayoutOptions } from './layout';
+import { useFinalFocus } from './overlay';
 import { useStore } from './store';
 import { useWorkspace } from './workspaceState';
 
@@ -46,38 +47,44 @@ export function ViewportPill({ context }: { context: ActionContext }) {
 }
 
 /** Lays out the selection (two or more objects of one container) or else the view, with the
- *  options the chevron beside it shows. */
+ *  options the chevron beside it shows (a Base UI Popover). */
 function LayoutButton({ context }: { context: ActionContext }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useDismissOutside(box, () => setOpen(false), open);
+  const popup = useRef<HTMLDivElement>(null);
+  // After Run, focus stays where the layout leaves it.
+  const { closed, finalFocus } = useFinalFocus();
   const selection = action('view.layoutSelection');
   const run = isEnabled(selection, context) ? selection : action('view.layout');
   const label = labelOf(run, context);
   const key = hintOf(run);
   const enabled = isEnabled(run, context);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
   return (
     <div className="layout-split" ref={box}>
       <ToolButton aria-label={label} data-tip={key ? `${label} (${key})` : label} disabled={!enabled} onClick={() => run.run(context)}>
         <LayoutIcon />
       </ToolButton>
-      <ToolButton
-        ref={trigger}
-        className={`layout-more${open ? ' on' : ''}`}
-        aria-label="Layout options"
-        data-tip="Layout options"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <ChevronUpIcon />
-      </ToolButton>
-      {open && <LayoutPopover context={context} label={label} enabled={enabled} onRun={() => { setOpen(false); run.run(context); }} onClose={close} />}
+      <Popover.Root open={open} onOpenChange={(o, e) => { if (!o) closed(e.reason); setOpen(o); }}>
+        <Popover.Trigger render={<ToolButton />} className={`layout-more${open ? ' on' : ''}`} aria-label="Layout options" data-tip="Layout options">
+          <ChevronUpIcon />
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner className="pop-positioner" anchor={box} side="top" align="start" sideOffset={10} alignOffset={-8} collisionPadding={8}>
+            <Popover.Popup
+              ref={popup}
+              className="layout-pop"
+              aria-label="Layout options"
+              initialFocus={() => popup.current?.querySelector<HTMLElement>('button.on') ?? true}
+              finalFocus={finalFocus}
+              // Single-key shortcuts and Esc's canvas actions must not fire inside the popover;
+              // Base UI closes it on Esc.
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <LayoutOptions context={context} label={label} enabled={enabled} onRun={() => { closed('item-press'); setOpen(false); run.run(context); }} />
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   );
 }
@@ -98,11 +105,9 @@ const TIPS: Record<string, string> = {
 };
 
 /** The layout options, kept per model, and the button that lays out with them. */
-function LayoutPopover({ context, label, enabled, onRun, onClose }: { context: ActionContext; label: string; enabled: boolean; onRun(): void; onClose(): void }) {
+function LayoutOptions({ context, label, enabled, onRun }: { context: ActionContext; label: string; enabled: boolean; onRun(): void }) {
   const { store } = useWorkspace();
   const options = useStore(store, (s) => s.layout);
-  const pop = useRef<HTMLDivElement>(null);
-  useEffect(() => pop.current?.querySelector<HTMLElement>('button.on')?.focus(), []);
   const set = (change: Partial<LayoutOptions>) => store.set({ layout: { ...options, ...change } });
   const layered = isLayered(options);
   const row = <K extends keyof typeof LAYOUT_CHOICES>(key: K, title: string, on: boolean) => (
@@ -125,13 +130,8 @@ function LayoutPopover({ context, label, enabled, onRun, onClose }: { context: A
       </div>
     </div>
   );
-  const onKey = (e: KeyboardEvent) => {
-    // Single-key shortcuts and Esc's canvas actions must not fire inside the popover.
-    e.stopPropagation();
-    if (e.key === 'Escape') onClose();
-  };
   return (
-    <div className="layout-pop" ref={pop} role="dialog" aria-label="Layout options" onKeyDown={onKey}>
+    <>
       {row('algorithm', 'Algorithm', true)}
       {row('direction', 'Direction', directed(options))}
       {row('lines', 'Lines', layered && context.view?.router !== 2)}
@@ -145,6 +145,6 @@ function LayoutPopover({ context, label, enabled, onRun, onClose }: { context: A
             : !layered ? 'Lines are made straight with this algorithm.' : 'One undo puts everything back.'}
       </p>
       <button className="btn small primary layout-run" disabled={!enabled} onClick={onRun}>{label}</button>
-    </div>
+    </>
   );
 }

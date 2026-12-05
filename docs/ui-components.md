@@ -9,8 +9,9 @@ rules in AGENTS.md.
 
 Done so far: tooltips (`web/src/Tooltip.tsx`), dialogs (`Modal` in `web/src/Dialog.tsx`), menus
 (`web/src/ContextMenu.tsx`, the dock's menu in `web/src/CanvasDock.tsx`), the command palette and
-Go to (`web/src/PaletteSearch.tsx`), view tabs (`web/src/Tabs.tsx`), toasts (`web/src/toast.tsx`)
-and toolbars.
+Go to (`web/src/PaletteSearch.tsx`), view tabs (`web/src/Tabs.tsx`), toasts (`web/src/toast.tsx`),
+toolbars, and the canvas popovers (`web/src/SurfacePopover.tsx`, the layout options in
+`web/src/ViewportPill.tsx`).
 
 ## What stays as it is
 
@@ -30,7 +31,8 @@ and toolbars.
 | Confirmations (`Dialog.tsx`), shortcuts, about, new model, import specializations, export, library | native `<dialog>` | Base UI Alert Dialog, Dialog | Done: one `Modal`; confirmations are alert dialogs, which a press outside does not answer. Focus goes back to where it was. |
 | Context menu (`ContextMenu.tsx`) | positioned `div`, own keys | Base UI Menu at the pointer | Done: a Menu anchored where the right-click was, since each target builds its own items (Base UI's Context Menu wants one trigger area). Submenus and typeahead come with it. |
 | Dock "More" menu (`CanvasDock.tsx`) | own menu, `useDismissOutside` | Base UI Menu | Done: the grid of types stays as items in groups; ↑ and ↓ move by row, and the picker's key still leaves for the picker. |
-| Connect, nested-relationship and element pickers (`ConnectPopover`, `NestedPopover`, `ElementPicker`) | positioned `div`s | Base UI Popover; ElementPicker's search as Combobox | Number keys (1–9) and Enter-takes-last-used stay our handlers. |
+| Connect, nested-relationship and element pickers (`ConnectPopover`, `NestedPopover`, `ElementPicker`) | positioned `div`s | Base UI Popover; ElementPicker's search as Combobox | Done: one `SurfacePopover`, anchored to a box or point on the canvas or matrix (a virtual anchor) and kept inside it; beside the target it flips left, then below. Number keys (1–9), R and Enter-takes-last-used stay our handlers; Base UI closes on Esc or a press outside, and other keys stay in the popover. Focus moves in as it opens (Base UI waits a frame, and an Esc pressed meanwhile reached the canvas) and is not given back on close. The picker's list is an inline Combobox: the first ↓ highlights the first item, and Enter with nothing highlighted takes it. |
+| Layout options (`ViewportPill`) | positioned `div`, `useDismissOutside` | Base UI Popover | Done: anchored to the layout buttons; focus returns to the chevron, except after Run. |
 | Command palette, Go to (`CommandPalette`, `GoTo`) | `<dialog>` with own list keys | Base UI Dialog with Combobox (or Autocomplete) inside | Done: a `Modal` around an inline Autocomplete (`PaletteSearch.tsx`), which highlights, moves and clicks. The search stays in the core and `fuzzy.ts`. A choice closes the palette before it runs, so focus it moves stays put. |
 | Matrix pickers (`MatrixPane` row/column/direction) | native `popover` | Base UI Popover, Select, Toggle Group | |
 | Selects (Inspector, Appearance, library status/sort/target) | native `<select>` | Base UI Select | Do it as one branch, so all selects look the same. |
@@ -47,7 +49,7 @@ and toolbars.
 
 1. Dialogs: the base for the palette and Go to, and the most focus code to remove. Done.
 2. Menus: context menu, then the dock's menu. Done.
-3. Popovers and pickers, then the palette and Go to (Combobox).
+3. Popovers and pickers, then the palette and Go to (Combobox). Done.
 4. Selects, fields and segmented controls, in one branch for a uniform look.
 5. Tabs, toasts and toolbars. Done.
 6. TanStack Virtual in the tree, then the matrix. Measure with `e2e/perf.spec.ts` before and after.

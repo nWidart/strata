@@ -102,10 +102,6 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
     const r = rect();
     return { x: clientX - r.left, y: clientY - r.top };
   };
-  const bounds = () => {
-    const r = surface.current?.getBoundingClientRect();
-    return { width: r?.width ?? 800, height: r?.height ?? 600 };
-  };
 
   /** Where the pointer is on the canvas, if it is there now (moved there in the last minute and
    *  not on the chrome); else null. */
@@ -368,7 +364,7 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
         return;
       }
       setPopover({
-        request: { at, avoid: boxOf(target, at), source: nameOf(c.source), target: nameOf(target), masks: masks! },
+        request: { avoid: boxOf(target, at), source: nameOf(c.source), target: nameOf(target), masks: masks! },
         pick: (type, reverse) => {
           setPopover(null);
           const o = run({ type: 'connect', view: v.id, source: reverse ? target : c.source, target: reverse ? c.source : target, relationshipType: type });
@@ -400,7 +396,6 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
         const size = defaultSize(picked.type), z = flow.getZoom();
         setPopover({
           request: {
-            at,
             avoid: { x: at.x - (size.width * z) / 2, y: at.y - (size.height * z) / 2, width: size.width * z, height: size.height * z },
             source: nameOf(c.source), target: label, masks,
           },
@@ -574,8 +569,8 @@ export function useCreate({ view, mm, ws, flow, surface, edges }: {
   const overlays: ReactNode = (
     <>
       <svg className="connect-line" aria-hidden="true"><line ref={line} style={{ display: 'none' }} /></svg>
-      {picker && <ElementPicker request={picker.request} bounds={bounds()} onPick={picker.pick} onClose={() => setPicker(null)} />}
-      {popover && <ConnectPopover request={popover.request} bounds={bounds()} onPick={popover.pick} onClose={() => setPopover(null)} />}
+      {picker && <ElementPicker request={picker.request} within={surface.current} onPick={picker.pick} onClose={() => setPicker(null)} />}
+      {popover && <ConnectPopover request={popover.request} within={surface.current} onPick={popover.pick} onClose={() => setPopover(null)} />}
     </>
   );
 

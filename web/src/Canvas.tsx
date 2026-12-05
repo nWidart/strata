@@ -384,7 +384,6 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
     const avoid = create.boxOf(parent!, { x: 16, y: 16 });
     setNested({
       request: {
-        at: { x: avoid.x + avoid.width, y: avoid.y },
         avoid,
         parent: create.nameOf(parent!),
         children: choices.map((c) => ({ id: c.child, name: create.nameOf(c.child), types: c.types })),
@@ -732,7 +731,7 @@ function CanvasInner({ view, api, context, onMenu, onOpenView }: { view: ViewDat
       {nested && (
         <NestedPopover
           request={nested.request}
-          bounds={{ width: surface.current?.clientWidth ?? 800, height: surface.current?.clientHeight ?? 600 }}
+          within={surface.current}
           onDone={(relationships) => {
             setNested(null);
             commit(nested.command(relationships));

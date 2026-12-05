@@ -210,6 +210,15 @@ test('each algorithm lays out the view in one undo step, with the options kept f
   await options.getByRole('button', { name: 'Lay out view' }).click();
   await expect.poll(() => undoLabel(page)).toBe('Lay out “Layered View”');
   expect((await view(page, LAYERED)).connections.every((c) => c.bendpoints.length === 0)).toBe(true);
+  // Esc closes the options and gives focus back to their button; Run does not take it back.
+  await layoutOptions(page);
+  await expect(page.getByRole('dialog', { name: 'Layout options' }).getByRole('button', { name: 'Layered', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Layout options' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Layout options' })).toBeFocused();
+  await (await layoutOptions(page)).getByRole('button', { name: 'Lay out view' }).click();
+  await expect(page.getByRole('dialog', { name: 'Layout options' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Layout options' })).not.toBeFocused();
   // The options are kept for this model, outside the file.
   const id = await page.evaluate(() => window.__strata.model!()!.summary.id);
   const kept = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), `strata.layout.${id}`);
