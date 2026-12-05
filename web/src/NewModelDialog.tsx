@@ -1,7 +1,8 @@
 // New model (PLAN.md §9, Design; §7, S4): Blank, Archi's empty model, or one of the starter
 // models, each card with its name, one line and a thumbnail. The model is made in the folder the
 // library shows and opens.
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Modal, ModalTitle } from './Dialog';
 import { PlusIcon } from './icons';
 import { STARTERS, type Starter } from './starters';
 import { CoverSvg } from './Thumbnail';
@@ -13,10 +14,8 @@ export function NewModelDialog({ folder, onPick, onClose }: {
   onPick(starter: Starter | null): Promise<string | null>;
   onClose(): void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useLayoutEffect(() => ref.current?.showModal(), []);
 
   const pick = async (s: Starter | null) => {
     if (busy) return;
@@ -37,9 +36,9 @@ export function NewModelDialog({ folder, onPick, onClose }: {
   );
 
   return (
-    <dialog ref={ref} className="new-model" aria-labelledby="new-model-title" onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}>
+    <Modal className="new-model" outsidePress={false} onDismiss={() => { if (!busy) onClose(); }}>
       <header className="new-model-head">
-        <h2 id="new-model-title">New model</h2>
+        <ModalTitle>New model</ModalTitle>
         <p className="muted">In {folder ? `“${folder}”` : 'the library'}. A starter is copied with new ids, as Archi makes a model from a template.</p>
       </header>
       <ul className="starters">
@@ -50,6 +49,6 @@ export function NewModelDialog({ folder, onPick, onClose }: {
       <div className="confirm-actions">
         <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
       </div>
-    </dialog>
+    </Modal>
   );
 }

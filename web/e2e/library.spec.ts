@@ -133,12 +133,12 @@ test('folders, moving, stars, search, the list and renaming', async ({ page }) =
 
   // A folder, and a model moved into it from its menu.
   await page.locator('.lib-actions').getByRole('button', { name: 'New folder' }).click();
-  await page.locator('dialog.lib-dialog').getByLabel('Name').fill('Payments');
+  await page.locator('.modal.lib-dialog').getByLabel('Name').fill('Payments');
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(page.locator('.nav-tree .nav-item', { hasText: 'Payments' })).toBeVisible();
   await card(page, 'Cases').getByRole('button', { name: 'More actions for Cases' }).click();
   await page.locator('.ctx-menu').getByText('Move to…').click();
-  await page.locator('dialog.lib-dialog').getByLabel('Folder').selectOption('Payments');
+  await page.locator('.modal.lib-dialog').getByLabel('Folder').selectOption('Payments');
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   await expect(page.locator('.app-toast')).toHaveText('Moved “Cases” to “Payments”.');
   await page.locator('.nav-tree .nav-item', { hasText: 'Payments' }).click();
@@ -167,7 +167,7 @@ test('folders, moving, stars, search, the list and renaming', async ({ page }) =
   // Renaming the file keeps the star.
   await card(page, 'Cases').getByRole('button', { name: 'More actions for Cases' }).click();
   await page.locator('.ctx-menu').getByText('Rename…').click();
-  await page.locator('dialog.lib-dialog').getByLabel('Name').fill('Use cases');
+  await page.locator('.modal.lib-dialog').getByLabel('Name').fill('Use cases');
   await page.getByRole('button', { name: 'Rename' }).click();
   await expect(card(page, 'Use cases')).toBeVisible();
   await expect(card(page, 'Use cases').locator('.icon-btn.star')).toHaveAttribute('aria-pressed', 'true');
@@ -189,7 +189,7 @@ test('duplicating, downloading and deleting a model', async ({ page }) => {
   expect(download.suggestedFilename()).toBe('Cases copy.archimate');
   expect([...readFileSync(await download.path())]).toEqual(fixture('viewer-cases'));
   await menu('Cases copy', 'Delete…');
-  await expect(page.locator('dialog.lib-dialog')).toContainText('cannot be undone');
+  await expect(page.locator('.modal.lib-dialog')).toContainText('cannot be undone');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(card(page, 'Cases copy')).toHaveCount(0);
   await expect(page.locator('.card')).toHaveCount(2);

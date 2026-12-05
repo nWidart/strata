@@ -71,10 +71,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('.canvas-rename').press('Escape');
     // Delete from model: the confirmation lists what goes with it.
     await page.keyboard.press(`${mod}+Backspace`);
-    await expect(page.locator('dialog.confirm')).toBeVisible();
+    await expect(page.locator('.modal.confirm')).toBeVisible();
     await page.waitForTimeout(200);
     await page.screenshot({ path: `../docs/edit-delete-${theme}.png` });
-    await page.locator('dialog.confirm').getByRole('button', { name: 'Cancel' }).click();
+    await page.locator('.modal.confirm').getByRole('button', { name: 'Cancel' }).click();
     if (theme === 'dark') {
       await page.getByRole('button', { name: 'Paper' }).click();
       await page.waitForTimeout(300);

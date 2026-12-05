@@ -41,7 +41,7 @@ test('a tooltip inside a modal dialog shows above it', async ({ page }) => {
   await panel.getByRole('button', { name: 'Close' }).hover();
   const tooltip = page.locator('.tooltip');
   await expect(tooltip).toHaveText('Close (Esc)');
-  // It is in the top layer, opened after the dialog, so above it.
+  // It is in the top layer, so above the dialog.
   expect(await tooltip.evaluate((el) => el.closest('[popover]')!.matches(':popover-open'))).toBe(true);
   // Esc closes the dialog at once, tooltip and all.
   await page.keyboard.press('Escape');

@@ -7,7 +7,7 @@ headless logic for virtual lists and tables. This document maps each hand-rolled
 component that replaces it, in the order to do it. Every step is its own branch, under the usual
 rules in AGENTS.md.
 
-The first step is done: tooltips (`web/src/Tooltip.tsx`).
+Done so far: tooltips (`web/src/Tooltip.tsx`) and dialogs (`Modal` in `web/src/Dialog.tsx`).
 
 ## What stays as it is
 
@@ -24,7 +24,7 @@ The first step is done: tooltips (`web/src/Tooltip.tsx`).
 | Widget | Today | Replace with | Notes |
 | --- | --- | --- | --- |
 | Tooltips | native `title` | Base UI Tooltip | Done: `data-tip` on any element, one tooltip, one delegated listener. |
-| Confirmations (`Dialog.tsx`), shortcuts, about, new model, import specializations | native `<dialog>` | Base UI Alert Dialog, Dialog | Focus return and scroll lock come with it. Keep "Esc closes one thing at a time". |
+| Confirmations (`Dialog.tsx`), shortcuts, about, new model, import specializations, export, library | native `<dialog>` | Base UI Alert Dialog, Dialog | Done: one `Modal`; confirmations are alert dialogs, which a press outside does not answer. Focus goes back to where it was. |
 | Context menu (`ContextMenu.tsx`) | positioned `div`, own keys | Base UI Context Menu | Submenus and typeahead come with it. |
 | Dock "More" menu (`CanvasDock.tsx`) | own menu, `useDismissOutside` | Base UI Menu | The grid of types stays as items in groups. |
 | Connect, nested-relationship and element pickers (`ConnectPopover`, `NestedPopover`, `ElementPicker`) | positioned `div`s | Base UI Popover; ElementPicker's search as Combobox | Number keys (1–9) and Enter-takes-last-used stay our handlers. |
@@ -42,7 +42,7 @@ The first step is done: tooltips (`web/src/Tooltip.tsx`).
 
 ## Order
 
-1. Dialogs: the base for the palette and Go to, and the most focus code to remove.
+1. Dialogs: the base for the palette and Go to, and the most focus code to remove. Done.
 2. Menus: context menu, then the dock's menu.
 3. Popovers and pickers, then the palette and Go to (Combobox).
 4. Selects, fields and segmented controls, in one branch for a uniform look.

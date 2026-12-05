@@ -181,7 +181,7 @@ test('an empty cell adds a relationship the rules allow, undo removes it, Delete
   await clickCell(page, 'CRM System', 'CIS');
   await expect(pop).toHaveCount(0);
   await page.keyboard.press('Delete');
-  const ask = page.getByRole('dialog', { name: /from the model\?/ });
+  const ask = page.getByRole('alertdialog', { name: /from the model\?/ });
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Delete' }).click();
   await expect(await cell(page, 'CRM System', 'CIS')).toHaveCount(0);

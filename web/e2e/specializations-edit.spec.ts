@@ -97,7 +97,7 @@ test('the manager lists, renames and deletes specializations and selects their u
 
   // Deleting a used one lists the concepts that lose it first.
   await row('p-function').getByRole('button', { name: 'Delete Azure Function' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Delete “Azure Function”?' });
+  const dialog = page.getByRole('alertdialog', { name: 'Delete “Azure Function”?' });
   await expect(dialog.locator('.confirm-name')).toHaveText(['Orders function', 'Billing function', 'Custom image']);
   await dialog.getByRole('button', { name: 'Delete' }).click();
   await expect(row('p-function')).toHaveCount(0);

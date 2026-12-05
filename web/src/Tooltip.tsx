@@ -67,7 +67,7 @@ export function Tooltips() {
     // the Esc it would stop goes on.
     <Tooltip.Root open={open} onOpenChange={(_, details) => { details.cancel(); details.allowPropagation(); }}>
       <Tooltip.Portal>
-        {/* A manual popover, so it shows in the top layer, above a modal <dialog> too. */}
+        {/* A manual popover, so it shows in the top layer, above any modal too. */}
         <Tooltip.Positioner
           className="tooltip-positioner"
           anchor={shown?.anchor}

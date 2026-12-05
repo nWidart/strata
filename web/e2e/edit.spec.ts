@@ -247,7 +247,7 @@ test('⌘⌫ deletes from the model after a confirmation listing the views', asy
   await openView(page, 'Business Function View');
   await node(page, '3732').click();
   await page.keyboard.press(`${mod}+Backspace`);
-  const dialog = page.locator('dialog.confirm');
+  const dialog = page.locator('.modal.confirm');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('h2')).toHaveText(/^Delete “.+” from the model\?$/);
   await expect(dialog).toContainText('relationship');
@@ -257,7 +257,7 @@ test('⌘⌫ deletes from the model after a confirmation listing the views', asy
   await expect(dialog).toHaveCount(0);
   expect(await fileText(page)).toBe(ARCHISURANCE);
   await page.keyboard.press(`${mod}+Backspace`);
-  await page.locator('dialog.confirm').getByRole('button', { name: 'Delete' }).click();
+  await page.locator('.modal.confirm').getByRole('button', { name: 'Delete' }).click();
   await expect(node(page, '3732')).toHaveCount(0);
   const text = await fileText(page);
   expect(text).not.toContain('archimateElement="528"');
@@ -276,7 +276,7 @@ test('⌫ in the model tree asks to delete the item from the model', async ({ pa
   await node(page, 'd-goal').click(); // reveals it in the tree
   await page.locator('.tree-row[data-id="goal"]').click();
   await page.keyboard.press('Backspace');
-  const dialog = page.locator('dialog.confirm');
+  const dialog = page.locator('.modal.confirm');
   await expect(dialog.locator('h2')).toHaveText('Delete “Pay fast” from the model?');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   // Nothing was removed from the view either.
@@ -307,7 +307,7 @@ test('unsaved changes show a dot, ask before closing and are saved with ⌘S int
   await expect(page).toHaveTitle(/^• /);
   // Leaving asks first; Cancel stays.
   await page.getByRole('button', { name: 'Close model and go back to the library' }).click();
-  const ask = page.locator('dialog.confirm');
+  const ask = page.locator('.modal.confirm');
   await expect(ask.locator('h2')).toHaveText('Save changes to “Viewer cases”?');
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('.ws-toolbar')).toBeVisible();
@@ -331,7 +331,7 @@ test('unsaved changes show a dot, ask before closing and are saved with ⌘S int
   await page.keyboard.press(`${mod}+z`);
   await expect(page.locator('.dirty-dot')).toBeVisible();
   await page.getByRole('button', { name: 'Close model and go back to the library' }).click();
-  await page.locator('dialog.confirm').getByRole('button', { name: 'Don’t Save' }).click();
+  await page.locator('.modal.confirm').getByRole('button', { name: 'Don’t Save' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
 });
 

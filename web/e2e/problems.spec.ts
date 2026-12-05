@@ -46,7 +46,7 @@ test('deleting an invalid relationship clears its problem; undo brings it back',
   await expect(page.locator('.tree-row.selected')).toHaveAttribute('data-id', 'r-bad-assign');
   await page.locator('.tree-row.selected').click();
   await page.keyboard.press('Backspace');
-  await page.locator('dialog.confirm').getByRole('button', { name: 'Delete' }).click();
+  await page.locator('.modal.confirm').getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.problems-btn')).toHaveText('12 problems');
   await expect(panel.locator('.problem', { hasText: 'Assignment from “Claim” to “Customer”' })).toHaveCount(0);
   await page.keyboard.press(`${mod}+z`);
