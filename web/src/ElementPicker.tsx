@@ -1,16 +1,18 @@
 // The element picker (E, double-click on the canvas, a drop on empty canvas while connecting):
-// a popover at the pointer listing the element types, layer by layer, narrowed by fuzzy search
+// a popover at the pointer (Base UI's Popover, with its search a Base UI Combobox) listing the element types, layer by layer, narrowed by fuzzy search
 // ("bp" finds Business Process), the model's specializations (an "Azure Function" is a Node with
 // that specialization; matched on its name and its type's), the bundled packs' kinds the model
 // does not have yet (added on first use; after the types), and the model's elements whose names match, to add
 // them instead of a duplicate. While connecting it lists only what can be related
 // to the source.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Combobox } from '@base-ui/react/combobox';
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArchimateGlyph, layerToken } from './archimateIcons';
 import { fuzzyMatch } from './fuzzy';
 import { SpecializationImage } from './ModelTree';
 import type { ElementType, ElementTypeName, ProfileData, SearchHit } from './model';
 import { inModel, kindImageUrl, usePacks, type PackKind } from './packs';
+import { SurfacePopover } from './SurfacePopover';
 import { TextInput } from './TextInput';
 import { useWorkspace } from './workspaceState';
 
@@ -21,7 +23,7 @@ export type Picked =
   | { type: ElementTypeName; concept: string; name: string; profile?: undefined; pack?: undefined };
 
 export interface PickerRequest {
-  /** Where to open, in surface pixels. */
+  /** Where to open, in pixels on the surface. */
   at: { x: number; y: number };
   /** Heading above the search field. */
   title?: string;
@@ -34,7 +36,6 @@ export interface PickerRequest {
 }
 
 const WIDTH = 320;
-const HEIGHT = 380;
 
 export function GlyphTile({ type }: { type: ElementType }) {
   return (
@@ -50,19 +51,24 @@ type Item =
   | { kind: 'pack'; pack: PackKind; type: ElementType; label: ReactNode; typeLabel: ReactNode }
   | { kind: 'existing'; hit: SearchHit; type: ElementType; label: ReactNode };
 
-export function ElementPicker({ request, bounds, onPick, onClose }: {
+/** An item's plain text, for the combobox. */
+const textOf = (item: Item) =>
+  item.kind === 'profile' ? item.profile.name : item.kind === 'pack' ? item.pack.name : item.kind === 'existing' ? item.hit.name : item.type.label;
+
+const keyOf = (item: Item) =>
+  item.kind === 'type' ? item.type.name : item.kind === 'profile' ? `profile:${item.profile.id}` : item.kind === 'pack' ? `pack:${item.pack.pack.id}:${item.pack.conceptType}:${item.pack.name}` : item.hit.id;
+
+export function ElementPicker({ request, within, onPick, onClose }: {
   request: PickerRequest;
-  /** The surface size, to keep the popover inside it. */
-  bounds: { width: number; height: number };
+  /** The surface `request.at` is on; the popover stays inside it. */
+  within: HTMLElement | null;
   onPick(p: Picked): void;
   onClose(): void;
 }) {
   const { model, mm } = useWorkspace();
-  const ref = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const highlighted = useRef<Item | undefined>(undefined);
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
   const types = useMemo(() => mm.elements.filter((t) => request.types?.(t.name) ?? true), [mm, request]);
   const byName = useMemo(() => new Map(mm.elements.map((t) => [t.name as string, t])), [mm]);
   const profiles = useMemo(() => {
@@ -155,12 +161,6 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
     return { items: out, sections };
   }, [query, types, mm, model, request, byName, profiles, kinds]);
 
-  useEffect(() => setActive(0), [query]);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
-  useDismissOutside(ref, onClose);
-
   const pick = (item: Item | undefined) => {
     if (!item) return;
     if (item.kind === 'type') onPick({ type: item.type.name });
@@ -169,69 +169,65 @@ export function ElementPicker({ request, bounds, onPick, onClose }: {
     else onPick({ type: item.type.name, concept: item.hit.id, name: item.hit.name });
   };
 
-  const left = Math.max(8, Math.min(request.at.x, bounds.width - WIDTH - 8));
-  const top = useFit(ref, request.at.y, bounds.height, HEIGHT);
   const title = request.title ?? (request.name ? `Create “${request.name}” as…` : 'Add element');
   return (
-    <div
-      ref={ref}
-      className="picker"
-      role="dialog"
-      aria-label={title}
-      style={{ left, top, width: WIDTH }}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        const n = items.length;
-        if (e.key === 'ArrowDown') { e.preventDefault(); if (n) setActive((i) => (i + 1) % n); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); if (n) setActive((i) => (i - 1 + n) % n); }
-        else if (e.key === 'Enter') { e.preventDefault(); pick(items[active]); }
-        else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
-      }}
-    >
+    <SurfacePopover within={within} anchor={request.at} className="picker" label={title} width={WIDTH} initialFocus={input} onClose={onClose}>
       <div className="picker-title">{title}</div>
-      <TextInput
-        className="picker-input"
-        role="combobox"
-        aria-label="Element type or name"
-        aria-expanded="true"
-        aria-controls={`${id}-list`}
-        aria-activedescendant={items.length ? `${id}-${active}` : undefined}
-        aria-autocomplete="list"
-        placeholder={request.existing ? 'Type or element name…' : 'Element type…'}
-        spellCheck={false}
-        autoComplete="off"
-        autoFocus
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <ul className="picker-list" role="listbox" id={`${id}-list`} aria-label="Element types" ref={list}>
-        {items.map((item, i) => (
-          <Row
-            key={item.kind === 'type' ? item.type.name : item.kind === 'profile' ? `profile:${item.profile.id}` : item.kind === 'pack' ? `pack:${item.pack.pack.id}:${item.pack.conceptType}:${item.pack.name}` : item.hit.id}
-            heading={sections.find((s) => s.at === i)?.label}
-            id={`${id}-${i}`}
-            index={i}
-            active={i === active}
-            onHover={() => i !== active && setActive(i)}
-            onPick={() => pick(item)}
-          >
-            {item.kind === 'profile' ? <ProfileTile profile={item.profile} type={item.type} /> : item.kind === 'pack' ? <KindTile kind={item.pack} type={item.type} /> : <GlyphTile type={item.type} />}
-            <span className="picker-label">{item.label}</span>
-            {item.kind === 'existing'
-              ? <span className="picker-meta">{item.type.label}<span className="picker-badge">existing</span></span>
-              : item.kind === 'profile' || item.kind === 'pack'
-                ? <span className="picker-meta">{item.typeLabel}</span>
-                : <span className="picker-meta">{query.trim() ? mm.layers.find((l) => l.id === item.type.layer)?.label : ''}</span>}
-          </Row>
-        ))}
-        {!items.length && <li className="picker-empty">No element type{request.existing ? ' or element' : ''} matches “{query}”</li>}
-      </ul>
+      <Combobox.Root
+        inline
+        open
+        items={items}
+        filter={null}
+        autoHighlight
+        inputValue={query}
+        onInputValueChange={setQuery}
+        itemToStringLabel={textOf}
+        onItemHighlighted={(item) => { highlighted.current = item; }}
+        onValueChange={(item) => pick(item ?? undefined)}
+      >
+        <Combobox.Input
+          ref={input}
+          render={<TextInput />}
+          className="picker-input"
+          aria-label="Element type or name"
+          placeholder={request.existing ? 'Type or element name…' : 'Element type…'}
+          spellCheck={false}
+          autoComplete="off"
+          onKeyDown={(e) => {
+            // Enter before any item is highlighted (nothing typed yet) takes the first.
+            if (e.key === 'Enter' && !highlighted.current) {
+              e.preventDefault();
+              pick(items[0]);
+            }
+          }}
+        />
+        <Combobox.List className="picker-list" aria-label="Element types">
+          {items.map((item, i) => {
+            const heading = sections.find((s) => s.at === i)?.label;
+            return (
+              <Fragment key={keyOf(item)}>
+                {heading && <div className="picker-heading" role="presentation">{heading}</div>}
+                <Combobox.Item className="picker-item" value={item} index={i}>
+                  {item.kind === 'profile' ? <ProfileTile profile={item.profile} type={item.type} /> : item.kind === 'pack' ? <KindTile kind={item.pack} type={item.type} /> : <GlyphTile type={item.type} />}
+                  <span className="picker-label">{item.label}</span>
+                  {item.kind === 'existing'
+                    ? <span className="picker-meta">{item.type.label}<span className="picker-badge">existing</span></span>
+                    : item.kind === 'profile' || item.kind === 'pack'
+                      ? <span className="picker-meta">{item.typeLabel}</span>
+                      : <span className="picker-meta">{query.trim() ? mm.layers.find((l) => l.id === item.type.layer)?.label : ''}</span>}
+                </Combobox.Item>
+              </Fragment>
+            );
+          })}
+          {!items.length && <div className="picker-empty">No element type{request.existing ? ' or element' : ''} matches “{query}”</div>}
+        </Combobox.List>
+      </Combobox.Root>
       <div className="picker-foot" aria-hidden="true">
         <span><kbd>↑</kbd><kbd>↓</kbd> choose</span>
         <span><kbd>↵</kbd> add</span>
         <span><kbd>Esc</kbd> close</span>
       </div>
-    </div>
+    </SurfacePopover>
   );
 }
 
@@ -245,62 +241,6 @@ export function ProfileTile({ profile, type }: { profile: ProfileData; type: Ele
 export function KindTile({ kind, type }: { kind: PackKind; type: ElementType }) {
   const url = kindImageUrl(kind);
   return url ? <span className="item-icon spec-image"><img src={url} alt="" draggable={false} /></span> : <GlyphTile type={type} />;
-}
-
-/** Calls `onClose` when the pointer goes down outside `ref` (while `active`). */
-export function useDismissOutside(ref: React.RefObject<HTMLElement | null>, onClose: () => void, active = true) {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    if (!active) return;
-    const outside = (e: PointerEvent) => {
-      if (!(e.target instanceof Node) || !ref.current?.contains(e.target)) close.current();
-    };
-    addEventListener('pointerdown', outside, true);
-    return () => removeEventListener('pointerdown', outside, true);
-  }, [ref, active]);
-}
-
-/** A popover's top: at `y`, moved up as far as needed to keep its measured height inside. */
-export function useFit(ref: React.RefObject<HTMLElement | null>, y: number, height: number, guess: number): number {
-  const [h, setH] = useState(guess);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measure = () => setH(el.offsetHeight);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return Math.max(8, Math.min(y, height - h - 8));
-}
-
-function Row({ heading, id, index, active, onHover, onPick, children }: {
-  heading?: string;
-  id: string;
-  index: number;
-  active: boolean;
-  onHover(): void;
-  onPick(): void;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      {heading && <li className="picker-heading" role="presentation">{heading}</li>}
-      <li
-        id={id}
-        data-index={index}
-        role="option"
-        aria-selected={active}
-        className={`picker-item${active ? ' active' : ''}`}
-        onPointerMove={onHover}
-        onClick={onPick}
-      >
-        {children}
-      </li>
-    </>
-  );
 }
 
 /** Text with the fuzzy match's letters marked. */

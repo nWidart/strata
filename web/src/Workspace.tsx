@@ -140,6 +140,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
   const [finding, setFinding] = useState<number | null>(null);
   /** "Create element “X”" from ⌘P with no view open: the picker, then the element in the model. */
   const [modelPicker, setModelPicker] = useState<string | null>(null);
+  const canvasArea = useRef<HTMLDivElement>(null);
   const canvas = useRef<CanvasApi | null>(null);
   /** The layout in progress, to stop it. */
   const layout = useRef<AbortController | null>(null);
@@ -758,7 +759,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
               onClose={commands.closeTab}
               onMenu={(id, x, y) => showMenu(MENUS.tab, x, y, { tab: id, paper: store.get().paper.has(id) })}
             />
-            <div className="ws-canvas">
+            <div className="ws-canvas" ref={canvasArea}>
               {finding && (
                 <FindReplace
                   key={finding}
@@ -781,7 +782,7 @@ export function Workspace({ model, mm, file, base, history, handle, restore, at,
               {modelPicker !== null && (
                 <ElementPicker
                   request={{ at: { x: 40, y: 40 }, name: modelPicker }}
-                  bounds={{ width: 420, height: 460 }}
+                  within={canvasArea.current}
                   onClose={() => setModelPicker(null)}
                   onPick={(p) => {
                     const name = modelPicker;

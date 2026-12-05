@@ -964,7 +964,7 @@ button.hit:hover { background: var(--surface-sunken); }
 .palette-empty { padding: 12px 10px; color: var(--text-secondary); }
 
 /* Context menu (umlaut's) */
-.ctx-positioner, .dock-positioner { z-index: 1000; }
+.ctx-positioner, .dock-positioner, .pop-positioner { z-index: 1000; }
 .ctx-menu {
   min-width: 210px; max-width: 340px; max-height: 70vh; overflow: auto; padding: 4px; outline: none;
   background: var(--surface-elevated); border: 1px solid var(--border-node); border-radius: 8px; box-shadow: var(--shadow-pop); font-size: 13px;
@@ -1007,10 +1007,10 @@ button.hit:hover { background: var(--surface-sunken); }
 .viewport-pill > button:disabled, .layout-split > button:disabled { opacity: 0.45; cursor: default; }
 .viewport-pill .zoom-level { min-width: 52px; justify-content: center; font-variant-numeric: tabular-nums; }
 /* Auto-layout: the button, its options chevron and the options popover above the pill */
-.layout-split { position: relative; display: flex; align-items: center; }
+.layout-split { display: flex; align-items: center; }
 .viewport-pill .layout-split .layout-more { padding: 4px 3px; margin-left: -2px; color: var(--text-secondary); }
 .layout-pop {
-  position: absolute; bottom: calc(100% + 10px); left: -8px; z-index: 5; width: 340px; max-width: calc(100cqw - 32px);
+  width: 340px; max-width: calc(100vw - 32px);
   display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 12.5px;
 }
 .layout-row { display: flex; flex-direction: column; gap: 4px; }
@@ -1335,7 +1335,7 @@ button.hit:hover { background: var(--surface-sunken); }
 
 /* Element picker and relationship popover: small dialogs at the pointer. */
 .picker, .connect-pop, .layout-pop {
-  position: absolute; z-index: 45; display: flex; flex-direction: column; outline: none;
+  display: flex; flex-direction: column; outline: none;
   background: var(--surface-elevated); border: 1px solid var(--border-node); border-radius: 10px; box-shadow: var(--shadow-pop); font-size: 13px;
 }
 .picker { max-height: 380px; }
@@ -1345,10 +1345,10 @@ button.hit:hover { background: var(--surface-sunken); }
   background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 7px; outline: none;
 }
 .picker-input:focus { border-color: var(--accent); background: var(--surface-elevated); box-shadow: 0 0 0 3px var(--accent-ring); }
-.picker-list { list-style: none; margin: 0; padding: 0 4px 4px; overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.picker-list { padding: 0 4px 4px; overflow: auto; overscroll-behavior: contain; min-height: 0; }
 .picker-heading { padding: 8px 8px 3px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-tertiary); }
 .picker-item { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; cursor: pointer; min-height: 26px; }
-.picker-item.active { background: var(--accent-soft); }
+.picker-item[data-highlighted] { background: var(--accent-soft); }
 .picker-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-label mark { background: none; color: var(--accent); font-weight: 600; }
 .picker-meta { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-tertiary); }

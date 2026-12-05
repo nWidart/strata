@@ -4,57 +4,52 @@
 // the offered types yet (the core's `nestedChoices`, in Archi's order). One child: pick a type
 // (1–9, Enter the first) or None (Esc). Several: a type (or none) for each, then Create. A click
 // elsewhere is None: the objects move either way, as in Archi.
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ArrowRightIcon } from './icons';
-import { place, WIDTH, type ConnectRequest } from './ConnectPopover';
-import { useDismissOutside, useFit } from './ElementPicker';
+import { WIDTH, type ConnectRequest } from './ConnectPopover';
 import type { NestedRelationship, NestedType, RelationshipTypeName } from './model';
 import { RelationshipGlyph } from './RelationshipGlyph';
+import { SurfacePopover } from './SurfacePopover';
 import { useWorkspace } from './workspaceState';
 
-export interface NestedRequest extends Pick<ConnectRequest, 'at' | 'avoid'> {
+export interface NestedRequest extends Pick<ConnectRequest, 'avoid'> {
   parent: string;
   children: { id: string; name: string; types: NestedType[] }[];
 }
 
-export function NestedPopover({ request, bounds, onDone }: {
+export function NestedPopover({ request, within, onDone }: {
   request: NestedRequest;
-  bounds: { width: number; height: number };
+  /** The surface the request's points are on. */
+  within: HTMLElement | null;
   /** The relationships chosen; none for None. */
   onDone(relationships: NestedRelationship[]): void;
 }) {
   const { mm } = useWorkspace();
-  const ref = useRef<HTMLDivElement>(null);
   const { parent, children } = request;
   const one = children.length === 1 ? children[0] : null;
   const [active, setActive] = useState(0);
   // Several children: each starts on its first type, as Archi's table does.
   const [chosen, setChosen] = useState<(RelationshipTypeName | null)[]>(() => children.map((c) => c.types[0]?.name ?? null));
   const label = (t: RelationshipTypeName) => mm.relationships.find((r) => r.name === t)?.label ?? t;
-  useEffect(() => ref.current?.focus(), []);
-  useDismissOutside(ref, () => onDone([]));
 
   const pick = (i: number) => {
     const t = one?.types[i];
     if (one && t) onDone([{ child: one.id, relationshipType: t.name }]);
   };
   const create = () => onDone(children.flatMap((c, i) => (chosen[i] ? [{ child: c.id, relationshipType: chosen[i]! }] : [])));
-  const { left, top: y } = place(request, bounds);
-  const top = useFit(ref, y, bounds.height, 220);
   return (
-    <div
-      ref={ref}
+    <SurfacePopover
+      within={within}
+      anchor={request.avoid}
+      beside
       className="connect-pop nested-pop"
-      role="dialog"
-      aria-label={one ? 'New nested relationship' : 'New nested relationships'}
-      tabIndex={-1}
-      style={{ left, top, width: WIDTH }}
+      label={one ? 'New nested relationship' : 'New nested relationships'}
+      width={WIDTH}
+      onClose={() => onDone([])}
       onKeyDown={(e) => {
-        e.stopPropagation();
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         const n = one?.types.length ?? 0;
-        if (e.key === 'Escape') onDone([]);
-        else if (e.key === 'Enter' && !(e.target instanceof HTMLSelectElement)) {
+        if (e.key === 'Enter' && !(e.target instanceof HTMLSelectElement)) {
           if (one) pick(active);
           else create();
         } else if (one && e.key === 'ArrowDown' && n) setActive((i) => (i + 1) % n);
@@ -121,6 +116,6 @@ export function NestedPopover({ request, bounds, onDone }: {
         <button className="btn" onClick={() => onDone([])}>None <kbd>Esc</kbd></button>
         {!one && <button className="btn primary" onClick={create}>Create <kbd>↵</kbd></button>}
       </div>
-    </div>
+    </SurfacePopover>
   );
 }

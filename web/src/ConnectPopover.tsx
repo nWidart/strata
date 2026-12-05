@@ -3,12 +3,12 @@
 // last-used type when it is allowed, else the first. The others sit collapsed under "Not
 // allowed by ArchiMate 3.2", disabled. When the reverse direction allows types this one does
 // not, "Reverse direction" (R) offers them.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftIcon, ArrowRightIcon, Chevron } from './icons';
 import { allTypes, typesIn } from './masks';
 import type { Masks, RelationshipTypeName } from './model';
-import { useDismissOutside, useFit } from './ElementPicker';
 import { RelationshipGlyph } from './RelationshipGlyph';
+import { SurfacePopover, type SurfaceBox } from './SurfacePopover';
 import { useWorkspace } from './workspaceState';
 
 const LAST = 'strata.lastRelationship';
@@ -31,38 +31,23 @@ function remember(type: RelationshipTypeName) {
 }
 
 export interface ConnectRequest {
-  at: { x: number; y: number };
-  /** What the popover must not cover (the target, or where the new element goes), on the
-   *  canvas surface. */
-  avoid?: { x: number; y: number; width: number; height: number };
+  /** What the popover goes beside, not over (the target, or where the new element goes), on
+   *  the surface. */
+  avoid: SurfaceBox;
   source: string;
   target: string;
   masks: Masks;
 }
 
-/** Where the popover goes: beside what it must not cover (right of it, else left, else below or
- *  above), else next to the drop point; always inside the canvas. */
-export function place({ at, avoid }: Pick<ConnectRequest, 'at' | 'avoid'>, bounds: { width: number; height: number }): { left: number; top: number } {
-  const clampX = (x: number) => Math.max(8, Math.min(x, bounds.width - WIDTH - 8));
-  if (!avoid) return { left: clampX(at.x + 8), top: at.y + 8 };
-  const GAP = 12;
-  const right = avoid.x + avoid.width + GAP, left = avoid.x - GAP - WIDTH;
-  if (right + WIDTH + 8 <= bounds.width) return { left: right, top: avoid.y };
-  if (left >= 8) return { left, top: avoid.y };
-  // No room on either side: below (or above, when the canvas ends first).
-  const below = avoid.y + avoid.height + GAP;
-  return { left: clampX(avoid.x), top: below + 120 <= bounds.height ? below : Math.max(8, avoid.y - GAP - 260) };
-}
-
-export function ConnectPopover({ request, bounds, onPick, onClose }: {
+export function ConnectPopover({ request, within, onPick, onClose }: {
   request: ConnectRequest;
-  bounds: { width: number; height: number };
+  /** The surface the request's points are on. */
+  within: HTMLElement | null;
   /** `reverse`: the relationship goes from the target to the source. */
   onPick(type: RelationshipTypeName, reverse: boolean): void;
   onClose(): void;
 }) {
   const { mm } = useWorkspace();
-  const ref = useRef<HTMLDivElement>(null);
   const { masks } = request;
   const [reverse, setReverse] = useState(false);
   const [showInvalid, setShowInvalid] = useState(false);
@@ -79,8 +64,6 @@ export function ConnectPopover({ request, bounds, onPick, onClose }: {
   const [active, setActive] = useState(fallback);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setActive(fallback()), [reverse]);
-  useEffect(() => ref.current?.focus(), []);
-  useDismissOutside(ref, onClose);
 
   const pick = (i: number) => {
     const t = valid[i];
@@ -89,22 +72,19 @@ export function ConnectPopover({ request, bounds, onPick, onClose }: {
     onPick(t.name, reverse);
   };
   const [from, to] = reverse ? [request.target, request.source] : [request.source, request.target];
-  const { left, top: y } = place(request, bounds);
-  const top = useFit(ref, y, bounds.height, 260);
   return (
-    <div
-      ref={ref}
+    <SurfacePopover
+      within={within}
+      anchor={request.avoid}
+      beside
       className="connect-pop"
-      role="dialog"
-      aria-label="Choose a relationship"
-      tabIndex={-1}
-      style={{ left, top, width: WIDTH }}
+      label="Choose a relationship"
+      width={WIDTH}
+      onClose={onClose}
       onKeyDown={(e) => {
-        e.stopPropagation();
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         const n = valid.length;
-        if (e.key === 'Escape') onClose();
-        else if (e.key === 'Enter') pick(active);
+        if (e.key === 'Enter') pick(active);
         else if (e.key === 'ArrowDown' && n) setActive((i) => (i + 1) % n);
         else if (e.key === 'ArrowUp' && n) setActive((i) => (i - 1 + n) % n);
         else if (/^[1-9]$/.test(e.key)) pick(Number(e.key) - 1);
@@ -172,6 +152,6 @@ export function ConnectPopover({ request, bounds, onPick, onClose }: {
           )}
         </div>
       )}
-    </div>
+    </SurfacePopover>
   );
 }

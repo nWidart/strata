@@ -94,7 +94,7 @@ export function MatrixPane({ settings, onChange, onFocus }: {
     const p = pane.current!.getBoundingClientRect();
     const box = { x: rect.left - p.left, y: rect.top - p.top, width: rect.width, height: rect.height };
     setAdding({
-      request: { at: box, avoid: box, source: source.name || 'Unnamed', target: target.name || 'Unnamed', masks },
+      request: { avoid: box, source: source.name || 'Unnamed', target: target.name || 'Unnamed', masks },
       ends: [source.id, target.id],
     });
   };
@@ -152,7 +152,7 @@ export function MatrixPane({ settings, onChange, onFocus }: {
       {adding && (
         <ConnectPopover
           request={adding.request}
-          bounds={{ width: pane.current!.clientWidth, height: pane.current!.clientHeight }}
+          within={pane.current}
           onPick={create}
           onClose={close}
         />
